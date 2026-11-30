@@ -1,0 +1,21 @@
+# Fuji
+
+Fuji is a proposed native-compiled, C-like language for retrocomputers, initially Atari 8-bit systems, with portable hardware libraries and optional FujiNet-backed data services.
+
+**Status:** early design; no implementation or syntax stability is implied.
+
+The first substantial demonstration is an email client that delegates synchronization, storage and querying to FujiNet while the Atari handles presentation.
+
+## Documentation
+
+- [Vision](docs/vision.md)
+- [Language specification (draft)](docs/language-specification.md)
+- [Architecture](docs/architecture.md)
+- [Runtime and platform libraries](docs/runtime.md)
+- [FujiNet protocol (draft)](docs/fujinet-protocol.md)
+- [Roadmap](docs/roadmap.md)
+- [ADR 0001: Native compilation](docs/adr/0001-native-compilation.md)
+- [ADR 0002: Platform abstraction](docs/adr/0002-platform-abstraction.md)
+- [ADR 0003: Remote data services](docs/adr/0003-remote-data-services.md)
+
+Design documents distinguish agreed direction from proposals and open questions. Examples are illustrative, not executable yet.
