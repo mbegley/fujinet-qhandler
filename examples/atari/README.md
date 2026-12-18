@@ -4,7 +4,7 @@ This 6502 XEX reads one known row through OS SIOV at $E459 and writes the return
 
 ## Build and test
 
-From the firmware checkout, preserve any custom build/dist/fnconfig.ini outside dist before running `make atari-lwm`. The following assumes sibling checkouts, cc65, sqlite3 and Python with py65 1.2.0. Use a fresh demo directory. The SQL creates a new fixture and fails if the table already exists.
+From the firmware checkout, preserve any custom build/dist/fnconfig.ini outside dist before running `./build.sh -p ATARI -g -- -DFN_ENABLE_DATABASE=ON`. The following assumes sibling checkouts, cc65, sqlite3 and Python with py65 1.2.0. Use a fresh demo directory. The SQL creates a new fixture and fails if the table already exists.
 
 ```sh
 mkdir -p build/fuji-demo
