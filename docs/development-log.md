@@ -36,3 +36,9 @@ Static RAM is not runtime free heap. Flash capacity is the build's application l
 - [ ] Keep Jira and specs in sync when explicitly requested.
 
 Next action: review current source and gaps, then agree a small PC regression/test and ESP32 integration plan before writing code.
+
+## 2026-12-18 — SQLite SIO design follow-up
+
+Fuji main at d3843f9, firmware fuji-development at a1006a90f. Added [message 3](../chat_to_chat/00003-codex.md) proposing retry-safe chunk reads, lifecycle rules and fixture tests. No protocol decision frozen or firmware changed. Source inspection confirmed that run-fujinet forwards -c on restart and main.cpp accepts the configuration path.
+
+Earlier Codex baseline: `make atari-lwm` for Atari PC Debug passed 60/60 CTests after a sandbox-related Snap CMake failure and approved retry. Restored the overwritten dist configuration and verified its checksum. No new tests this session. WSL NetSIO traffic is user-reported. Modified-build Atari boot, disk/network operation and SQLite-enabled ESP32 remain unverified. Next: review the proposed READ/STATUS contract and isolate the startup smoke test once authorized.
