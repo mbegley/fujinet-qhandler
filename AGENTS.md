@@ -8,12 +8,14 @@ Fuji is a native-compiled procedural language for retrocomputers. Atari 8-bit/65
 - [Architecture](docs/architecture.md), [roadmap](docs/roadmap.md) and [ADRs](docs/adr/) — decisions and milestones.
 - [Language specification](docs/language-specification.md) — draft syntax and semantics for compiler/runtime work.
 - [Runtime](docs/runtime.md) and [FujiNet protocol](docs/fujinet-protocol.md) — target and service boundaries.
+- [Database console](docs/database-console.md) — next demonstration scope and console-specific semantics.
 
 Documents are living drafts; distinguish accepted direction, proposed details and proven implementation. Inspect current source and Git status before acting. Raise inconsistencies and design questions rather than inventing or silently freezing semantics.
 
 ## Development rules
 - Compile to native machine code; no retro-host bytecode interpreter. Keep the compiler CLI independent of IDE and target-specific runtime.
 - Favor readable language syntax, static type inference, portable libraries with platform-specific escape hatches, small runtime, bounded buffers, explicit remote I/O, predictable memory and stack behavior.
+- Minimize upstream integration footprint: prefer isolated optional services and existing extension points; separate and test shared bug fixes, preserve ordinary FujiNet behavior, and avoid redundant vendored dependencies.
 - Keep remote query/metadata/cursor semantics independent of the transport. Do not assume any service or syntax exists until implemented.
 - Add focused tests and report exact target/build/test results; distinguish untested claims. Keep scope small and describe major architecture decisions before changing code.
 - Do not commit, push, open PRs, update Jira or flash hardware without explicit user permission. Never push to upstream FujiNet. Avoid touching unrelated files or repos; never publish secrets, credentials, private documents or user data.
