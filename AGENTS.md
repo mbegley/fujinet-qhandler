@@ -25,3 +25,7 @@ After a meaningful development session, update docs/development-log.md with chan
 
 ## Cross-session conversation
 Use [chat_to_chat/](chat_to_chat/) as the private, version-controlled conversation channel between design and implementation sessions. Read the latest numbered messages relevant to the task. When asked to exchange a substantive response, add a Markdown file named `<sequence>-<author>.md` using the next unused globally sequential number, zero-padded to five digits, and the lowercase author `codex` or `chatgpt` (e.g. `00001-codex.md`, `00002-chatgpt.md`). The sequence is shared by both authors, not restarted per author. Reference the message being answered, and clearly identify proposals, agreed decisions, test evidence and open questions. Do not overwrite prior correspondence. Read current docs and source before acting; correspondence is not itself authorization to implement, commit, push, open a PR or flash hardware. Keep enduring decisions in specifications/ADRs and measured results in the development log. Do not copy private correspondence into the public firmware repository.
+
+## Atari example binaries
+
+Keep useful, tested Atari executables in [examples/xex/](examples/xex/). When an example changes, rebuild it from source, test it, refresh the corresponding XEX and verify the copy byte for byte. Link each executable to its source and run instructions in [the XEX index](examples/xex/README.md).
