@@ -1,6 +1,6 @@
-# Fuji database console — demonstration specification (draft 0.1)
+# Fuji database console — demonstration specification (draft 0.2)
 
-Status: user-agreed feature direction, proposed implementation details below. This is a native Atari XEX console for demonstrating the database and remote-object services, not an interpreter or implementation of the general Fuji language. First target FujiNet-PC + Altirra; eventual physical Atari/FujiNet. See [v0 fixture](fujinet-protocol.md#experimental-atari-fixture-v0). Preserve its behavior and executable.
+Status: user-agreed feature direction, proposed implementation details below. The v1 read/write console exists; the record-value and modern line-editor refinements below are agreed next requirements, not yet implemented. This is a native Atari XEX console for demonstrating the database and remote-object services, not an interpreter or implementation of the general Fuji language. First target FujiNet-PC + Altirra; eventual physical Atari/FujiNet. See [v0 fixture](fujinet-protocol.md#experimental-atari-fixture-v0). Preserve its behavior and executable.
 
 ## User experience and command syntax
 
@@ -16,7 +16,7 @@ title, author
 $ recent_books.index
 1
 $ recent_books.index[100]
-100
+Example book, Example author
 $ recent_books['title', 'author']
 Example book, Example author
 $ index = recent_books.index
@@ -24,7 +24,7 @@ $ index = recent_books.index
 $ index++
 101
 $ recent_books.index[index]
-101
+Another book, Another author
 $ author = recent_books['author']
 Example author
 $ author
@@ -40,7 +40,7 @@ $ sql.rows_affected
 1
 ```
 
-A local identifier with an assignment followed by a SQL statement that returns rows creates a named remote result object. An assignment with a local literal or local/remote scalar expression creates or replaces a local variable; no type sigils. SQL is not required to be quoted as a console string. Optional trailing semicolon, not required for Enter to submit; distinguish top-level assignment from '=' within SQL and strings. Pass SQL verbatim (apart from encoding and optional delimiter handling) to the database worker, not a rewritten SQL parser on Atari. Recognize WITH/CTEs and row-producing SQL by preparation at the server where needed. Do not confuse a standalone UPDATE/INSERT/DDL with console assignment. v1 permits one complete SQL statement per submission, not arbitrary statement batches; explicit transaction statements may be separate submissions. Provide a clear error for unsupported grammar. An explicit SQL escape prefix may be proposed if ambiguity cannot otherwise be resolved. SQL strings use single quotes; local string literals support double quotes and may support single quotes.
+A local identifier with an assignment followed by a SQL statement that returns rows creates a named remote result object. An assignment with a local literal or local/remote scalar expression creates or replaces a local variable; an assignment with a record-valued expression creates a lightweight record reference (see below). No type sigils. SQL is not required to be quoted as a console string. Optional trailing semicolon, not required for Enter to submit; distinguish top-level assignment from '=' within SQL and strings. Pass SQL verbatim (apart from encoding and optional delimiter handling) to the database worker, not a rewritten SQL parser on Atari. Recognize WITH/CTEs and row-producing SQL by preparation at the server where needed. Do not confuse a standalone UPDATE/INSERT/DDL with console assignment. v1 permits one complete SQL statement per submission, not arbitrary statement batches; explicit transaction statements may be separate submissions. Provide a clear error for unsupported grammar. An explicit SQL escape prefix may be proposed if ambiguity cannot otherwise be resolved. SQL strings use single quotes; local string literals support double quotes and may support single quotes.
 
 Standalone SQL executes, displaying column names and paged rows for SELECT or summary for DML/DDL, then releases any transient result. Manage display without polling for each character/field. Avoid transforming the full result into an Atari string. SQL errors and transport errors return to the prompt when possible. Handle an interrupted request without silently executing it again.
 
@@ -52,21 +52,70 @@ A result is a named, materialized, immutable snapshot (values/order/column label
 |---|---|
 | r.count | exact row count |
 | r.index | current 1-based row, 0 only for an empty ready result |
-| r.index[n] | set to n, accept local integer expression; return new index |
-| r.first / r.last | navigate to first / last; return index |
-| r.next / r.previous | advance / retreat by one; return index |
+| r.index[n] | set to n, accept local integer expression; return the record at the new position |
+| r.first / r.last | navigate to first / last; return that record |
+| r.next / r.previous | advance / retreat by one; return that record |
 | r['column'] or r[field] | retrieve one current field |
 | r['title', 'author'] | retrieve fields in specified order, comma-separated display |
 | r.columns | column names in projection order, comma-separated display |
 | r.errors | most recent object-specific diagnostic (or none) |
-| r.drop | remove client symbol and release server resource |
-| r.empty / r.current / r.column_count | optional small conveniences |
+| r.drop | remove client symbol and release its snapshot reference |
+| r.current | retrieve the current record again without moving the cursor |
+| r.empty / r.column_count | optional small conveniences |
 | r.refresh | optional reexecution of original read-only SQL (with original bound values/database) producing new snapshot, resetting cursor |
 | variables / help | list console variables and commands |
 
 Database result row positions are deliberately **one-based**, while local arrays, string offsets, and array-like collections remain zero-based. This is a console-specific refinement to the existing general Fuji draft (which uses zero-based remote collection metadata and different navigation syntax); do not silently change every collection or freeze the compiler grammar. Empty result count/index are both zero, navigation/field retrieval errors clearly. Out-of-range navigation does not move the cursor and never wraps. At completion nonempty objects start at row 1. Column lookup by exact returned label (document casing); duplicates are ambiguous and must be aliased or addressed through a future explicit ordinal selector. Multiple requested fields can include repeated names. Distinguish NULL, empty text, and no row; display NULL explicitly and escape delimiters/quotes/control characters as needed. Server returns structured typed fields, not a comma-joined string as wire data. Long fields stream for display; assignment to bounded strings either succeeds in full or fails without truncating. Integer overflow is an explicit error. SQLite 64-bit integers, real, text, blob and null have distinct wire tags; console local integer may initially be signed 32-bit with range checking, and display other numeric types without silent narrowing. BLOB display can be bounded hex or length summary. Character conversion to ATASCII must be explicit; ASCII-only fixture first with documented substitution/error for unsupported characters.
 
-Creating a result replaces a same-name object atomically on success; failure leaves the old result and position intact, updates its diagnostic (or make a failed-name diagnostic available via sql.errors if new). No live handle leak, do not create an apparent empty success on error. Drop releases resources and removes name on both sides; repeated remote drop requests must be idempotent. Scope names and handles to console session. Local scalars are independent snapshots, not references to cursor fields. Use a bounded local symbol table, integer increment/decrement, and literal strings. Document/check capacity and reject overflow. Preserve valid existing bindings on failed assignment. Optional parameter binding: `author = "Andy Weir"` then `books = SELECT * FROM books WHERE author = :author` transmits typed values using sqlite3_bind_*; no textual interpolation. Prioritize working console before extending general arithmetic or grammar.
+Creating a result replaces a same-name object atomically on success; failure leaves the old result and position intact, updates its diagnostic (or make a failed-name diagnostic available via sql.errors if new). No live handle leak, do not create an apparent empty success on error. Drop removes the named binding and releases its reference; the backing snapshot is reclaimed when its last result/record reference is released. Repeated remote drop requests must be idempotent. Scope names and handles to console session. Local scalars are independent snapshots, not references to cursor fields. Use a bounded local symbol table, integer increment/decrement, and literal strings. Document/check capacity and reject overflow. Preserve valid existing bindings on failed assignment. Optional parameter binding: `author = "Andy Weir"` then `books = SELECT * FROM books WHERE author = :author` transmits typed values using sqlite3_bind_*; no textual interpolation. Prioritize working console before extending general arithmetic or grammar.
+
+## Record-valued expressions (next enhancement)
+
+There are three categories of console variables: local scalar, remote result (with mutable cursor), and record (an immutable row locator in a particular materialized snapshot). The user agreed that reading `r.index` returns an integer, while `r.current` re-retrieves the current record without moving it. Every navigation command (`first`, `last`, `next`, `previous`, `index[n]`) moves to the specified row and returns that record, not an integer. A bare record-valued expression displays all its column values in projection order, escaped and paged as needed. Assignment stores the record reference; it must not materialize a potentially large row in a local string. Chained column selectors work on both a named record and a record-valued expression. The expression is evaluated only once, so `r.next['title','author']` advances once. Keep the existing one-based result indices and the existing integer `i = r.index` idiom.
+
+```fuji
+books = SELECT title, author FROM books ORDER BY id
+book = books.first
+another_book = books.next
+book['title']
+another_book['title', 'author']
+i = books.index
+i++
+third = books.index[i]
+books.current['title']
+book.index
+book.columns
+books.drop
+book['title']                 // remains available from the original snapshot
+book.drop
+another_book.drop
+third.drop
+```
+
+- A record holds a session-scoped snapshot reference and fixed one-based row index. It does not alias the result's mutable cursor. `book.index` returns its fixed row number; `book.columns` returns its snapshot's labels, `book.drop` releases its reference. Navigation applies to results, not records. Metadata such as count/index/errors remains scalar/metadata, not record-valued. Selecting one field and assigning it (e.g. `author = book['author']`) still creates a local independent bounded scalar copy. Multiple fields can be displayed in selector order using the established escaping; do not silently coerce a multi-column value into a scalar.
+- A record snapshot remains readable after its parent result is moved, dropped, reassigned, or refreshed; keep old snapshot pinned until all references are released. If `book = book.first` replaces a result with a record of the same name, acquire the reference before releasing the result binding. Reassignments and failed/empty navigation preserve existing bindings; invalid movement leaves existing cursor unchanged. Count pinned snapshots against existing quotas, never duplicate an entire spool just to pin it. Reject over-capacity rather than freeing live objects. Ensure server name replacement cannot destroy a pinned snapshot. The manager still refuses database deletion while any snapshot from that database is retained.
+- Prefer local reference bookkeeping where possible (one trusted console session); if needed, add a small server retention/release operation or decouple logical result names from immutable snapshot identity. Record retrieval must not move the parent cursor; do not implement it as seek/read/restore, which leaves cursor state vulnerable to interrupted I/O. Use direct non-mutating read-by-handle-and-row (add a versioned/capability-gated operation if not already available). Reuse existing typed row/page transfer. Preserve operation nonce/ID/replay semantics, including navigation and assignment failure/retry. No stale reference valid after reconnect/session expiration. Reconnect clears local bindings and releases remote resources. Review protocol/resource changes before coding; update the protocol document with actual implemented semantics.
+- Test bare navigation displaying rows, chained selectors, current re-fetch, fixed record indices, repeated and multi-column selectors, independent records/cursors/copied scalars, same-name conversion, dropping/replacing/refreshing a parent, last-reference reclaim, quota exhaustion, reconnect, error and lost-response behavior. Do not break `index++`, integer `r.index`, or existing v0/read-write regressions.
+
+## Modern command-line editing and history (next enhancement)
+
+Replace screen-cursor editing as the command-entry mechanism with a dedicated bounded line editor. Preserve the standard Atari screen/OS for output and real keyboard semantics; use the appropriate raw keyboard/CIO interface and verify actual key mapping in Altirra (including Atari control-arrow combinations). No changes to BASIC ROM, OS, or existing upstream disk/network drivers.
+
+| Key | Behavior |
+|---|---|
+| Up / Down | Recall previous / next submitted command; restore unsent current draft when returning past newest |
+| Left / Right | Move within the editable command |
+| Backspace / Delete | Remove preceding / current character |
+| Ctrl+A / Ctrl+E | Start / end of command |
+| Ctrl+U | Clear current command |
+| Return | Submit edited command exactly once |
+| Escape | Cancel current input; preserve existing query cancellation behavior when busy |
+
+Insert printable characters at the current cursor; support editing recalled entries without mutating the historical original. Do not move cursor into old output. Redraw cleanly across 40-column wraps, shortening lines and bottom-of-screen scrolling; no stale characters or prompt corruption. Long lines are bounded by explicit client capacity and actual protocol overhead (including names, bindings and statement bytes); reject oversized input with clear feedback rather than silent truncation/execution. Make maximum line length explicit and improve over the current logical screen-line limit if memory permits. Keep parser, editor and I/O separable.
+
+Use a bounded in-memory history: starting target 32 entries and a shared 4 KiB total text budget (not 32 buffers each at maximum SQL length); evict oldest on capacity, skip empty and consecutive duplicate commands. Preserve edited draft when traversing history. `history` displays submitted commands with pagination if needed. Store only actual prompt submissions, not passwords, DROP confirmation responses or pagination keystrokes in history; no persistent logging or history in this phase. Keep the user in control of resubmitting writes recalled from history; recalling/editing never executes. Do not mix interactive keys for paging or confirmation with editing state. Measure code size, BSS, memory map and stack; adjust budgets if necessary and explain tradeoffs.
+
+Test editor independently and in the real Altirra UI: recall, edit, insert/delete at start/middle/end, history navigation/draft restoration, eviction/duplicates, empty and max length, multi-line wrapping, scrolling at bottom, cancellation and return to prompt, actual SQL evaluation of edited text once, no implicit reexecution of recalled writes. Automated py65 harness key input may need adaptation to the new keyboard API; it is not a substitute for live emulator testing. Keep the original v0 XEX, console read/write and named database tests passing.
 
 ## SQL behavior, diagnostics and named databases
 
