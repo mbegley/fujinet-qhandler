@@ -41,3 +41,29 @@ bad:
     lda #0
     sta _line
     rts
+
+.export _keyboard, _readkey
+.segment "RODATA"
+kbd: .asciiz "K:"
+.segment "CODE"
+_keyboard:
+    ldx #$10
+    lda #3
+    sta ICCOM,x
+    lda #<kbd
+    sta ICBAL,x
+    lda #>kbd
+    sta ICBAL+1,x
+    lda #4
+    sta $34a,x
+    lda #0
+    sta $34b,x
+    jmp CIOV
+_readkey:
+    ldx #$10
+    lda #7
+    sta ICCOM,x
+    lda #0
+    sta ICBLL,x
+    sta ICBLL+1,x
+    jmp CIOV

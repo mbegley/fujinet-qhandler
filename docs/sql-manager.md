@@ -1,0 +1,330 @@
+# Fuji SQL Manager for Atari — User guide
+
+Use the Atari keyboard to query a SQLite database on FujiNet-PC, browse the results and edit individual records. The program runs as [console.xex](../examples/xex/console.xex) in Altirra. This guide covers the current PC demonstration with the [books and authors database](../examples/atari/books.sql).
+
+[Start](#start-the-manager) · [First query](#your-first-query) · [Keyboard](#keyboard-and-history) · [Commands](#command-reference) · [Records](#keep-a-record-or-copy-a-value) · [Editing](#edit-records-and-save-changes) · [Joined edits](#save-changes-through-a-join) · [Databases](#manage-databases) · [Troubleshooting](#troubleshooting)
+
+## Start the manager
+
+1. Start the NetSIO hub and one database-enabled FujiNet-PC instance. For first-time setup, see [Prepare FujiNet-PC](../examples/atari/console.md#prepare-fujinet-pc).
+2. In Altirra choose **File → Boot Image** and open `fuji/examples/xex/console.xex`.
+3. Look for the `$` prompt. Type one command per line and press **RETURN**. Leave out the prompt itself. Long commands wrap automatically.
+
+| Startup message | What you can do |
+|---|---|
+| `Books - read only` | Browse, query and try edits in memory. Saves and SQL writes are blocked. |
+| `Books - disposable writes` | Save edits and execute SQL writes. **Changes persist in the database file.** |
+| `No console on $79` or offline | Check the [connection](#troubleshooting), then enter `reconnect`. |
+
+Use a private, trusted connection and disposable data. There is no login or network authentication. The manager starts in the database called `demo`. Type `help` for a short reminder.
+
+### Restart an existing WSL setup
+
+If your local setup includes the optional `start-books` helper, stop the old FujiNet-PC process when safe, leave the hub running and run **one** of these commands from WSL. The helper is local to the build directory. A fresh checkout uses the [manual launcher](../examples/atari/console.md#prepare-fujinet-pc).
+
+| Mode | WSL command |
+|---|---|
+| Read only | `~/atari/fujinet-firmware/build/fuji-demo/start-books` |
+| Allow saves | `~/atari/fujinet-firmware/build/fuji-demo/start-books --write` |
+
+After restarting the server, enter `reconnect` at the Atari prompt. If the XEX itself changed, boot the new file. **Save your work first.** Reconnecting clears variables, releases all results, discards unsaved edits, rolls back any open transaction and selects `demo`.
+
+## Your first query
+
+Try these commands on a freshly seeded database. Each line is a separate submission.
+
+```text
+show tables
+describe books
+select count(*) as total from books
+select id,title,price from books order by id limit 3
+```
+
+Expect two tables, `authors` and `books`, and a total of 100 books. A plain SELECT prints the answer straight away. Give the query a name to keep the result for browsing.
+
+```text
+books=select id,title,price from books order by id
+books.count
+books.columns
+books.index[11]
+books[:title,:price]
+books.next[:title]
+books.index
+```
+
+Row 11 is *Deception Point*. The next command that moves the cursor displays *New Moon*. The final command returns `12`.
+
+A named result is a **snapshot** of the rows returned when the query ran. Later database changes do not automatically refresh it. Repeat the assignment to run the query again. Use `order by` for predictable row positions.
+
+### List an existing result
+
+```text
+books.all
+books.index
+```
+
+Press **RETURN** for another page or type **Q** and press **RETURN** to stop. The list starts at the first row, includes unsaved edits and leaves the cursor at 12 either way. It uses the existing result without rerunning the SQL. Stopping a page display does not undo a command.
+
+## Keyboard and history
+
+| Keys | Action |
+|---|---|
+| Up / Down | Recall older or newer commands. Down past the newest restores the draft and insertion point. |
+| Left / Right | Move within the input. Printable characters insert at the cursor. |
+| Backspace / Delete | Erase the preceding or current character. |
+| Ctrl+A / Ctrl+E | Move to start or end. |
+| Ctrl+U | Clear the command. |
+| ESC / RETURN | Cancel input or submit it once. ESC during execution still requests cancellation. |
+
+The Atari control arrows are Ctrl+minus, Ctrl+equals, Ctrl+plus and Ctrl+asterisk for up, down, left and right. Host key mapping depends on Altirra's profile. The prompt uses 36 cells per row in the 40-column text screen. Input is limited to 384 bytes. On overflow, RETURN rejects the whole line. Ctrl+U clears it. A request including bindings still has to fit 512 bytes.
+
+Type `history` to page through submitted commands. The newest 32 entries share 4 KiB including terminators. The oldest entries are evicted as needed. Empty lines, consecutive duplicates, confirmations and paging answers are skipped. Edits leave the original entry intact. Recall never executes a write. History stays in RAM across reconnects and disappears when the program exits. Avoid entering secrets.
+
+To correct a query, press Up, edit it and press RETURN. Down past the newest entry restores the line you were typing. Press ESC to abandon a recalled write. If a query is already running, ESC requests cancellation. Check the outcome before retrying a write because the operation might already have finished.
+
+## Command reference
+
+Use lowercase for console commands. SQL keywords can be upper or lower case. Variable names and selected column labels are case-sensitive. In the tables below, `r` represents a named result and `b` represents a record saved from it.
+
+| Command | Effect |
+|---|---|
+| `help` / `history` / `variables` | Show shortcuts, submitted commands or current variables. |
+| `show databases` / `sql.database` | List available databases or show the active one. |
+| `show tables` / `describe books` | List tables and views or inspect the columns of a table. |
+| `r.count` / `r.column_count` | Return the number of rows or columns. |
+| `r.columns` / `b.columns` | Display the selected column labels in order. |
+| `r.first` / `r.last` | Move to the first or last row and return the record. |
+| `r.next` / `r.previous` | Move one row and return it. Neither wraps around. |
+| `r.index[5]` / `r.index[i]` | Move to a one-based position using a number or integer variable. |
+| `r.index` / `b.index` | Return the current result position or the record's fixed position. |
+| `r.current` / `b` | Display all selected fields of the current or fixed record. |
+| `r.all` | Page through the whole result without moving its cursor. |
+| `r[:title]` / `b[:price]` | Read one field. Use a comma-separated list for several fields. |
+| `r.next[:title,:price]` | Move once and display the requested fields in that order. |
+| `r.save` / `b.save` | Write pending edits for the current or fixed row. |
+| `r.save_all` / `b.save_all` | Save every changed row of the underlying result in one transaction. |
+| `r.errors` / `b.errors` | Inspect the most recent error for that variable. |
+| `r.drop` / `b.drop` | Release a variable. The last reference frees the result and any pending edits. |
+| `reconnect` | Start a fresh session and clear the old one. |
+
+A nonempty result starts at row 1. An empty result has count and index 0. Out-of-range navigation leaves the position unchanged. A row number is its position in this result. The database ID can be quite different, especially after filtering or sorting.
+
+## Keep a record or copy a value
+
+```text
+r=select id,title,price from books order by id
+book=r.first
+another=r.next
+name=book[:title]
+i=r.index
+i++
+r.index[i]
+book.index
+another.index
+r.index
+r.drop
+book[:title]
+book.drop
+another.drop
+name
+```
+
+The three positions are 1, 2 and 3. A **record** remembers a fixed row in the original result. Reading it leaves the result cursor alone. You can revisit it even after replacing or dropping the result. A record cannot navigate. Two references to the same row see each other's edits.
+
+A **local value** such as `name` is an independent copy on the Atari. It survives dropping both records. Copy a single field at a time. Local values support printable text, signed 32-bit integers and NULL copied from a field. Use `i++` or `i--` to change an integer. You can display decimal prices directly and assign them to record fields. Copying a real or BLOB field into a local variable is unsupported.
+
+### Choose columns and bind values
+
+```text
+r=select title,price from books order by id
+field="title"
+r[field]
+r['title']
+r["title"]
+r[:title]
+r[:price,:title,:price]
+r.drop
+```
+
+Inside brackets, `:title` names a column literally. Bare `field` reads the column name stored in a local variable. You can repeat a column for display. Use distinct aliases in a query if two output columns have the same label.
+
+Inside SQL, `:name` supplies the **value** of a local variable. Leave the placeholder unquoted. Use single quotes for SQL text constants.
+
+```text
+surname="Brown"
+select id,first_name from authors where last_name=:surname
+writer=1
+select count(*) as total from books where author=:writer
+```
+
+In the example data, Dan Brown has ID 1 and six books. Bind parameters for values, not table or column names.
+
+## Books and authors
+
+The [seed](../examples/atari/books.sql) contains 100 books and 60 author credits from a [local copy](../examples/atari/books.csv) of [Paul Baumgarten’s CSV](https://github.com/paulbaumgarten/data-sets/blob/master/books.csv). Four missing credits share the Unknown record. Conn and Hal Iggulden share one credit.
+
+| Table | Fields |
+|---|---|
+| `books` | `id`, `title`, `author`, `release_date`, `available`, `notes`, `ISBN`, `publisher`, `price` |
+| `authors` | `id`, `first_name`, `last_name` |
+
+`books.author` holds an integer pointing to `authors.id`. Join the tables to see names. ISBN is text. Dates use YYYY-MM-DD. Availability is 1 or 0. The seed fixes five unavailable books. Price is the numeric RRP. Titles omit trailing # marks found in the CSV. Notes are sample comments of at most 256 bytes.
+
+```text
+catalog=select title,first_name,last_name from books b join authors a on b.author=a.id order by b.id
+catalog.index[11]
+catalog.drop
+select first_name,last_name,count(*) as books from authors a join books b on b.author=a.id group by a.id order by books desc limit 5
+```
+
+Expect `Deception Point, Dan, Brown` at position 11. To correct a name for every linked book, edit the author record. To reassign one book, edit its `author` field using an existing author ID. The console enforces foreign keys.
+
+## Edit records and save changes
+
+**Practice on a disposable copy.** You can try the following edits in read-only mode. The first two rows change in the named result only.
+
+```text
+books=select title,price from books order by id
+book=books.first
+books[:title,:price]="Reader's choice", 1.23
+books.next['title']="A \"quoted\" title"
+books.previous[:title,:price]
+book[:title]
+select title,price from books where id=1
+```
+
+The record displays the edited title. The separate SELECT still reads the original stored title. To abandon these edits, use `book.drop` and then `books.drop` instead of saving. Make sure no other record references are keeping the result alive.
+
+To persist the changes in write mode, continue with these commands.
+
+```text
+books.save
+books.save_all
+books.save_all
+```
+
+Expect `Saved 1`, `Saved 1`, then `Saved 0`. The first save writes the current row. The second writes the remaining changed row. There is nothing left to write on the third call.
+
+- Supply one value per selected column. Use strings, integers, decimals, NULL or local values. A failed edit leaves the cursor and fields unchanged.
+- In console assignments, both `'O''Brien'` and `'O\'Brien'` produce `O'Brien`. Escape a double quote with `\"` inside double quotes. Use `\\` for a literal backslash. In SQL text, double the single quote.
+- For saving, select plain column names or `*` directly from one table with a single INTEGER primary key. You may omit that key from the displayed columns. Its value is fixed. Simple WHERE, ORDER BY and LIMIT clauses work. Direct columns can use AS aliases. For two tables, see [joined edits](#save-changes-through-a-join).
+- Saving checks the stored fields returned by the original query. A conflict, deleted row or failed constraint rolls back that save and keeps the edits available. Unselected fields are outside the comparison. Note your intended changes before requerying. A new query also refreshes sorting and filtering.
+
+### Save changes through a join
+
+Use a fresh query on the updated server. Before restarting or replacing an older result, write down any unsaved values you want to keep. Old results cannot acquire the new source keys.
+
+On a disposable copy, try changing a price while viewing the author. Each line is one command.
+
+```text
+books=select b.title,b.price,a.first_name,a.last_name from books b join authors a on b.author=a.id order by b.id
+books.index[11]
+books[:price]=12.99
+books.save
+select price from books where id=11
+```
+
+The price belongs to the book, so this updates only that book. The manager tracks both IDs even though neither appears on screen. The final query should return 12.99. The example uses row 11 because it corresponds to ID 11 in the unfiltered seed ordered by ID.
+
+**An author is shared.** If you change an author's surname, the change affects every book linked to that author. The next example changes two tables, verifies the shared name on another row, then restores the name. Use the seeded disposable database only.
+
+```text
+titles=select b.price,a.last_name from books b join authors a on b.author=a.id where a.id=1 order by b.id
+titles.first[:price,:last_name]=9.50,"Example"
+titles.save
+titles.next[:last_name]
+titles[:last_name]="Brown"
+titles.save
+titles.first[:last_name]
+titles.drop
+```
+
+Each save commits both tables together if both have changes. The count in `Saved 1` refers to the edited result row. The first book's price stays at 9.50. Other appearances of the same author in **this result** refresh after a successful save. Other named queries keep their own snapshots.
+
+- Pending edits are per result row. If two rows give the same author two different surnames, saving fails with `Conflicting edits to shared field`. Use `.all` to review them. Set the conflicting fields to the same value or restore one to its previous value, then retry. Identical edits to a shared field are written once.
+- A failed constraint or a changed relationship rolls back the entire save. Pending values remain available. A save on one row preserves unrelated edits on other rows.
+- Use two distinct tables, each with one INTEGER primary key, and a simple equality such as `join authors a on b.author=a.id`. Qualify both sides when possible. A unique name also works, as in `from books join authors on author=authors.id`. Table aliases, direct column aliases with AS, `b.*`, `a.*`, simple filters, sorting and limits are supported. Give duplicate output labels distinct aliases.
+- Primary keys and columns used to join the two tables are fixed in this result. To change which author a book references, query `books` alone. For a self-join, outer join, more than two tables, a calculated column, grouping or DISTINCT, use a separate direct query for edits. Unsupported result shapes can still be browsed.
+
+### Direct SQL writes and transactions
+
+**SQL INSERT, UPDATE and DELETE run immediately.** Outside an explicit transaction they commit without `.save`. Use a WHERE clause to limit the affected rows. To practice safely in disposable write mode, submit the following lines one at a time.
+
+```text
+begin
+update books set available=0 where id=42
+sql.rows_affected
+rollback
+```
+
+Replace `rollback` with `commit` only when you want to keep the transaction. Finish a transaction before using `.save`, `.save_all` or switching databases. SQL rollback does not discard pending in-memory edits. Rerun a SELECT to see changes from direct SQL.
+
+## Manage databases
+
+Creating and deleting named databases requires write mode and a [configured private catalog](../examples/atari/console.md#disposable-write-tests). Use lowercase names of 1–16 letters, digits or underscores starting with a letter. There is room for 16 managed databases. The name `demo` is reserved.
+
+First run `show databases`. Continue only if `scratch` is unused. If creation fails, stop and check the error before proceeding. Check `sql.database` before writing to ensure the switch succeeded.
+
+```text
+create database scratch
+use scratch
+sql.database
+create table log(id integer primary key, message text)
+insert into log(message) values ('test')
+sql.last_insert_id
+select * from log
+use demo
+```
+
+Switching databases keeps existing results. To save edits, return to the database that produced the result. A schema change requires a fresh query before saving.
+
+To delete only the scratch database you just created, type `drop database scratch`. At the separate confirmation prompt, type uppercase `YES` and press RETURN. Any other answer cancels. **Deletion is permanent.** The manager protects the active database, `demo`, unrelated files and databases with live results or records. Release dependent variables with `.drop` first.
+
+## Check what happened
+
+Read these immediately after the relevant SQL or database management command. Another SQL command replaces the information. For navigation, edits and saves, use the displayed message and the result's `.errors` property.
+
+| Command | Meaning |
+|---|---|
+| `sql.statement` | Most recent SQL or management request |
+| `sql.success` | 1 for success, 0 for failure or no request yet |
+| `sql.errors` / `sql.error_code` | Diagnostic text and numeric code |
+| `sql.rows_affected` | Direct changes from INSERT, UPDATE or DELETE, otherwise NULL |
+| `sql.last_insert_id` | Row ID when known for that insert, otherwise NULL |
+| `sql.elapsed_ms` | Server processing time in milliseconds |
+| `sql.database` | Currently selected database |
+
+A displayed `NULL` means a missing value. Empty text displays as `""`. The console escapes commas, quotes and backslashes so you can distinguish values in a list. For example, `Code\,The` contains a literal comma. Other nonprintable or non-ASCII bytes appear as `\xHH`. Binary fields show their byte length.
+
+## Troubleshooting
+
+| Symptom | What to do |
+|---|---|
+| `No console on $79` | Verify the database-enabled build, one server on the correct hub and an existing file in `FUJINET_CONSOLE_DB`. The original Hello demo can work with only `FUJINET_DEMO_DB`. Start the server with the console path and type `reconnect`. |
+| Read only after enabling writes | In the shell that launches the server, set `FUJINET_CONSOLE_WRITES=disposable` and use an absolute console path ending in `books-demo.db`. Restart the process. Resetting Altirra alone cannot change its environment. |
+| Offline after inactivity | The session expires after ten idle minutes. Use `reconnect` and rerun your queries. |
+| Outcome unknown | Check the stored data after reconnecting before repeating any write. A lost response can follow a successful commit. |
+| Update firmware message | Use the current PC build and matching [console.xex](../examples/xex/console.xex). |
+| Unknown or ambiguous column | Check `.columns`, capitalization and duplicate labels. Give duplicate columns distinct SQL aliases for display. |
+| Index out of range | Check `.count` and `.index`. Positions start at 1. An empty result has no current record. |
+| Too many results | Use `variables` and drop unused results and records. Even a standalone SELECT needs a free result slot. |
+| Conflicting edits to shared field | Review the affected rows with `.all` and reconcile the shared values before retrying. |
+| Cannot save a result | Check write mode, active database and open transactions. Try a direct query such as `r=select id,title from books order by id`. |
+| Input or request too long | Shorten the command, selected labels or bound values. The input and wire limits differ. |
+| Query interrupted | Narrow the query with WHERE or LIMIT. ESC and server work limits can both interrupt execution. |
+
+## Practical limits
+
+| Resource | Limit |
+|---|---|
+| Commands | One statement per submission, 384 input bytes, 512 request bytes including names and parameters |
+| Variables | 16 names, up to 16 characters each. Start with a letter or underscore. Reserve `help`, `history`, `variables`, `sql` and `reconnect`. |
+| Local values | 96 printable text bytes or an integer from −2,147,483,648 to 2,147,483,647. Larger integers can still be displayed. |
+| Results | 8 snapshots including temporary displays. Each supports 4,096 rows and 16 columns. Labels share 256 bytes including terminators. |
+| Data | 4,096 bytes per field, 8,192 bytes per encoded row and 4 MiB total snapshot storage including offsets |
+| Edits | 256 KiB per snapshot for encoded edited rows and saved copies |
+| Query work | Approximately 2 seconds or 2 million SQLite virtual machine operations, checked periodically |
+
+Named queries must return rows or a result with column labels and zero rows. The console restricts SQLite features including ATTACH, extension loading, writable PRAGMAs, virtual tables, triggers and writes with RETURNING. Use `describe` or the supported inspection pragmas `table_info`, `index_list` and read-only `user_version`.
+
+[Setup and build instructions](../examples/atari/console.md) · [Reference executables](../examples/xex/README.md) · [Technical protocol](fujinet-protocol.md)

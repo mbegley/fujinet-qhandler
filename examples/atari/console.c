@@ -2,7 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
-#include "client.h"
+#include "editor.h"
 
 #define SLOTS 16
 #define LOCAL 96
@@ -11,7 +11,7 @@
 #define EOL 155
 #define EQ(a,b) (strcmp((a),(b))==0)
 typedef struct {
-    char name[NAME+1], type;
+    char name[NAME+1], type, token;
     word handle, count, index, cols;
     char value[LABELS], error[80];
 } Symbol;
@@ -22,7 +22,7 @@ extern byte input(void);
 extern void __fastcall__ put(byte c);
 static Symbol vars[SLOTS], temp;
 static Scalar value, affected, inserted;
-static char sql_text[126], sql_error[161], command[126], number[16];
+static char sql_text[CAP+1], sql_error[161], command[CAP+1], number[16];
 static word elapsed, sql_code;
 static byte lines, width, paging, cancelled;
 static char database[NAME+1]="demo", schema[100];
@@ -222,6 +222,31 @@ static void columns(Symbol *r)
     }
 }
 
+/* Skip doubled delimiters and backslash escapes inside a console literal. */
+static char *quoted_end(char *s)
+{
+    char quote=*s++;
+    while (*s) {
+        if (*s=='\\' && (s[1]==quote || s[1]=='\\')) s+=2;
+        else if (*s!=quote) ++s;
+        else if (s[1]==quote) s+=2;
+        else return s+1;
+    }
+    return NULL;
+}
+
+static char *unquote(char *s)
+{
+    char quote=*s++,*out=s,*start=s;
+    while (*s) {
+        if (*s==quote && !s[1]) break;
+        if ((*s=='\\' && (s[1]==quote || s[1]=='\\')) || (*s==quote && s[1]==quote)) ++s;
+        *out++=*s++;
+    }
+    *out=0;
+    return start;
+}
+
 static byte local_arg(char *s, char type, char **out)
 {
     Symbol *v;
@@ -229,8 +254,8 @@ static byte local_arg(char *s, char type, char **out)
     s=trim(s);
     n=strlen(s);
     if (type=='T' && n>=2 && (*s=='"' || *s==39) && *s==s[n-1]) {
-        s[n-1]=0;
-        *out=s+1;
+        if (quoted_end(s)!=s+n) return fail("Invalid string");
+        *out=unquote(s);
         return 1;
     }
     if (type=='I' && (isdigit(*s) || *s=='-')) {
@@ -243,23 +268,140 @@ static byte local_arg(char *s, char type, char **out)
     return 1;
 }
 
-static byte selectors(Symbol *r, char *s)
+static byte remote(Symbol *v)
+{
+    return v->type=='R' || v->type=='P';
+}
+
+/* At most sixteen bindings. Count aliases directly to avoid a second table. */
+static byte shared(Symbol *r)
+{
+    Symbol *v;
+    for (v=vars;v<vars+SLOTS;++v)
+        if (v!=r && remote(v) && v->handle==r->handle) return 1;
+    return 0;
+}
+
+static byte release(Symbol *v)
+{
+    if (remote(v) && !shared(v) && !request('D',v->handle)) return fail(diagnostic);
+    return 1;
+}
+
+/* Reuse only an unshared destination so replacement stays atomic at quota. */
+static char token(void)
+{
+    char c;
+    Symbol *v;
+    if (remote(target) && !shared(target)) return target->token;
+    for (c='A';; ++c) {
+        for (v=vars;v<vars+SLOTS;++v)
+            if (remote(v) && v->token==c) break;
+        if (v==vars+SLOTS) return c;
+    }
+}
+
+static byte fetch_at(Symbol *r, word position)
+{
+    begin_request('G',r->handle);
+    append_word(position);
+    return submit();
+}
+
+static byte fetch(Symbol *r)
+{
+    if (r->type=='R') return request('R',r->handle);
+    return fetch_at(r,r->index);
+}
+
+static byte edit_values(Symbol *r, char op, word pos, byte count, char *s)
+{
+    byte i,type;
+    char *end,*data;
+    Symbol *v;
+    if (!(reply.caps&16)) return fail("Update firmware for edits");
+    if (!op) pos=r->index;
+    if (op=='F') pos=1;
+    if (op=='L') pos=r->count;
+    if (op=='N') pos=r->index+1;
+    if (op=='B') pos=r->index-1;
+    if (!pos || pos>r->count) return fail("Index out of range");
+    begin_request('W',r->handle);
+    append_word(pos);
+    append_byte(op!=0);
+    for (i=0;i<count;++i) {
+        if (!s || !*s) return fail("Missing value");
+        s=trim(s);
+        end=s;
+        if (*s==39 || *s=='"') {
+            end=quoted_end(s);
+            if (!end) return fail("Missing quote");
+            while (*end==' ') ++end;
+            if (*end && *end!=',') return fail("Expected comma");
+        }
+        end=strchr(end,',');
+        if (end) *end++=0;
+        data=trim(s);
+        if (*data==39 || *data=='"') {
+            type='T';
+            data=unquote(data);
+        } else if (!stricmp(data,"null")) {
+            type='N';
+            data="";
+        } else if (isdigit(*data) || *data=='-' || *data=='.') {
+            type=strpbrk(data,".eE")?'F':'I';
+        } else {
+            v=find(data,0);
+            if (!*data || !v || remote(v)) return fail("Invalid edit value");
+            type=v->type;
+            data=v->value;
+        }
+        append_byte(selection[i]);
+        append_byte(type);
+        append_word(strlen(data));
+        append_bytes(data,strlen(data));
+        s=end;
+    }
+    if (s) return fail("Too many values");
+    if (!submit()) return fail(diagnostic);
+    r->index=op?reply.index:r->index;
+    print("Edited "); print(decimal(pos));
+    return 1;
+}
+
+static byte save_rows(Symbol *r, byte all)
+{
+    word n;
+    if (!(reply.caps&16)) return fail("Update firmware for saves");
+    if (!all && !r->index) return fail("Empty result");
+    begin_request('V',r->handle);
+    append_word(all?0:r->index);
+    if (!submit()) return fail(diagnostic);
+    n=get_word();
+    if (!online) return fail(diagnostic);
+    print("Saved "); print(decimal(n));
+    return 1;
+}
+
+static byte selectors(Symbol *r, char *s, char op, word pos, char *rhs)
 {
     char *p,*label,*end;
     byte i,k=0,found;
     word len;
     if (!r->count) return fail("Empty result");
-    do {
+    while (s) {
         s=trim(s);
         end=s;
         if (*s==39 || *s=='"') {
-            end=strchr(s+1,*s);
+            end=quoted_end(s);
             if (!end) return fail("Missing quote");
-            ++end;
         }
         end=strchr(end,',');
         if (end) *end++=0;
-        if (!local_arg(s,'T',&label)) return 0;
+        if (*s==':') {
+            label=trim(s+1);
+            if (!*label) return fail("Missing column");
+        } else if (!local_arg(s,'T',&label)) return 0;
         p=r->value;
         found=255;
         for (i=0;i<r->cols;++i) {
@@ -273,9 +415,33 @@ static byte selectors(Symbol *r, char *s)
         if (k==16) return fail("Too many fields");
         selection[k++]=found;
         s=end;
-    } while (s);
-    if (assigning && k!=1) return fail("Select one field to copy");
-    if (!request('R',r->handle)) return fail(diagnostic);
+    }
+    if (rhs) return edit_values(r,op,pos,k,rhs);
+    if (assigning && k>1) return fail("Select one field to copy");
+    if (assigning && !k && !(reply.caps&8)) return fail("Update firmware for records");
+    if (op) {
+        begin_request(op,r->handle);
+        if (op=='J') append_word(pos);
+        if (!submit()) return fail(diagnostic);
+        r->index=reply.index;
+    }
+    if (!k && assigning) {
+        if (target->handle!=r->handle && !release(target)) return 0;
+        if (target!=r) *target=*r;
+        strcpy(target->name,dest);
+        target->type='P';
+        target->error[0]=0;
+        print("Record "); print(decimal(target->index));
+        return 1;
+    }
+    if (!op && !fetch(r)) return fail(diagnostic);
+    if (!k) {
+        for (i=0;i<r->cols && !cancelled;++i) {
+            if (i) separator();
+            if (!field(NULL)) return 0;
+        }
+        return 1;
+    }
     for (i=0;i<r->cols;++i) {
         starts[i]=offset++;
         len=get_word();
@@ -290,42 +456,84 @@ static byte selectors(Symbol *r, char *s)
     return 1;
 }
 
+static byte show_rows(Symbol *r)
+{
+    word i,j;
+    byte ok=1;
+    if (r!=&temp && !(reply.caps&8)) return fail("Update firmware for .all");
+    columns(r);
+    for (i=0;i<r->count && !cancelled;++i) {
+        newline();
+        if (cancelled) break;
+        if (r==&temp) ok=request(i?'N':'R',r->handle);
+        else ok=fetch_at(r,i+1);
+        if (!ok) break;
+        for (j=0;j<r->cols && !cancelled;++j) {
+            if (j) separator();
+            if (!field(NULL)) { ok=0; break; }
+        }
+        if (!ok) break;
+    }
+    if (!r->count) print(" (0 rows)");
+    if (r==&temp && online && !request('D',r->handle)) ok=0;
+    if (!ok) return fail(diagnostic);
+    return 1;
+}
+
 static byte object(Symbol *r, char *suffix)
 {
-    char op=0,*arg;
-    long n;
-    word len=strlen(suffix);
+    char op=0,*arg,*fields=NULL,*end,*rhs=NULL;
+    long n=0;
     if (!current_session()) return fail(diagnostic);
-    if (len && suffix[len-1]==']') {
-        suffix[len-1]=0;
-        if (*suffix=='[') return selectors(r,suffix+1);
-        if (strncmp(suffix,".index[",7)) return fail("Use .index[n]");
+    if (EQ(suffix,".index")) return numeric(r->index);
+    if (EQ(suffix,".errors")) return scalar('T',*r->error?r->error:"none");
+    if (EQ(suffix,".columns") && !assigning) { columns(r); return 1; }
+    if (EQ(suffix,".drop") && !assigning) {
+        if (!release(r)) return 0;
+        memset(r,0,sizeof(*r));
+        print("OK");
+        return 1;
+    }
+    if (!assigning && EQ(suffix,".save")) return save_rows(r,0);
+    if (!assigning && EQ(suffix,".save_all")) return save_rows(r,1);
+    if (r->type=='P' && *suffix && *suffix!='[') return fail("Fixed record");
+    if (!assigning && EQ(suffix,".all")) return show_rows(r);
+    if (EQ(suffix,".count")) return numeric(r->count);
+    if (EQ(suffix,".column_count")) return numeric(r->cols);
+    if (!strncmp(suffix,".index[",7)) {
+        end=strchr(suffix+7,']');
+        if (!end) return fail("Use .index[n]");
+        *end=0;
         if (!local_arg(suffix+7,'I',&arg) || !integer(arg,&n)) return 0;
         if (n<1 || n>r->count) return fail("Index out of range");
-        begin_request('J',r->handle);
-        append_word((word)n);
-        if (!submit()) return fail(diagnostic);
-    } else {
-        if (EQ(suffix,".count")) return numeric(r->count);
-        if (EQ(suffix,".index")) return numeric(r->index);
-        if (EQ(suffix,".column_count")) return numeric(r->cols);
-        if (EQ(suffix,".errors")) return scalar('T',*r->error?r->error:"none");
-        if (EQ(suffix,".columns") && !assigning) { columns(r); return 1; }
-        if (EQ(suffix,".drop") && !assigning) {
-            if (!request('D',r->handle)) return fail(diagnostic);
-            memset(r,0,sizeof(*r));
-            print("OK");
-            return 1;
-        }
-        if (EQ(suffix,".first")) op='F';
-        if (EQ(suffix,".last")) op='L';
-        if (EQ(suffix,".next")) op='N';
-        if (EQ(suffix,".previous")) op='B';
-        if (!op) return fail("Unknown result operation");
-        if (!request(op,r->handle)) return fail(diagnostic);
+        op='J';
+        suffix=end+1;
     }
-    r->index=reply.index;
-    return numeric(r->index);
+    fields=strchr(suffix,'[');
+    if (fields) {
+        end=fields+1;
+        while (*end && *end!=']') {
+            if (*end==39 || *end=='"') {
+                end=quoted_end(end);
+                if (!end) return fail("Missing quote");
+            } else ++end;
+        }
+        if (!*end) return fail("Missing ]");
+        *end++=0;
+        end=trim(end);
+        if (*end) {
+            if (*end!='=' || assigning) return fail("Invalid assignment");
+            rhs=trim(end+1);
+        }
+        *fields++=0;
+    }
+    if (op && *suffix) return fail("Invalid selector");
+    if (EQ(suffix,".first")) op='F';
+    else if (EQ(suffix,".last")) op='L';
+    else if (EQ(suffix,".next")) op='N';
+    else if (EQ(suffix,".previous")) op='B';
+    else if (*suffix && !EQ(suffix,".current")) return fail("Unknown result operation");
+    return selectors(r,fields,op,(word)n,rhs);
 }
 
 static byte meta(char *s)
@@ -366,7 +574,7 @@ static byte bindings(char *s)
             memcpy(name,p,n);
             name[n]=0;
             v=find(name,0);
-            if (!v || v->type=='R') return fail("Missing parameter");
+            if (!v || remote(v)) return fail("Missing parameter");
             bit=1U<<(v-vars);
             if (mask&bit) continue;
             mask|=bit;
@@ -381,37 +589,16 @@ static byte bindings(char *s)
     return 1;
 }
 
-static byte show_rows(void)
-{
-    word i,j;
-    byte ok=1;
-    columns(&temp);
-    for (i=0;i<temp.count && !cancelled;++i) {
-        newline();
-        if (cancelled) break;
-        if (!request(i?'N':'R',temp.handle)) { ok=0; break; }
-        for (j=0;j<temp.cols && !cancelled;++j) {
-            if (j) separator();
-            if (!field(NULL)) { ok=0; break; }
-        }
-        if (!ok) break;
-    }
-    if (!temp.count) print(" (0 rows)");
-    if (online && !request('D',temp.handle)) ok=0;
-    if (!ok) return fail(diagnostic);
-    return 1;
-}
-
 static byte sql(char *s)
 {
-    word n=strlen(dest);
+    char key=assigning ? token() : 0;
     strcpy(sql_text,s);
     affected.type=inserted.type='N';
     affected.data[0]=inserted.data[0]=sql_error[0]=0;
     elapsed=sql_code=0;
     begin_request('X',0);
-    append_byte(n);
-    append_bytes(dest,n);
+    append_byte(assigning);
+    if (assigning) append_byte(key);
     append_word(strlen(s));
     append_bytes(s,strlen(s));
     if (!bindings(s)) goto bad;
@@ -433,7 +620,8 @@ static byte sql(char *s)
         return 1;
     }
     if (!labels(&temp)) goto bad;
-    if (!assigning) return show_rows();
+    if (!assigning) return show_rows(&temp);
+    temp.token=key;
     strcpy(temp.name,dest);
     *target=temp;
     print("OK - "); print(decimal(temp.count)); print(" records");
@@ -456,8 +644,8 @@ static byte expression(char *s)
     long x;
     byte ok;
     if (n>=2 && (*s=='"' || *s==39) && s[n-1]==*s) {
-        s[n-1]=0;
-        return scalar('T',s+1);
+        if (quoted_end(s)!=s+n) return fail("Invalid string");
+        return scalar('T',unquote(s));
     }
     if (isdigit(*s) || (*s=='-' && isdigit(s[1]))) {
         if (!integer(s,&x)) return 0;
@@ -474,7 +662,7 @@ static byte expression(char *s)
         if (*p=='.' || *p=='[') return fail("Unknown result");
         return sql(s);
     }
-    if (v->type=='R') {
+    if (remote(v)) {
         ok=object(v,p);
         if (!ok) {
             strncpy(v->error,err,79);
@@ -553,10 +741,19 @@ static byte run(char *s)
     if (n && s[n-1]==';') { s[n-1]=0; s=trim(s); }
     if (!*s) return 1;
     if (EQ(s,"reconnect")) return reconnect();
+    if (EQ(s,"history")) {
+        for (i=0;i<history_count && !cancelled;++i) {
+            print(history_at(i)); newline();
+        }
+        return 1;
+    }
     if (EQ(s,"help")) {
+        print("history / Up Down / Ctrl-A E U"); newline();
+        print("b=r.first b.index r.current"); newline();
         print("r=SELECT * FROM books"); newline();
-        print("r.columns r.count r.index[100]"); newline();
+        print("r.all r.columns r.count r.index[100]"); newline();
         print("r.first .last .next .previous"); newline();
+        print("r[:title]='New' r.save r.save_all"); newline();
         print("r['title'] r.errors r.drop"); newline();
         print("i=1 i++ variables sql.errors"); newline();
         print("show tables / describe books"); newline();
@@ -570,6 +767,8 @@ static byte run(char *s)
             print(vars[i].name); print(" = ");
             if (vars[i].type=='R') {
                 print(decimal(vars[i].count)); print(" records");
+            } else if (vars[i].type=='P') {
+                print("Record "); print(decimal(vars[i].index));
             } else display(vars[i].type,vars[i].value);
             newline();
         }
@@ -582,7 +781,7 @@ static byte run(char *s)
     if (*p=='=') {
         *p++=0;
         dest=trim(s);
-        if (!identifier(dest) || EQ(dest,"sql") || EQ(dest,"variables") || EQ(dest,"help") || EQ(dest,"reconnect")) return fail("Invalid or reserved name");
+        if (!identifier(dest) || EQ(dest,"sql") || EQ(dest,"variables") || EQ(dest,"help") || EQ(dest,"history") || EQ(dest,"reconnect")) return fail("Invalid or reserved name");
         target=find(dest,1);
         if (!target) return fail("Variable table full");
         assigning=1;
@@ -615,7 +814,7 @@ static byte run(char *s)
     if (assigning && value.type) {
         long x;
         if (value.type=='I' && !integer(value.data,&x)) return 0;
-        if (target->type=='R' && !request('D',target->handle)) return fail(diagnostic);
+        if (!release(target)) return 0;
         strcpy(target->name,dest);
         target->type=value.type;
         strcpy(target->value,value.data);
@@ -628,16 +827,17 @@ void main(void)
 {
     char *s;
     *(byte *)0x02be=0;
+    *(byte *)752=1;
+    *(byte *)82=2;
+    keyboard();
     put(125);
     print("FUJI SQL  /  v1"); newline();
     if (!reconnect()) print(diagnostic);
     newline();
     for (;;) {
-        print("$ ");
-        if (!input()) { print("Input error"); newline(); continue; }
-        strcpy(command,line);
+        if (!edit(command)) { print("Input too long"); newline(); continue; }
         s=trim(command);
-        if (*s=='$') s=trim(s+1);
+        if (*s) remember(s);
         lines=width=cancelled=0;
         paging=1;
         if (!run(s)) { print("Error: "); print(err); }

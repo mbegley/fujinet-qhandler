@@ -13,6 +13,7 @@ Fuji is a native-compiled procedural language for retrocomputers. Atari 8-bit/65
 Documents are living drafts; distinguish accepted direction, proposed details and proven implementation. Inspect current source and Git status before acting. Raise inconsistencies and design questions rather than inventing or silently freezing semantics.
 
 ## Development rules
+- Keep the [SQL Manager user guide](docs/sql-manager.md) current in the same change whenever user-visible behavior changes in the Atari client, example data or companion firmware. Check affected commands and examples against the implementation, document limits and recovery steps, and keep build instructions in [console.md](examples/atari/console.md).
 - Compile to native machine code; no retro-host bytecode interpreter. Keep the compiler CLI independent of IDE and target-specific runtime.
 - Favor readable language syntax, static type inference, portable libraries with platform-specific escape hatches, small runtime, bounded buffers, explicit remote I/O, predictable memory and stack behavior.
 - Minimize upstream integration footprint: prefer isolated optional services and existing extension points; separate and test shared bug fixes, preserve ordinary FujiNet behavior, and avoid redundant vendored dependencies.

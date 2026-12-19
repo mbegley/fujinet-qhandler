@@ -8,6 +8,8 @@ The first substantial demonstration is an email client that delegates synchroniz
 
 ## Documentation
 
+- [SQL Manager user guide for Atari](docs/sql-manager.md) · [Setup and build](examples/atari/console.md)
+
 - [Vision](docs/vision.md)
 - [Language specification (draft)](docs/language-specification.md)
 - [Architecture](docs/architecture.md)
@@ -18,4 +20,4 @@ The first substantial demonstration is an email client that delegates synchroniz
 - [ADR 0002: Platform abstraction](docs/adr/0002-platform-abstraction.md)
 - [ADR 0003: Remote data services](docs/adr/0003-remote-data-services.md)
 
-Design documents distinguish agreed direction from proposals and open questions. Examples are illustrative, not executable yet.
+Design documents distinguish agreed direction from proposals and open questions. Language examples remain illustrative. The SQL Manager is a working native Atari demonstration.

@@ -1,38 +1,6 @@
-# Fuji SQL console for Atari
+# Fuji SQL Manager setup and build
 
-Boot [console.xex](../xex/console.xex) with the experimental FujiNet-PC device enabled. Look for **Books - read only** and the `$` prompt. Type the lines below one at a time. The Atari editor wraps long commands. RETURN submits the current logical line.
-
-## Demo in two minutes
-
-```text
-r=select title,author from books order by id
-r.count
-r.columns
-r.index[11]
-r['title','author']
-a=r['author']
-i=r.index
-i++
-r.index[i]
-a
-s=select title from books where author=:a order by id
-s.count
-s.last
-r.index
-s.index
-r.index[999]
-r.errors
-r.index
-variables
-s.drop
-r.drop
-```
-
-Expect 100 books, `Deception Point, Brown\, Dan` at 11, and 6 matches for Brown, Dan. The failed seek leaves r at 12. The two cursors are independent. Try `select * from books order by id` to page through the longer notes. Press RETURN to continue or Q then RETURN to cancel. ESC during an outstanding query requests cooperative cancellation. Completion can win that race.
-
-Other commands include `help`, `show tables`, `describe books`, `show databases`, `sql.errors`, `sql.statement`, `sql.success`, `sql.error_code`, `sql.elapsed_ms`, `sql.database`, `sql.rows_affected` and `sql.last_insert_id`. Use `reconnect` after a reset or ten minutes idle. It clears variables, releases snapshots and rolls back an unfinished transaction. If a transport error leaves an outcome unknown, check the data before repeating any write.
-
-The [source CSV](books.csv) comes from [Paul Baumgarten’s data sets](https://github.com/paulbaumgarten/data-sets/blob/master/books.csv). ISBN is text, publisher is Publisher Group, and price is the numeric RRP. Dates use YYYY-MM-DD. Titles retain source punctuation except for trailing `#` characters. Five randomly selected books are unavailable. Notes are sample comments, including a paraphrased review credited in [books.sql](books.sql).
+For everyday use, see the [SQL Manager user guide](../../docs/sql-manager.md). It includes the [first query](../../docs/sql-manager.md#your-first-query), [command reference](../../docs/sql-manager.md#command-reference) and [troubleshooting](../../docs/sql-manager.md#troubleshooting).
 
 ## Prepare FujiNet-PC
 
@@ -46,11 +14,13 @@ cd build/fuji-demo
 sqlite3 -bail books-demo.db < ../../../fuji/examples/atari/books.sql
 ```
 
-Use a fresh books-demo.db. The script creates a new table and will fail if it already exists. For v0 alongside the console, retain the existing demo.db or prepare it once using [the original instructions](README.md). The compile option is cached. Set it to OFF to remove the database device and SQLite libraries from the PC build.
+Use a fresh books-demo.db. The seed creates both tables and stops if either exists. To reset a disposable database, drop `books` first, then `authors`, and run the seed again. This discards edits. For v0 alongside the console, retain the existing demo.db or prepare it once using [the original instructions](README.md). The compile option is cached. Set it to OFF to remove the database device and SQLite libraries from the PC build.
 
-Keep one FujiNet-PC process per hub. Stop any existing launcher on that hub when it is safe to do so. Keep the Windows NetSIO hub running. Start from **build/dist** with a private config pointing to that hub.
+Keep one FujiNet-PC process per hub. Stop any existing launcher on that hub when it is safe to do so. Keep the Windows NetSIO hub running. From the firmware checkout, run the following in one shell with a private config pointing to that hub. For writes, insert the [write settings](#disposable-write-tests) immediately before the final launcher command.
 
 ```sh
+cd build/dist
+unset FUJINET_CONSOLE_WRITES FUJINET_CONSOLE_ROOT
 export FUJINET_DEMO_DB="$(realpath ../fuji-demo/demo.db)"
 export FUJINET_CONSOLE_DB="$(realpath ../fuji-demo/books-demo.db)"
 ./run-fujinet -c "$(realpath ../fuji-demo/live.ini)"
@@ -70,24 +40,11 @@ mkdir -m 700 -p ../fuji-demo/catalog
 export FUJINET_CONSOLE_ROOT="$(realpath ../fuji-demo/catalog)"
 ```
 
-The root is optional for SQL DDL and DML. Check the banner before trying writes.
+The root is optional for edits and ordinary SQL writes. Check the startup banner before writing. Unset `FUJINET_CONSOLE_WRITES` and `FUJINET_CONSOLE_ROOT` before returning to read-only use.
 
-```text
-begin
-update books set available=0 where id=42
-sql.rows_affected
-rollback
-create database scratch
-use scratch
-create table log(id integer primary key, message text)
-insert into log(message) values ('test')
-sql.last_insert_id
-select * from log
-use demo
-drop database scratch
-```
+## Edit records and save changes
 
-Type uppercase YES on the separate confirmation line to delete the example scratch database. Switching keeps existing snapshots. Drop all dependent results before deleting a database. The manager protects demo, the currently selected database and unrecognized files. Managed names start with a lowercase letter, followed by lowercase letters, digits or underscores, up to 16 bytes. Maximum 16 managed databases. Unset FUJINET_CONSOLE_WRITES and FUJINET_CONSOLE_ROOT before returning to read-only use.
+See [the user guide](../../docs/sql-manager.md#edit-records-and-save-changes) for field assignments, save behavior and conflict handling. The [database management example](../../docs/sql-manager.md#manage-databases) uses the optional catalog.
 
 ## Build and verify the native client
 
@@ -102,10 +59,3 @@ python3 "$example/console_test.py"
 ```
 
 The console harness runs the native client from main with a py65 OS bridge, uses a temporary database, injects lost completions and runs the original XEX before and after the console. An actual Altirra run also exercises startup, the editor and OS SIOV.
-
-## Current limits
-
-- Use lowercase console commands and case-sensitive identifiers. SQL keyword case is free. Use single quotes for SQL strings and double quotes for local strings. Bind locals as `:name`. The editor accepts one logical line, up to roughly three screen lines including the prompt. Short aliases help.
-- Sixteen symbols, names up to 16 characters. Local text holds 96 printable ASCII bytes. Local integers are checked signed 32-bit. Remote integers and real values display as decimal text. BLOBs show their length. Nonprintable and non-ASCII data bytes display as hexadecimal escapes. NULL and empty text are distinct. Duplicate labels require AS aliases for field lookup.
-- Eight snapshots including the transient display slot. A full registry needs a drop before another standalone SELECT. Each snapshot has at most 4096 rows and 16 columns. Labels including terminators share 256 bytes. Values are limited to 4096 bytes and encoded rows to 8192 bytes. The combined file spool and offsets are limited to 4 MiB. SQLite itself uses additional memory.
-- One SQL statement per submission. Named assignments must return rows. No ATTACH, external extensions, writable PRAGMAs, virtual tables, triggers or DML RETURNING. Supported inspection pragmas include table_info, index_list and reading user_version. See the [wire contract](../../docs/fujinet-protocol.md).

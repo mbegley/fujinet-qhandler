@@ -1,5 +1,7 @@
 # Atari database demonstration
 
+For the interactive console, see the [SQL Manager user guide](../../docs/sql-manager.md) and [setup instructions](console.md). This page covers the original Hello demo.
+
 This 6502 XEX reads one known row through OS SIOV at $E459 and writes the returned text directly to a standard 40-column Atari screen. Use a trusted single-master session. On success it displays `Hello from FujiNet` and waits for reset. The example intentionally checks the exact fixture, including its 18-byte text length, before displaying the received bytes.
 
 ## Build and test

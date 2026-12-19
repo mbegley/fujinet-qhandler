@@ -1,6 +1,6 @@
 # Fuji database console — demonstration specification (draft 0.2)
 
-Status: user-agreed feature direction, proposed implementation details below. The v1 read/write console exists; the record-value and modern line-editor refinements below are agreed next requirements, not yet implemented. This is a native Atari XEX console for demonstrating the database and remote-object services, not an interpreter or implementation of the general Fuji language. First target FujiNet-PC + Altirra; eventual physical Atari/FujiNet. See [v0 fixture](fujinet-protocol.md#experimental-atari-fixture-v0). Preserve its behavior and executable.
+The v1 PC console includes record variables and keyboard history. See the [walkthrough](sql-manager.md) for tested behavior and limits. This is a native Atari XEX console for demonstrating the database and remote-object services, not an interpreter or implementation of the general Fuji language. First target FujiNet-PC + Altirra; eventual physical Atari/FujiNet. See [v0 fixture](fujinet-protocol.md#experimental-atari-fixture-v0). Preserve its behavior and executable.
 
 ## User experience and command syntax
 
@@ -9,7 +9,7 @@ Start at a $ prompt on the standard Atari 40-column text screen. Provide line ed
 Examples (data illustrative; SQL keywords case-insensitive):
 
 ```text
-$ recent_books = SELECT title, author FROM books WHERE release_date > '2026-01-01' ORDER BY release_date DESC, id
+$ recent_books = SELECT title, first_name||' '||last_name AS author FROM books b JOIN authors a ON b.author=a.id WHERE release_date > '2026-01-01' ORDER BY release_date DESC, b.id
 OK - 142 records
 $ recent_books.columns
 title, author
@@ -46,11 +46,12 @@ Standalone SQL executes, displaying column names and paged rows for SELECT or su
 
 ## Remote result model
 
-A result is a named, materialized, immutable snapshot (values/order/column labels) with a mutable cursor; not a local array or a live SQLite statement held open indefinitely. Name is stored locally and in the server session registry, operations use compact opaque handles, not names every time. Multiple objects coexist; explicit order is required if repeatable ordering across executions matters (include a tie-breaker where necessary). The result's observed order is fixed until refresh. Count is exact once the object is READY; asynchronous materialization can report busy/count unknown, never pretend zero. The result may be larger than Atari RAM. Maintain a bounded file-backed row store with efficient indexed access (e.g. a spool plus offsets), not an unbounded vector or per-seek reexecution. Enforce explicit quotas and cleanup for spool files, indexes, object count and total bytes; use private scratch path outside web/SD export roots on PC. Do not accidentally use SQLite in-memory TEMP storage as an unlimited spool. Prefer a simple implementation over premature generality.
+A result has a materialized base snapshot, a shared in-memory edit layer and a mutable cursor. It is not a local array or a live SQLite statement held open indefinitely. Name is stored locally and in the server session registry, operations use compact opaque handles, not names every time. Multiple objects coexist; explicit order is required if repeatable ordering across executions matters (include a tie-breaker where necessary). The result's observed order is fixed until refresh. Count is exact once the object is READY; asynchronous materialization can report busy/count unknown, never pretend zero. The result may be larger than Atari RAM. Maintain a bounded file-backed row store with efficient indexed access (e.g. a spool plus offsets), not an unbounded vector or per-seek reexecution. Enforce explicit quotas and cleanup for spool files, indexes, object count and total bytes; use private scratch path outside web/SD export roots on PC. Do not accidentally use SQLite in-memory TEMP storage as an unlimited spool. Prefer a simple implementation over premature generality.
 
 | Expression | Console behavior |
 |---|---|
 | r.count | exact row count |
+| r.all | list all projected rows with SELECT pagination, including pending edits, preserving the cursor |
 | r.index | current 1-based row, 0 only for an empty ready result |
 | r.index[n] | set to n, accept local integer expression; return the record at the new position |
 | r.first / r.last | navigate to first / last; return that record |
@@ -69,7 +70,9 @@ Database result row positions are deliberately **one-based**, while local arrays
 
 Creating a result replaces a same-name object atomically on success; failure leaves the old result and position intact, updates its diagnostic (or make a failed-name diagnostic available via sql.errors if new). No live handle leak, do not create an apparent empty success on error. Drop removes the named binding and releases its reference; the backing snapshot is reclaimed when its last result/record reference is released. Repeated remote drop requests must be idempotent. Scope names and handles to console session. Local scalars are independent snapshots, not references to cursor fields. Use a bounded local symbol table, integer increment/decrement, and literal strings. Document/check capacity and reject overflow. Preserve valid existing bindings on failed assignment. Optional parameter binding: `author = "Andy Weir"` then `books = SELECT * FROM books WHERE author = :author` transmits typed values using sqlite3_bind_*; no textual interpolation. Prioritize working console before extending general arithmetic or grammar.
 
-## Record-valued expressions (next enhancement)
+<a id="record-valued-expressions-next-enhancement"></a>
+
+## Record-valued expressions
 
 There are three categories of console variables: local scalar, remote result (with mutable cursor), and record (an immutable row locator in a particular materialized snapshot). The user agreed that reading `r.index` returns an integer, while `r.current` re-retrieves the current record without moving it. Every navigation command (`first`, `last`, `next`, `previous`, `index[n]`) moves to the specified row and returns that record, not an integer. A bare record-valued expression displays all its column values in projection order, escaped and paged as needed. Assignment stores the record reference; it must not materialize a potentially large row in a local string. Chained column selectors work on both a named record and a record-valued expression. The expression is evaluated only once, so `r.next['title','author']` advances once. Keep the existing one-based result indices and the existing integer `i = r.index` idiom.
 
@@ -97,7 +100,15 @@ third.drop
 - Prefer local reference bookkeeping where possible (one trusted console session); if needed, add a small server retention/release operation or decouple logical result names from immutable snapshot identity. Record retrieval must not move the parent cursor; do not implement it as seek/read/restore, which leaves cursor state vulnerable to interrupted I/O. Use direct non-mutating read-by-handle-and-row (add a versioned/capability-gated operation if not already available). Reuse existing typed row/page transfer. Preserve operation nonce/ID/replay semantics, including navigation and assignment failure/retry. No stale reference valid after reconnect/session expiration. Reconnect clears local bindings and releases remote resources. Review protocol/resource changes before coding; update the protocol document with actual implemented semantics.
 - Test bare navigation displaying rows, chained selectors, current re-fetch, fixed record indices, repeated and multi-column selectors, independent records/cursors/copied scalars, same-name conversion, dropping/replacing/refreshing a parent, last-reference reclaim, quota exhaustion, reconnect, error and lost-response behavior. Do not break `index++`, integer `r.index`, or existing v0/read-write regressions.
 
-## Modern command-line editing and history (next enhancement)
+## In-place edits
+
+Column selectors accept `:name` as a literal label. An assignment to selected fields on a result, navigation expression or fixed record changes only that snapshot. All selected columns update together. Only successful navigation moves the cursor. A copied scalar remains unchanged. Explicit `.save` persists one row and `.save_all` persists dirty rows in the same result atomically. See the [walkthrough](sql-manager.md#edit-records-and-save-changes) for safe source identification, quoting and conflict behavior.
+
+### Joined updates
+
+Direct fields of a supported two-table inner join use the same selectors and save commands. The server retains the source identity for each row, prevents edits to primary and relationship keys and checks the relationship again when saving. A multi-table save commits atomically. See [joined edits](sql-manager.md#save-changes-through-a-join) for shared record behavior and limitations.
+
+## Modern command-line editing and history
 
 Replace screen-cursor editing as the command-entry mechanism with a dedicated bounded line editor. Preserve the standard Atari screen/OS for output and real keyboard semantics; use the appropriate raw keyboard/CIO interface and verify actual key mapping in Altirra (including Atari control-arrow combinations). No changes to BASIC ROM, OS, or existing upstream disk/network drivers.
 
