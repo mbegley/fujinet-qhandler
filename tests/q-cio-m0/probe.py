@@ -86,11 +86,12 @@ def run(program, note=None, memlo=0x2000):
                 output.append(cpu.a)
             elif pc in (0x1150, 0x1155):
                 buf = word(0x24)
-                calls.append((cmd, m[0x2a:0x2c], word(0x28), bytes(m[buf:buf+256])))
                 if cmd == 37:
                     point = m[addr+12:addr+15]
                 if cmd == 38:
                     m[addr+12:addr+15] = point if note is None else note
+                calls.append((cmd, m[0x2a:0x2c], word(0x28), bytes(m[buf:buf+256]),
+                              bytes(m[addr+12:addr+15])))
                 if cmd == 95:
                     back(144)
                     continue
@@ -100,9 +101,66 @@ def run(program, note=None, memlo=0x2000):
     raise RuntimeError(f"Instruction limit at {cpu.pc:04x}")
 
 
+def check_position(setup, low, high, radix):
+    # Seed a recognizable position so a rejected POINT cannot look like a
+    # successful NOTE. Read IOCB 1 before NOTE can overwrite its AUX bytes.
+    program = f'''10 OPEN #1,12,0,"Q:books"
+20 R=4660:B=86:POINT #1,R,B
+30 TRAP 150
+{setup}
+130 POINT #1,R,B
+140 GOTO 160
+150 E=PEEK(195)
+160 PRINT "ARGS=";R;"/";B;" ERR=";E
+170 PRINT "AUX=";PEEK(860);"/";PEEK(861);"/";PEEK(862)
+180 R=0:B=0:NOTE #1,R,B
+190 PRINT "NOTE=";R;"/";B;" N=";R+B*{radix}
+RUN'''
+    text, _, calls = run(program)
+    error = 3 if low < 0 else 0
+    seed = bytes.fromhex('34 12 56')
+    expected = seed if error else bytes([low & 255, low >> 8, high & 255])
+    events = [(call[0], call[4]) for call in calls if call[0] in (37, 38)]
+    assert events == [(37, seed)] + ([] if error else [(37, expected)]) + [(38, expected)], (events, text)
+    r = int.from_bytes(expected[:2], 'little')
+    b = expected[2]
+    for line in (f'ARGS={low}/{high} ERR={error}',
+                 'AUX=' + '/'.join(map(str, expected)),
+                 f'NOTE={r}/{b} N={r+b*radix}'):
+        assert line in text.splitlines(), (line, text)
+    print(radix, setup.splitlines()[0], low, high, 'error', error,
+          'IOCB', expected.hex(' '), 'NOTE', r, b, 'decoded', r+b*radix)
+
+
+def point_boundaries():
+    for low, high in [(-32768,0), (-32767,0), (-1,0), (-32768,1), (-1,255)]:
+        check_position(f'90 R={low}:B={high}', low, high, 65536)
+        # Independent NOTE-only control with the requested two's-complement bits.
+        raw = list(low.to_bytes(2, 'little', signed=True)) + [high]
+        text, _, _ = run('OPEN #1,12,0,"Q:books"\nNOTE #1,R,B\nPRINT R;"/";B', raw)
+        assert f'{low+65536}/{high}' in text.splitlines(), text
+        print('injected NOTE', raw, low+65536, high)
+
+    for radix in (65536, 32768):
+        for n in (0, 1, 32767, 32768, 32769, 65535, 65536, 65537, 98303,
+                  98304, 1000000, 8355839, 8355840, 8388607, 8388608,
+                  8388609, 16744447, 16744448, 16777215):
+            high, low = divmod(n, radix)
+            # Include B=256 to check overflow and aliasing at the 23-bit limit.
+            if high > 256:
+                continue
+            setup = f'90 N={n}\n100 B=INT(N/{radix})\n110 R=N-B*{radix}'
+            if radix == 65536:
+                setup += '\n120 IF R>32767 THEN R=R-65536'
+                if low > 32767:
+                    low -= 65536
+            check_position(setup, low, high, radix)
+
+
 if __name__ == '__main__':
     basic = rom(sys.argv[1], 8192, 0x7d684184)
     osrom = rom(sys.argv[2], 16384, 0x1f9cd270)
+    point_boundaries()
     start = 'OPEN #1,12,33,"Q:books"\n'
     for low, high, error in [(0,0,0), (1,0,0), (32767,0,0), (32768,0,7),
                              (65535,0,7), (0,1,0), (16960,15,0), (1,255,0), (65536,0,3)]:
