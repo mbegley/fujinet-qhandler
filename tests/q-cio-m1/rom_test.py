@@ -82,7 +82,23 @@ class Handler:
             assert cpu.y == expected, (command, cpu.y, expected)
             return bytes(mem[0x5000:0x5000+cpu.WordAt(0x358)])
 
+        for path in (b'Q:books', b'Q1:books'):
+            # An explicitly short length must still fail with EOL just outside it.
+            call(3, path+b'\x9b', length=len(path), expected=132)
+            call(3, path+b'\x9b', length=0)
+            call(12)
+        call(3, b'Q:'+b'a'*16+b'\x9b', length=0, expected=170)
+        call(3, b'Q:'+b'a'*17+b'\x9b', length=0, expected=132)
+        call(3, b'Q1:'+b'a'*17, length=0, expected=132)
         call(3, b'Q:books\x9b')
+        for path in (b'Q:', b'Q1:'):
+            for length in (len(path), 0):
+                mem[0x35a:0x35c] = [2,0]
+                call(72, path+b'\x9b', length=length, expected=132 if length else 1)
+        mem[0x35a:0x35c] = [2,0]
+        call(72, b'Q:!', length=0, expected=132)
+        mem[0x35a:0x35c] = [2,0]
+        call(72, b'Q:\x9b')
         call(11, b"SELECT 'abcdefghij'\x9b")
         assert call(7, length=4) == b'abcd'
         call(13)
@@ -108,7 +124,17 @@ class Handler:
         mem[0x900] = 0x60
         image = Path('QHANDLER.XEX').read_bytes()
         baseline = mem.copy()
-        for attempt in ('conflict', 'full', 'low', 'install', 'repeat'):
+        messages = {
+            'conflict': 'ERROR: CHECK DOS, MEMORY OR Q: SLOT',
+            'full': 'ERROR: CHECK DOS, MEMORY OR Q: SLOT',
+            'low': 'ERROR: CHECK DOS, MEMORY OR Q: SLOT',
+            'offline': 'ERROR: NO DATABASE SERVICE ON $79',
+            'incompatible': 'ERROR: INCOMPATIBLE SERVICE ON $79',
+            'install': 'Q: INSTALLED',
+            'repeat': 'Q: ALREADY INSTALLED',
+        }
+        for attempt, expected in messages.items():
+            screen = []
             if attempt != 'repeat':
                 mem[:] = baseline
             if attempt == 'conflict':
@@ -117,6 +143,7 @@ class Handler:
                 mem[0x329:0x33b:3] = list(b'ABCDEF')
             elif attempt == 'low':
                 mem[0x2e8] = 0x5f
+            editor = mem[0x340:0x350]
             before = mem[0x31a:0x340]+mem[12:14]+mem[0x2e7:0x2e9]
             pos = 2
             while pos < len(image):
@@ -130,14 +157,30 @@ class Handler:
                 self.stack = min(self.stack, cpu.sp)
                 if cpu.pc == 0x1234:
                     break
-                if cpu.pc == 0xe459:
-                    cpu.y = self.sio(mem)
+                if cpu.pc == 0xe456:
+                    assert cpu.x == 0 and mem[0x342] == 9
+                    buf = cpu.WordAt(0x344)
+                    line = bytes(mem[buf:buf+cpu.WordAt(0x348)])
+                    screen.append(line[:line.index(155)].decode())
+                    cpu.y = 1
+                    cpu.pc = cpu.stPopWord()+1
+                elif cpu.pc == 0xe459:
+                    if attempt == 'offline':
+                        cpu.y = 138
+                    elif attempt == 'incompatible':
+                        buf = cpu.WordAt(0x304)
+                        mem[buf:buf+32] = [0]*32
+                        cpu.y = 1
+                    else:
+                        cpu.y = self.sio(mem)
                     cpu.pc = cpu.stPopWord()+1
                 else:
                     cpu.step()
             assert cpu.pc == 0x1234
-            if attempt in ('conflict','full','low'):
-                assert cpu.y == 144 and not self.calls
+            assert screen == ['FUJI Q: HANDLER V1.1', expected], (attempt, screen)
+            assert mem[0x340:0x350] == editor
+            if attempt not in ('install','repeat'):
+                assert cpu.y >= 128 and not self.calls
                 assert before == mem[0x31a:0x340]+mem[12:14]+mem[0x2e7:0x2e9]
                 continue
             entries = mem[0x31a:0x33b:3]

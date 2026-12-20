@@ -22,7 +22,28 @@ Substitute your working NetSIO test configuration. Use a single FujiNet-PC on th
 
 1. Use an expendable, writable Atari DOS 2.5 disk image with DOS.SYS and DUP.SYS. Keep the original disk intact. In DOS, use [option N to create MEM.SAV](https://www.atarimania.com/8bit/files/Atari_DOS_2.5%20_1050_Disk_Drive_Owners_Manual.pdf#page=65) on D1 before installing. Leave space for DOS to save memory. Without MEM.SAV, entering DOS can overwrite Q and leave an invalid handler registered.
 2. On this test disk, copy [QHANDLER.XEX](../../xex/QHANDLER.XEX) as AUTORUN.SYS. Use a disk without another AUTORUN. Boot it as D1 with BASIC enabled and the NetSIO device connected. We used Altirra 4.40, 64 KiB XL, Atari XL OS Rev 2 and BASIC Rev C, local D1 and a separate NetSIO hub. Avoid competing D1 boot devices.
-3. Wait for READY. The installer is silent. It expects DOS 2.5 startup before BASIC with the staging area at $6000 free. Do not load it over a live program or another resident utility using that area. A cold boot reloads it. After a warm reset reopen Q to establish a fresh session.
+3. Look for `FUJI Q: HANDLER V1.1` and `Q: INSTALLED` before READY. It expects DOS 2.5 startup before BASIC with the staging area at $6000 free. Do not load it over a live program or another resident utility using that area. A cold boot reloads it. After a warm reset reopen Q to establish a fresh session.
+
+If you already have the prepared FujiQ disk, mount **FujiQ-v1.1.atr** as writable D1 and cold-start with Shift+F5. Remount after updating the file to avoid a cached disk. No PC rebuild is needed if the M1 service already works.
+
+|Startup message|Meaning|
+|---|---|
+|Q: INSTALLED|The server handshake passed and the handler registered.|
+|Q: ALREADY INSTALLED|A compatible registration already exists.|
+|ERROR: NO DATABASE SERVICE ON $79|The handshake failed. Check the PC service, console DB setting and NetSIO link.|
+|ERROR: INCOMPATIBLE SERVICE ON $79|Check the PC build and support for wire 2.0.|
+|ERROR: CHECK DOS, MEMORY OR Q: SLOT|Check DOS startup, available memory, a full handler table or a conflicting Q registration.|
+
+The text runs only during installation. If the prepared disk includes DEMO.LST, type the following at a fresh READY prompt.
+
+```basic
+ENTER "D:DEMO.LST"
+RUN
+```
+
+No POKEs to 856 or 857 are required. If you added the workaround to a saved program, delete line 15 if it contains only those POKEs.
+
+![Altirra BASIC running the demo with both length bytes zero](../../../docs/images/q-m1-1-altirra.png)
 
 ## Try it
 

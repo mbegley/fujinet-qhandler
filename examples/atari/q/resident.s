@@ -9,7 +9,7 @@ DCB = $300
 vectors:
     .word open-1, close-1, get-1, put-1, status-1, special-1
     jmp warm
-    .byte "FUJIQ",Q_VERSION
+    .byte "FUJIQ",$11  ; installer signature, independent of wire version
 install:
     stx slot
     lda DOSINI
@@ -107,6 +107,20 @@ open:
 notopen:
     ldy #133
     rts
+; Altirra BASIC can supply an EOL-terminated path with ICBLL/H both zero.
+; Keep the caller's length intact and cap the scan at Q1: + 16 bytes + EOL.
+pathlimit:
+    lda $29
+    bne maximum
+    lda $28
+    beq maximum
+    cmp #20
+    bcc limited
+maximum:
+    lda #20
+limited:
+    sta limit
+    rts
 tryopen:
     lda owner
     jne busy
@@ -116,12 +130,10 @@ tryopen:
     lda $2b
     and #$fd
     jne unsupported
-    lda $29
-    bne :+
-    lda $28
+    jsr pathlimit
     cmp #4
     jcc invalid
-:   ldy #0
+    ldy #0
     lda ($24),y
     cmp #'Q'
     jne invalid
@@ -136,11 +148,9 @@ tryopen:
     iny
     ldx #0
 name:
-    lda $29
-    bne :+
-    cpy $28
+    cpy limit
     jcs invalid
-:   lda ($24),y
+    lda ($24),y
     cmp #155
     beq named
     cpx #16
@@ -224,12 +234,10 @@ special:
     jne unsupported
     lda $2b
     bne invalid
-    lda $29
-    bne :+
-    lda $28
+    jsr pathlimit
     cmp #3
     bcc invalid
-:   ldy #0
+    ldy #0
     lda ($24),y
     cmp #'Q'
     bne invalid
@@ -237,12 +245,9 @@ special:
     lda ($24),y
     cmp #'1'
     bne :+
-    lda $29
-    bne nextchar
-    lda $28
+    lda limit
     cmp #4
     bcc invalid
-nextchar:
     iny
     lda ($24),y
 :   cmp #':'
@@ -500,6 +505,7 @@ start:
     dex
     bpl :-
     inc frame+34
+    inc frame+36
     lda #Q_START
     ldx #8
     jsr request
@@ -758,6 +764,7 @@ valid: .byte 0
 mode: .byte 0
 dbname: .res 16,0
 namelen: .byte 0
+limit: .byte 0
 saved: .byte 0
 tries: .byte 0
 staged: .word 0

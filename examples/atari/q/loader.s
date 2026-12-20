@@ -87,7 +87,16 @@ destination:
     ldx index
 enter:
     jsr $ff15
-    rts
+    cpy #1
+    beq installed
+    ldx #offline-messages
+    cpy #146
+    bne report
+    ldx #incompatible-messages
+    bne report
+installed:
+    ldx #success-messages
+    bne report
 check:
     lda HATABS+1,x
     bne fail
@@ -108,10 +117,55 @@ signature:
     cpx #14
     bne signature
     ldy #1
-    rts
+    ldx #present-messages
+    bne report
 fail:
     ldy #144
+    ldx #unavailable-messages
+; All messages stay in the transient loader. Preserve IOCB 0 and installer status.
+report:
+    sty result
+    stx message
+    ldx #15
+:   lda $340,x
+    sta saved,x
+    dex
+    bpl :-
+    ldx #0
+    jsr print
+    ldx message
+    jsr print
+    ldx #15
+:   lda saved,x
+    sta $340,x
+    dex
+    bpl :-
+    ldy result
     rts
+print:
+    txa
+    clc
+    adc #<messages
+    sta $344
+    lda #>messages
+    adc #0
+    sta $345
+    lda #9
+    sta $342
+    lda #40
+    sta $348
+    ldx #0
+    stx $349
+    jmp $e456
+saved: .res 16,0
+result: .byte 0
+message: .byte 0
+messages: .byte "FUJI Q: HANDLER V1.1",155
+success: .byte "Q: INSTALLED",155
+present: .byte "Q: ALREADY INSTALLED",155
+offline: .byte "ERROR: NO DATABASE SERVICE ON $79",155
+incompatible: .byte "ERROR: INCOMPATIBLE SERVICE ON $79",155
+unavailable: .byte "ERROR: CHECK DOS, MEMORY OR Q: SLOT",155
 index: .byte 0
 payload:
 .include "payload.inc"
