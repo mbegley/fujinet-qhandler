@@ -13,7 +13,7 @@ def rom(path, length, crc):
     return data
 
 
-def run(program, note=None, memlo=0x2000):
+def run(program, note=None, memlo=0x2000, handler=None):
     cpu = MPU()
     m = cpu.memory
     m[0xa000:0xc000] = basic
@@ -50,6 +50,8 @@ def run(program, note=None, memlo=0x2000):
     assert m[0x340:0x3c0:16] == [255]*8
     m[0x340], m[0x341], m[0x34a] = 0, 1, 12
     put(0x346, 0x1102)
+    if handler:
+        handler.install(cpu)
     cpu.pc = 0xa000
     lines = iter(program.splitlines())
     source = iter(b'Dan, Brown\x9bBook\x9b12.34\x9b1234567890\x9bNEXT\x9b')
@@ -57,7 +59,9 @@ def run(program, note=None, memlo=0x2000):
     point = [0]*3
     for _ in range(2000000):
         pc = cpu.pc
-        if pc == 0xe456 and cpu.x == 0:  # substitute editor only
+        if handler and pc == 0xe459:
+            back(handler.sio(m))
+        elif pc == 0xe456 and cpu.x == 0:  # substitute editor only
             cmd, buf, length = m[0x342], word(0x344), word(0x348)
             if cmd == 5:
                 line = next(lines, None)

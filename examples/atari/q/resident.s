@@ -1,0 +1,775 @@
+.include "q.inc"
+.macpack longbranch
+HATABS = $31a
+MEMLO = $2e7
+DOSINI = $0c
+DVSTAT = $2ea
+DCB = $300
+.export install, warm, vectors, storage, endcode
+vectors:
+    .word open-1, close-1, get-1, put-1, status-1, special-1
+    jmp warm
+    .byte "FUJIQ",Q_VERSION
+install:
+    stx slot
+    lda DOSINI
+    sta chain+1
+    lda DOSINI+1
+    sta chain+2
+    jsr start
+    bmi done
+    lda #<warm
+    sta DOSINI
+    lda #>warm
+    sta DOSINI+1
+register:
+    ldx slot
+    lda #<vectors
+    sta HATABS+1,x
+    lda #>vectors
+    sta HATABS+2,x
+    lda #'Q'
+    sta HATABS,x
+    lda #0
+    sta MEMLO
+    lda #>(endcode+255)
+    sta MEMLO+1
+    ldy #1
+done:
+    rts
+warm:
+chain:
+    jsr $ffff
+    lda #0
+    sta valid
+    sta owner
+    lda MEMLO+1
+    cmp #>(endcode+255)
+    bcc checkbase
+    bne done
+    lda MEMLO
+    bne done
+    beq scan
+checkbase:
+    cmp #>vectors
+    bcc scan
+    bne done
+    lda MEMLO
+    bne done
+scan:
+    ldx #0
+    ldy #$ff
+:   lda HATABS,x
+    cmp #'Q'
+    beq existing
+    cmp #0
+    bne :+
+    cpy #$ff
+    bne :+
+    txa
+    tay
+:   inx
+    inx
+    inx
+    cpx #33
+    bcc :--
+    tya
+    bmi done
+    sta slot
+    jmp register
+existing:
+    lda HATABS+1,x
+    bne done
+    lda HATABS+2,x
+    cmp #>vectors
+    bne done
+    stx slot
+    jmp register
+
+; A zero owner denotes a free channel. CIO gives X as an IOCB offset.
+open:
+    jsr tryopen
+    tya
+    bpl :+
+    ; Rev C can leave a failed OPEN assigned to the IOCB.
+    ldx $2e
+    lda #$ff
+    sta $20
+    sta $340,x
+    lda #< (notopen-1)
+    sta $26
+    sta $346,x
+    lda #> (notopen-1)
+    sta $27
+    sta $347,x
+    tya
+:   rts
+notopen:
+    ldy #133
+    rts
+tryopen:
+    lda owner
+    jne busy
+    lda $2a
+    cmp #12
+    jne invalid
+    lda $2b
+    and #$fd
+    jne unsupported
+    lda $29
+    bne :+
+    lda $28
+    cmp #4
+    jcc invalid
+:   ldy #0
+    lda ($24),y
+    cmp #'Q'
+    jne invalid
+    iny
+    lda ($24),y
+    cmp #'1'
+    bne :+
+    iny
+    lda ($24),y
+:   cmp #':'
+    jne unit
+    iny
+    ldx #0
+name:
+    lda $29
+    bne :+
+    cpy $28
+    jcs invalid
+:   lda ($24),y
+    cmp #155
+    beq named
+    cpx #16
+    jcs invalid
+    sta dbname,x
+    inx
+    iny
+    bne name
+named:
+    cpx #0
+    jeq missing
+    stx namelen
+    lda $2b
+    sta mode
+    lda valid
+    bne :+
+    jsr start
+    jmi done
+:   inc identity+12
+    bne :+
+    inc identity+13
+    jeq lost
+:   lda #0
+    sta identity+16
+    sta identity+17
+    sta staged
+    sta staged+1
+    sta poison
+    sta flags
+    sta left
+    sta left+1
+    sta buffered
+    sta cursor
+    lda mode
+    sta frame+32
+    ldx namelen
+:   lda dbname-1,x
+    sta frame+32,x
+    dex
+    bne :-
+    ldx namelen
+    inx
+    lda #Q_OPEN
+    jsr request
+    jmi return
+    lda $2e
+    ora #1
+    sta owner
+    lda #16
+    sta flags
+ok:
+    ldy #1
+return:
+    rts
+close:
+    lda owner
+    jeq ok
+    lda $2e
+    ora #1
+    cmp owner
+    bne ok
+    lda #0
+    sta owner
+    sta staged
+    sta staged+1
+    lda valid
+    jeq lost
+    ldx #0
+    lda #Q_CLOSE
+    jmp request
+special:
+    lda $2e
+    ora #1
+    cmp owner
+    jne notopen
+    lda $22
+    cmp #Q_CONTROL
+    jne unsupported
+    lda $2a
+    cmp #2
+    jne unsupported
+    lda $2b
+    bne invalid
+    lda $29
+    bne :+
+    lda $28
+    cmp #3
+    bcc invalid
+:   ldy #0
+    lda ($24),y
+    cmp #'Q'
+    bne invalid
+    iny
+    lda ($24),y
+    cmp #'1'
+    bne :+
+    lda $29
+    bne nextchar
+    lda $28
+    cmp #4
+    bcc invalid
+nextchar:
+    iny
+    lda ($24),y
+:   cmp #':'
+    bne invalid
+    iny
+    lda ($24),y
+    cmp #155
+    bne invalid
+    lda #12
+    sta $2a
+    lda mode
+    sta $2b
+    lda #0
+    sta staged
+    sta staged+1
+    sta buffered
+    sta cursor
+    tax
+    lda #Q_ABANDON
+    jsr request
+    jmi return
+    lda #0
+    sta poison
+    jeq ok
+unit:
+    ldy #130
+    rts
+missing:
+    ldy #170
+    rts
+busy:
+    ldy #144
+    rts
+invalid:
+    ldy #132
+    rts
+unsupported:
+    ldy #146
+    rts
+
+put:
+    sta saved
+    lda valid
+    jeq lost
+    lda poison
+    bne busy
+    lda saved
+    cmp #155
+    beq submit
+    cmp #32
+    bcc bad
+    cmp #127
+    bcs bad
+    lda staged+1
+    cmp #16
+    bcs bad
+    lda #0
+    sta cursor
+    ldx buffered
+    lda saved
+    sta frame+32,x
+    inx
+    stx buffered
+    cpx #Q_PAGE
+    bcc written
+    lda #Q_APPEND
+    jsr request
+    bmi failed
+    clc
+    lda staged
+    adc #Q_PAGE
+    sta staged
+    bcc :+
+    inc staged+1
+:   lda #0
+    sta buffered
+written:
+    lda saved
+    ldy #1
+    rts
+bad:
+    ldy #144
+failed:
+    lda #1
+    sta poison
+    tya
+    rts
+submit:
+    ldx buffered
+    lda #Q_EXECUTE
+    jsr request
+    lda #0
+    sta buffered
+    sta staged
+    sta staged+1
+    sta cursor
+    cpy #1
+    bne sqlerror
+    lda reply+32
+    sta flags
+    lda reply+24
+    sta left
+    lda reply+25
+    sta left+1
+    lda identity+16
+    sta stream
+    lda identity+17
+    sta stream+1
+    lda #0
+    sta page
+    sta offset
+    sta offset+1
+    sta skip
+    beq written
+sqlerror:
+    lda reply+31
+    cmp #1
+    beq failed
+    tya
+    rts
+
+get:
+    lda valid
+    jeq lost
+    lda staged
+    ora staged+1
+    ora buffered
+    ora poison
+    jne busy
+    lda flags
+    and #2
+    bne eof
+    lda left
+    ora left+1
+    jeq busy
+    lda cursor
+    bne have
+    jsr fetch
+    bmi getdone
+have:
+    ldx cursor
+    lda frame,x
+    pha
+    inc cursor
+    inc skip
+    lda cursor
+    bne :+
+    inc page
+    clc
+    lda offset
+    adc #Q_PAGE
+    sta offset
+    bcc advanced
+    inc offset+1
+advanced:
+    lda #0
+    sta skip
+:   lda left
+    bne :+
+    dec left+1
+:   dec left
+    lda left
+    ora left+1
+    bne :+
+    lda flags
+    ora #$c1
+    sta flags
+:   pla
+    ldy #1
+getdone:
+    rts
+eof:
+    ldy #136
+    rts
+
+status:
+    lda valid
+    jeq lost
+    jsr poll
+    bmi getdone
+    lda reply+30
+    sta DVSTAT
+    lda flags
+    ldx staged+1
+    bne :+
+    ldx staged
+    bne :+
+    ldx buffered
+    bne :+
+    ldx poison
+    beq :++
+:   and #$ef
+:   sta DVSTAT+1
+    lda #0
+    sta DVSTAT+3
+    ldx cursor
+    beq :+
+    sec
+    sbc cursor
+    ldx left+1
+    bne :+
+    cmp left
+    bcc :+
+    lda DVSTAT+1
+    ora #1
+    sta DVSTAT+1
+    lda left
+:   sta DVSTAT+2
+    ldy #1
+    rts
+
+start:
+    lda #0
+    sta valid
+    sta staged
+    sta staged+1
+    ldx #19
+:   sta identity,x
+    dex
+    bpl :-
+    lda #'H'
+    ldx #32
+    ldy #0
+    jsr readreply
+    jmi finish
+    lda reply
+    cmp #'Q'
+    jne unsupported
+    lda reply+1
+    cmp #'D'
+    jne unsupported
+    lda reply+2
+    cmp #Q_VERSION
+    jne unsupported
+    lda reply+20
+    jeq unsupported
+    lda reply+23
+    jeq unsupported
+    lda reply+30
+    ora reply+31
+    jne unsupported
+    lda reply+12
+    and #3
+    cmp #3
+    jne unsupported
+    lda #Q_VERSION
+    sta identity
+    lda #8
+    sta identity+2
+    ldx #7
+:   lda reply+4,x
+    sta identity+4,x
+    lda #0
+    sta frame+32,x
+    dex
+    bpl :-
+    inc frame+34
+    lda #Q_START
+    ldx #8
+    jsr request
+    bmi finish
+    ldx #7
+:   lda identity+4,x
+    cmp reply+48,x
+    jne lost
+    lda reply+4,x
+    sta identity+4,x
+    dex
+    bpl :-
+    lda #0
+    sta identity+2
+    lda #1
+    sta valid
+    tay
+finish:
+    rts
+
+; T has one bounded payload. Retry exactly the same bytes on transport loss.
+request:
+    sta identity+3
+    inc identity+16
+    bne :+
+    inc identity+17
+    jeq lost
+:   txa
+    pha
+    ldx #19
+:   lda identity,x
+    sta frame,x
+    dex
+    bpl :-
+    lda #0
+    ldx #11
+:   sta frame+20,x
+    dex
+    bpl :-
+    lda staged
+    sta frame+20
+    lda staged+1
+    sta frame+21
+    lda #3
+    sta frame+30
+    pla
+    sta frame+24
+    sta frame+28
+    clc
+    adc #32
+    tax
+    tay
+    lda #'T'
+    jsr frameio
+    bmi transport
+    lda #100
+    sta tries
+again:
+    jsr poll
+    bmi transport
+    lda reply+30
+    cmp #1
+    bne terminal
+    dec tries
+    bne again
+    ldy #138
+transport:
+    lda #0
+    sta valid
+    tya
+    rts
+terminal:
+    cmp #2
+    jeq ok
+    cmp #3
+    jne lost
+    lda reply+31
+    cmp #3
+    jeq missing
+    cmp #10
+    bne :+
+    ldy #135
+    rts
+:   jmp busy
+poll:
+    lda #'U'
+    ldx #64
+    ldy identity+2
+    jsr readreply
+    bmi transport
+    lda identity+2
+    beq normal
+    lda reply
+    cmp #Q_VERSION
+    jne lost
+    lda reply+2
+    cmp #8
+    jne lost
+    lda reply+3
+    cmp #Q_START
+    jne lost
+    ldy #1
+    rts
+normal:
+    ldx #19
+:   lda reply,x
+    cmp identity,x
+    bne lost
+    dex
+    bpl :-
+    lda reply+31
+    cmp #13
+    beq lost
+    ldy #1
+    rts
+lost:
+    ldy #144
+    jmp transport
+
+fetch:
+    lda #'Y'
+    ldx #0
+    ldy page
+    jsr frameio
+    bmi finishfetch
+    ldx #15
+:   lda frame,x
+    cmp identity,x
+    bne lost
+    dex
+    cpx #3
+    bne :-
+    lda frame+3
+    cmp #Q_EXECUTE
+    bne lost
+    lda frame+16
+    cmp stream
+    bne lost
+    lda frame+17
+    cmp stream+1
+    bne lost
+    lda frame+18
+    ora frame+19
+    ora frame+22
+    ora frame+23
+    ora frame+26
+    ora frame+27
+    ora frame+29
+    ora frame+31
+    jne lost
+    lda frame+20
+    cmp offset
+    jne lost
+    lda frame+21
+    cmp offset+1
+    jne lost
+    clc
+    lda left
+    adc skip
+    tax
+    lda left+1
+    adc #0
+    bne full
+    cpx #Q_PAGE
+    bcc short
+full:
+    ldx #Q_PAGE
+short:
+    cpx frame+28
+    jne lost
+    lda skip
+    clc
+    adc #32
+    sta cursor
+    ldy #1
+finishfetch:
+    rts
+
+; Preserve the DCB for DOS and other handlers.
+readreply:
+    sta command
+    lda #<reply
+    sta address
+    lda #>reply
+    sta address+1
+    jmp transfer
+frameio:
+    sta command
+    lda #<frame
+    sta address
+    lda #>frame
+    sta address+1
+transfer:
+    stx length
+    sty aux
+    lda #1
+    cpx #0
+    beq :+
+    lda #0
+:
+    sta length+1
+    lda #$40
+    ldx command
+    cpx #'T'
+    bne :+
+    asl
+:   sta direction
+    lda #0
+    sta aux+1
+    cpx #'T'
+    bne :+
+    lda length+1
+    sta aux+1
+:   ldx #11
+:   lda DCB,x
+    sta backup,x
+    dex
+    bpl :-
+    lda #2
+    sta retries
+retry:
+    ldx #11
+:   lda control,x
+    sta DCB,x
+    dex
+    bpl :-
+    jsr $e459
+    tya
+    bpl restore
+    cpy #128
+    beq restore
+    dec retries
+    bne retry
+restore:
+    ldx #11
+:   lda backup,x
+    sta DCB,x
+    dex
+    bpl :-
+    tya
+    rts
+storage:
+control: .byte Q_DEVICE,1
+command: .byte 0
+direction: .byte 0
+address: .word 0
+    .word 5
+length: .word 0
+aux: .word 0
+backup: .res 12,0
+retries: .byte 0
+identity: .res 20,0
+slot: .byte 0
+owner: .byte 0
+valid: .byte 0
+mode: .byte 0
+dbname: .res 16,0
+namelen: .byte 0
+saved: .byte 0
+tries: .byte 0
+staged: .word 0
+poison: .byte 0
+buffered: .byte 0
+flags: .byte 0
+cursor: .byte 0
+left: .word 0
+page: .byte 0
+offset: .word 0
+skip: .byte 0
+stream: .word 0
+reply: .res 64,0
+frame: .res 256,0
+endcode:

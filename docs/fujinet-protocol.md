@@ -87,3 +87,7 @@ The independent build gate is FN_ENABLE_DATABASE (default OFF). Runtime requires
 The optional FUJINET_CONSOLE_ROOT is a separately configured, canonical owner-only directory. Managed files use a fuji- prefix, .db suffix and SQLite application ID 0x46554a49. The manager refuses links and unrelated files. Assume a trusted owner and no concurrent local writers. This is a single-client PC demonstration. No network authentication, protection against a hostile filesystem owner or physical SD durability is claimed.
 
 See the [console walkthrough and limits](sql-manager.md) and [development log](development-log.md) for tested behavior.
+
+## Atari Q: v2.0 read-only subset
+
+[Q: M1 wire contract](q-cio-m1.md) defines the independent H/T/U/Y/K family on $79. The direct demo and SQL Manager retain their original envelopes. [Handler installation and BASIC example](../examples/atari/q/README.md).

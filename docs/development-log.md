@@ -126,3 +126,9 @@ Isolated ATARI PC database OFF 61/61 and ON 62/62 including 21 database cases. D
 ## 2026-12-20 — M0 negative POINT and 15+8 probe
 
 Fuji main 9875e7f. Extended tests/q-cio-m0/probe.py and ran `python3 tests/q-cio-m0/probe.py ATARIBAS.ROM ATARIXL.ROM` with py65 1.2.0. Full probe passed. Five negative R cases raised error 3 before handler dispatch. NOTE retained the prior position and independently decoded injected words unsigned. All 14 in-range 15+8 packing samples including zero round-tripped. B=256 silently wrapped to zero. [00012](../chat_to_chat/00012-codex.md) records the byte traces, overflow risk and unresolved encoding choice. ABI and firmware unchanged. M1 remains on hold.
+
+## 2026-12-20 — M1 read-only Q: on FujiNet-PC and stock BASIC
+
+Fuji main 5a7710c6d40df471875b3561efa28ee41643eb98, personal firmware fuji-development a412b1d3f5f73d65b7c1f0dd9dffb346dd1111ee plus uncommitted changes. [00014](../chat_to_chat/00014-codex.md) contains the commands, tool versions, evidence, failures and open limits. [M1 wire profile](q-cio-m1.md) and [installation instructions](../examples/atari/q/README.md) document the first-row-only service.
+
+Altirra 4.40 XL 64 KiB, DOS 2.5, Rev C and XL Rev 2 returned the expected book via real CIO and isolated NetSIO. Tested warm start and DOS return. DUP without MEM.SAV damaged the handler. With MEM.SAV it worked. FRE cost 2452 bytes including padding. The 2878-byte QHANDLER.XEX rebuilt identically. OFF 61/61, ON 62/62, 265 console commands, 82 guide inputs, legacy XEX parity, M0 probe and M1 ROM/native/interleaving tests passed. No deployment, flash or commit. Review before M2.

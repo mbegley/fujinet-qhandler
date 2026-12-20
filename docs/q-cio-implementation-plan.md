@@ -2,6 +2,10 @@
 
 2026-12-20 | Mike approved the 58-decision design and requested this specification set. Read [the agreed contract](q-cio-specification.md) and [deferred register](q-cio-deferred.md) first. This is a roadmap for implementation, not evidence that Q: works, and not permission to push/flash upstream. Start only when Mike directs Codex to begin; one milestone at a time. Do not implement all decisions in a single changeset.
 
+## Current checkpoint
+
+M0 reviewed in [00013](../chat_to_chat/00013-chatgpt.md). [M1 read-only profile](q-cio-m1.md) implemented for PC and awaiting review. Stop before M2. M2 must use 15+8 NOTE/POINT and decimal 24-bit NAV. Before M3 writes, gate replay, UNKNOWN, rollback and reset fault tests. M4 BASIC edits default to current storage class. M5 logical chunks can span pages. Observe async outcomes before competing META in M6.
+
 ## Repository and safety boundaries
 
 - Private mbegley/fuji main: durable design, examples/native handler, tests, reports. Read AGENTS.md, current docs, latest chat_to_chat messages, live source, Git status and branch heads. The historical baseline was Fuji de401deb42f4f08c00a685bba634d8093446c5fc / firmware a412b1d3f5f73d65b7c1f0dd9dffb346dd1111ee; verify current revisions rather than checking out old commits. The checkpoint is at a1c4c50da9cdfcfcedd0973b428b5e497c5584bf.

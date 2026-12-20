@@ -1,8 +1,8 @@
 # Q: Atari CIO database handler — implementation specification
 
-2026-12-20 | Agreed design direction (58/58 decisions); implementation and numeric ABI not yet validated.
+2026-12-20 | Agreed design with [M0 review decisions](../chat_to_chat/00013-chatgpt.md). Only the [M1 subset](q-cio-m1.md) has been implemented.
 
-Companions: [staged implementation directive](q-cio-implementation-plan.md), [deferred enhancements](q-cio-deferred.md). Historical rationale: [design checkpoint, decisions 1–43](../chat_to_chat/00010-chatgpt.md), [SQL Manager handoff](../chat_to_chat/00009-codex.md). This document supersedes tentative examples and open semantic questions in the checkpoint; it does not replace the existing [console guide](sql-manager.md) or [v1 wire contract](fujinet-protocol.md). All new BASIC examples and ABI layouts require real interpreter/OS testing. The current released demonstration is NOT already a Q: implementation.
+Companions: [staged implementation directive](q-cio-implementation-plan.md), [deferred enhancements](q-cio-deferred.md). Historical rationale: [design checkpoint, decisions 1–43](../chat_to_chat/00010-chatgpt.md), [SQL Manager handoff](../chat_to_chat/00009-codex.md). This document supersedes tentative examples and open semantic questions in the checkpoint; it does not replace the existing [console guide](sql-manager.md) or [v1 wire contract](fujinet-protocol.md). All new BASIC examples and ABI layouts require real interpreter/OS testing. The original direct SIO demo remains independent.
 
 ## 1. Scope and architecture (54–58)
 
@@ -62,7 +62,19 @@ Successful row-producing query replaces clean snapshot (even zero rows); failed/
 
 RELOAD re-executes the statement that created the active snapshot, with its original binding values, not the last SQL command. Reject busy/dirty/unfinished stream, preserve existing config and snapshot on failure, replace atomically and reset to first row (or empty state) on success. Only replay safe read queries: never reexecute mutating RETURNING as a reload; expose reload eligibility and reject unsafe origin. This safety guard is an implementation interpretation to review at ABI gate. No individual row reload in initial scope. Application restores meaningful selection from stable key itself; ordinal after reload may mean another record.
 
-Record and projected-column indices and bind ordinal one-based; bytes zero-based. NOTE/POINT address record only: first BASIC operand low16 (IOCB AUX3/4), second high8 (AUX5), 1..16,777,215, 0 no record. POINT validates against result, resets column/byte, clears EOF; failed movement preserves state. NOTE pure, does not report byte offset. Current service limits smaller; no claim of actual 16M rows. For record 1,000,000: POINT #1,16960,15. Reconstruct N=R+65536*B after NOTE #1,R,B. Validate unsigned range in real BASIC.
+Record, projected column and bind indices are one-based. Byte positions are zero-based. The Atari NOTE/POINT ABI approved for M2 is uniform across languages. R occupies AUX3 and the low seven bits of AUX4. Reject AUX4 bit 7. B occupies AUX5. N=R+B*32768. Validate an integer 1..8388607 in the caller before packing because BASIC silently truncates B=256 to zero. Use variables, never negative low words or literal POINT operands. One million uses R=16960 and B=30.
+
+    100 IF N<1 OR N>8388607 THEN GOTO 1000
+    105 IF N<>INT(N) THEN GOTO 1000
+    110 B=INT(N/32768)
+    120 R=N-B*32768
+    130 POINT #1,R,B
+    200 NOTE #1,R,B
+    210 N=R+B*32768
+    220 END
+    1000 PRINT "INVALID POSITION"
+
+POINT validates against result, resets column and byte and clears EOF. Invalid POINT returns 171 without movement. NOTE is pure, zero when no selected row, and retains the last index at sticky EOF. Above 8388607 return a range error without partial output. Decimal NAV absolute XIO 64,6,0 with Q:decimal suffix and META index retain full 24-bit logical addressing subject to quotas. The service uses independent logical positions. See [Rev C measurements](../chat_to_chat/00012-codex.md).
 
 NAV selectors FIRST/LAST/NEXT/PREVIOUS/CURRENT; CURRENT resets current record read position. Invalid movement errors, no wrap. Explicit mode reads record until exhausted, then boundary error until explicit navigation/current. Sequential mode advances only after complete logical row including framing. End of final row retains last index with EOF true, repeated reads EOF 136; CURRENT clears EOF, PREVIOUS selects preceding row. Empty index=0; navigation fails; NOTE 0,0. No circular database.
 
@@ -114,6 +126,8 @@ Stream writes replace (empty staging) or append (original plus chunks); pin targ
 
 ## 7. Editing and persistence (31–39)
 
+For M4, ordinary BASIC EDIT input defaults to the current actual storage class including staged changes. Numeric-looking text remains text. Existing NULL needs explicit type. Invalid conversion leaves overlay and position intact. Preserve explicit type overrides, BLOB/raw and canonical native tuples. Validate a multi-edit before publishing any field. BIND remains explicitly typed.
+
 EDIT by name/ordinal, EDITFIELDS explicit subset; multi-field values validated together before any overlay publication; typed framing for NULL, text, real, int, binary. Explicit mode return to SQL after successful edit; failure/cancel recovery unambiguous, never reinterpret remaining data as SQL. No whole-record replacement initially. In sequential mode automatic advancement invalidates positional edit authorization: explicitly POINT/NAV/reselect before positional edit or use explicit cursor mode. At EOF require reselection for cursor-based edits/saves; SAVE_ALL allowed for earlier dirty rows. Pin identity on stream/edit start. Direct SQL unaffected.
 
 SAVE current selected dirty record; SAVE_ALL all dirty records in snapshot, atomic, return count of selected dirty result positions (not physical rows), zero clean success. Existing baseline source keys, column origin, shared joined-identity grouping, protected PK/join keys, optimistic check and transactional rollback. Save failures preserve all pending edits. No partial commits, implicit cursor movement, accidental writes to wrong row or cross-database saves. Reconcile shared source values within same snapshot preserving unrelated edits. Existing eligible joins limited to safe two-table equality with INTEGER primary keys; extend eligibility to direct persistable columns of otherwise mixed computed projections where identity is proven, not arbitrary join writes. Editable in memory and writable/persistable distinct, readonly enforced server-side. Preflight selected dirty fields; unpersistable dirty field fails entire selected save; unrelated clean fields don't block. Errors include every discoverable validation failure, not unexecuted downstream constraints.
@@ -164,6 +178,12 @@ Reserved Q:@ endpoints (no arbitrary filesystem path; ordinary Q: requires DB):
 - Q:@catalog: list/create/drop named managed DBs, explicit create/drop authorization independent of ordinary writes, bootstrap even without preexisting database. Use existing canonical owner-authorized root, validated name/prefix/application ID, symlink protections; existing demo/active/live-retained DBs protected, confirmation on destructive DROP. No arbitrary path or remote root configuration. Example OPEN #1,12,0,"Q:@catalog", PRINT #1;"CREATE DATABASE email", CLOSE #1; then open Q:email and create tables. Reuse manager operations, not SQLite's nonexistent CREATE DATABASE syntax directly.
 - Q:@system initially readonly capabilities, versions, resource limits/usage; broader bidirectional administrative configuration deferred. Resource checks advisory not reservations.
 
+### Approved implementation policies
+
+STATUS, WAIT or successful result observation precedes diagnostic META replacement of unobserved outcomes. CONTROL ABANDON discards incomplete or poisoned input and restores parked cursors without undoing completed work or cancelling running SQL. Wire pages of 224 bytes do not cap future logical READCHUNK sizes. Catalog authorization is separate from database writes. The confirmed catalog spelling is DROP DATABASE name CONFIRM name. Configured and managed names must not collide.
+
+Idle defaults are 60 minutes for clean or dirty snapshots, 5 for transactions and server uploads. Apply the shortest applicable timeout. Active statements use execution deadlines. Use shared admission plus individual limits, including space for both snapshots during replacement. The [M1 profile](q-cio-m1.md) lists the subset currently applicable.
+
 ## 9. Session reset, write uncertainty and quotas (50–52)
 
 Reset/warm/cold reboot/power loss: handler init establishes fresh session, invalidates previous host generation, cancels outstanding work, rolls back open transactions, abandons staged edits/streams, releases snapshots/handles without implicit save. Fence late worker results and stale requests by session/channel epoch. FujiNet independent services unaffected. If reset not detectable immediately, server expiry/known fresh handshake cleans up; don't impose short expiry arbitrarily on legitimate inactive snapshots; document timeout and recovery. Committed data intact.
@@ -174,7 +194,7 @@ Existing v1 limits (not permanent public ABI): 8 snapshots, 4096 rows/result, 16
 
 ## 10. ABI allocation, compatibility and installation (53–57)
 
-Hybrid XIO allocation: grouped NAV, REVERT, async control (except commands requiring both AUX bytes), META, config and close management; dedicated ordinal field selection, SAVE/SAVE_ALL, BIND, RELOAD, stream ops needing full arguments. No need global uniqueness across devices but respect CIO reserved commands. Final numbers not chosen by user; examples 40,50,60 etc. NOT ABI. Codex must propose one collision-checked, versioned table (CIO cmd, XIO selectors, flags, directions, payload, bounds, error behavior, protocol mappings, unsupported cases), review before freezing. Generate assembly/C/future Fuji constants and optional BASIC definition fragments (Q prefix avoids keyword tokenization; 128 variable budget), no assumed constants in runnable samples. Never repurpose allocated IDs within compatible version.
+Hybrid XIO allocation: grouped NAV, REVERT, async control (except commands requiring both AUX bytes), META, config and close management; dedicated ordinal field selection, SAVE/SAVE_ALL, BIND, RELOAD, stream ops needing full arguments. No need global uniqueness across devices but respect CIO reserved commands. Use the [approved allocation direction](q-cio-m0-abi.md) with XIO 64–87 and 88–95 unassigned. Freeze later payloads only after testing. Reject ambiguous XIO prefixes without EOL inside the first 255 bytes. Generate assembly/C/future Fuji constants and optional BASIC definition fragments (Q prefix avoids keyword tokenization; 128 variable budget), no assumed constants in runnable samples. Never repurpose allocated IDs within compatible version.
 
 Protocol, service and handler versions independent; negotiate shared protocol/capabilities during initialization and cache for session, reject incompatible versions cleanly. Existing clients continue working on original feature sets; distinct capability for each optional facility, unknown=>unsupported, no version-number inference. Runtime limits separate. Only advertise actually implemented/testable facilities; optional future capabilities absent. Incompatible semantics require new version, not silently reinterpret old request.
 
