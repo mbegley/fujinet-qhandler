@@ -1,6 +1,6 @@
 # Read SQLite from Atari BASIC with Q:
 
-QHANDLER v1.4.1 runs on Atari FujiNet-PC. Each free IOCB can open its own read-only SQLite connection. A single SELECT creates an immutable snapshot. Read whole CSV rows or individual fields and choose a record by position. Writes and catalog access are later work. SQL Manager and the original demo still use direct SIO.
+QHANDLER v1.5 runs on Atari FujiNet-PC. Each free IOCB can open its own read-only SQLite connection. A single SELECT creates an immutable snapshot. Read whole CSV rows or individual fields and choose a record by position. Writes and catalog access are later work. SQL Manager and the original demo still use direct SIO.
 
 ## Set up FujiNet-PC
 
@@ -24,16 +24,16 @@ To expose a second file, set `export FUJINET_QUERY_ARCHIVE_DB="/absolute/path/Ar
 
 1. Use an expendable, writable Atari DOS 2.5 disk image with DOS.SYS and DUP.SYS. Keep the original disk intact. In DOS, use [option N to create MEM.SAV](https://www.atarimania.com/8bit/files/Atari_DOS_2.5%20_1050_Disk_Drive_Owners_Manual.pdf#page=65) on D1 before installing. Leave space for DOS to save memory. Without MEM.SAV, entering DOS can overwrite Q and leave an invalid handler registered.
 2. On this test disk, copy [QHANDLER.XEX](../../xex/QHANDLER.XEX) as AUTORUN.SYS. Use a disk without another AUTORUN. Boot it as D1 with BASIC enabled and the NetSIO device connected. We used Altirra 4.40, 64 KiB XL, Atari XL OS Rev 2 and BASIC Rev C, local D1 and a separate NetSIO hub. Avoid competing D1 boot devices.
-3. Look for `FUJI Q: HANDLER V1.4.1` and `Q: INSTALLED` before READY. It expects DOS 2.5 startup before BASIC with the staging area at $6000 free. Do not load it over a live program or another resident utility using that area. A cold boot reloads it. After a warm reset reopen Q to establish a fresh session.
+3. Look for `FUJI Q: HANDLER V1.5` and `Q: INSTALLED` before READY. It expects DOS 2.5 startup before BASIC with the staging area at $6000 free. Do not load it over a live program or another resident utility using that area. A cold boot reloads it. After a warm reset reopen Q to establish a fresh session.
 
-If you already have the prepared FujiQ disk, mount **FujiQ-v1.4.1.atr** as writable D1 and cold-start with Shift+F5. Remount after updating the file to avoid a cached disk. Upgrade and restart the PC service first. Older v1.1–v1.3 disks still work on the new service with their original features. The new disk requires field and selector support.
+If you already have the prepared FujiQ disk, mount **FujiQ-v1.5.atr** as writable D1 and cold-start with Shift+F5. Remount after updating the file to avoid a cached disk. Upgrade and restart the PC service first. Older v1.1–v1.4.1 disks still work on the new service with their original features. The new disk requires metadata and configuration support.
 
 |Startup message|Meaning|
 |---|---|
 |Q: INSTALLED|The server handshake passed and the handler registered.|
 |Q: ALREADY INSTALLED|A compatible registration already exists.|
 |ERROR: NO DATABASE SERVICE ON $79|The handshake failed. Check the PC service, console DB setting and NetSIO link.|
-|ERROR: INCOMPATIBLE SERVICE ON $79|Check the PC build and capabilities $7F and eight slots on wire 2.0.|
+|ERROR: INCOMPATIBLE SERVICE ON $79|Check the PC build and capabilities $01FF and eight slots on wire 2.0.|
 |ERROR: CHECK DOS, MEMORY OR Q: SLOT|Check DOS startup, available memory, a full handler table or a conflicting Q registration.|
 
 The text runs only during installation. If the prepared disk includes DEMO.LST, type the following at a fresh READY prompt.
@@ -49,10 +49,10 @@ No POKEs to 856 or 857 are required. If you added the workaround to a saved prog
 
 ## Read fields into BASIC variables
 
-The v1.4.1 disk’s DEMO.LST is [fields.bas](fields.bas). With the sample data the join prints six rows, including both copies of Lost Symbol. SQL runs once. Use **33** for sequential field reads. Each INPUT on line 110 asks for five values. Commas and quotes in titles stay in the string.
+The v1.5 disk’s DEMO.LST is [fields.bas](fields.bas). With the sample data the join prints six rows, including both copies of Lost Symbol. SQL runs once. Use **33** for sequential field reads. Each INPUT on line 110 asks for five values. Commas and quotes in titles stay in the string.
 
 ```basic
-10 DIM T$(150),F$(40),L$(40)
+10 DIM TITLE$(150),FIRSTNAME$(40),LASTNAME$(40)
 20 OPEN #1,12,33,"Q:BOOKS"
 30 PRINT #1;"SELECT B.ID,TITLE,PRICE,FIRST_NAME,LAST_NAME ";
 40 PRINT #1;"FROM BOOKS B ";
@@ -62,8 +62,8 @@ The v1.4.1 disk’s DEMO.LST is [fields.bas](fields.bas). With the sample data t
 80 PRINT #1;"ORDER BY B.TITLE,B.ID"
 90 STATUS #1,S
 100 IF INT(PEEK(747)/2)-2*INT(PEEK(747)/4)=1 THEN 140
-110 INPUT #1;I,T$,P,F$,L$
-120 PRINT I;" ";T$;" ";P;" ";F$;" ";L$
+110 INPUT #1;ID,TITLE$,PRICE,FIRSTNAME$,LASTNAME$
+120 PRINT ID;" ";TITLE$;" ";PRICE;" ";FIRSTNAME$;" ";LASTNAME$
 130 GOTO 90
 140 NOTE #1,R,B
 150 PRINT R+B*32768;" RECORDS"
@@ -169,6 +169,10 @@ At a fresh READY prompt, use ENTER and RUN as above with any of these files. Use
 |Disk file|Source and purpose|
 |---|---|
 |DEMO.LST|[Five-variable Brown join](fields.bas)|
+|META.LST|[Sequential SELECT * with metadata](metadata.bas)|
+|EXPLICIT.LST|[Stop at each row and navigate](explicit.bas)|
+|NAMES.LST|[Read names in pages](names.bas)|
+|CONFIG.LST|[Change modes while reading](config.bas)|
 |CSV.LST|[Same join as CSV](brown.bas)|
 |SELECT.LST|[Temporary fields over CSV](select.bas)|
 |PROJECT.LST|[Partial GET, temporary list and persistent projection](project.bas)|
@@ -204,9 +208,72 @@ Q1:books is equivalent. Use OPEN mode 12 so BASIC can send SQL and receive data.
 
 * The trailing BASIC semicolon on line 30 suppresses EOL. A SQL semicolon inside the string never submits on its own. PUT #1,155 explicitly submits buffered printable ASCII. Send one statement at a time, at most 4096 bytes. A statement rejected by SQLite leaves the old row and delivered byte position intact.
 * GET reads bytes from the same position as INPUT. Each CSV row or individual field ends in ATASCII 155. Use GET for long rows beyond BASIC's input limit. In explicit mode a second read past the row raises 144. In sequential mode consuming the final field EOL selects the next record or latches EOF on the last. Further reads at EOF give 136. On Rev C an overlong INPUT can raise 137 after CIO has drained the row. Use CURRENT in explicit mode or reposition to the saved index in sequential mode. A SELECT matching no rows returns 136 on every read until a successful replacement.
-* STATUS #1,S fills DVSTAT. PEEK(746) is the last operation state, 2 success or 3 failed. PEEK(747) includes 2 for empty EOF, 4 for result present, 16 for safe close, 64 after a field EOL and 128 after the final field EOL. Locations 748–749 give immediately buffered bytes, possibly zero before GET. STATUS does not fetch the next page.
+* STATUS #1,S fills DVSTAT. PEEK(746) reports SQL state in v1.5, 0 before SQL, 2 success or 3 failed. PEEK(747) includes 2 for result EOF, 4 for result present, 16 for safe close, 64 after field framing and 128 after the final field EOL. Locations 748–749 give immediately buffered bytes, possibly zero before GET. STATUS does not fetch the next page.
 * Error 130 can mean the handler was not installed. Check the build, server environment, device conflict and boot sequence. Error 132 means invalid mode or argument, 135 denied operation, 144 includes SQL failure, busy or row boundary, 146 unsupported feature, 170 missing or ambiguous name, 171 invalid ordinal or position. Use TRAP and PEEK(195) to handle failures. Rearm TRAP after each jump.
 * To discard an unfinished or poisoned SQL line use `XIO 72,#1,2,0,"Q:"`. After idle expiry, trap a possible CLOSE error and reopen just that IOCB. If a transfer fails while switching, check the original IOCB before continuing. After a server restart or unresolved transport failure, reset the Atari with the server online. A new session discards all Q channels. CLOSE never saves. Server inactivity defaults to 60 minutes, or five minutes for a partly uploaded statement. Short unsent input is local.
+
+## Inspect a result
+
+After installing v1.5, use `NEW`, then `ENTER "D:META.LST"` and `RUN`. [metadata.bas](metadata.bas) prints two authors from one SELECT without knowing how many fields each row has. It asks for row count (1,1), visible column count (3,1), then remaining fields (3,4). Each XIO starts a temporary reply. The matching INPUT reads that reply and returns to the same place in the data.
+
+```basic
+10 DIM V$(255)
+20 OPEN #1,12,33,"Q:BOOKS"
+30 PRINT #1;"SELECT * FROM AUTHORS ORDER BY ID LIMIT 2"
+40 STATUS #1,S:XIO 69,#1,1,1,"Q:"
+50 INPUT #1;N:PRINT N;" RECORDS"
+60 STATUS #1,S:XIO 69,#1,3,1,"Q:"
+70 INPUT #1;C:PRINT C;" COLUMNS"
+80 STATUS #1,S:XIO 69,#1,3,4,"Q:"
+90 INPUT #1;R:PRINT "LEFT ";R;
+100 IF R=0 THEN PRINT :GOTO 140
+110 INPUT #1;V$:PRINT " ";V$
+120 GOTO 80
+140 CLOSE #1
+```
+
+For the sample data, expect 2 records and 3 columns. LEFT counts 3, 2, 1 for Dan Brown, then 3, 2, 1 for J. K. Rowling and 0 at EOF. With sequential fields, **0 means stop**. In explicit mode it means this row is finished. [EXPLICIT.LST](explicit.bas) uses NOTE and NEXT to move only when another row exists. With known columns, one INPUT with several destinations is much faster. Use strings for unknown types including NULL, and GET for values too long for INPUT. After error 137 the oversized field has already been drained.
+
+Use `XIO 69,#1,A,B,"Q:"` with the numeric category A and property B. Read one number or string with INPUT. The [full table](../../../docs/q-cio-m1.md#m2d-metadata-and-configuration) lists legal arguments and sizes. These are common requests.
+
+|A,B|Suffix after Q:|Reply|
+|---|---|---|
+|1,2|empty|Current row as seen by NOTE|
+|1,4|empty|1 at ordinary EOF|
+|2,3|optional r=2|Bytes in the formatted row, including framing|
+|3,2|s=1,n=2|Number of names sent, next start, then the names|
+|3,3|empty|Current column, 0 if exhausted|
+|3,5|c=2|Second visible column label with original spelling|
+|3,7|r=2,c=1|SQLite value type of the first field on row two|
+|3,12|empty|Unread payload bytes in the current field|
+|3,17|empty|Payload bytes already read in this field|
+|6,7|empty|Effective configuration|
+
+Use lowercase selector keys, one-based decimal indices and no spaces. Omit r or c to inspect the current item. `\N` indicates unknown, so read uncertain values into strings. Before the first SELECT the count is unknown. A successful SELECT with no matches has count 0 and still has column labels. Use c to address them. At EOF, explicit r and c can inspect retained values. A zero payload count can still leave a separator or EOL pending. STATUS bit 64 means the last byte ended a field, including a CSV separator outside quotes. It can be set while the next field is current.
+
+[NAMES.LST](names.bas) reads pages of two labels. Each page starts with two numbers, then one string per name. Read exactly the number sent. Continue at the returned start until it is zero. Discard that number if the SELECT or projection changes. It is an ordinal, so the same number could identify a different label later. Default 16, maximum 32 per request, subject to 16 visible columns and 8192 encoded bytes per page. Use GET for long labels. Finish the page or use `XIO 72,#1,2,0,"Q:"` before another special response. STATUS and NOTE are safe during a reply.
+
+## Change modes without another SELECT
+
+[CONFIG.LST](config.bas) reads the current flags, switches to sequential fields and reads the first book. NOTE now reports 2. Switching to explicit CSV starts on book two.
+
+```basic
+10 DIM V$(255)
+20 OPEN #1,12,0,"Q:BOOKS"
+30 PRINT #1;"SELECT TITLE,PRICE FROM BOOKS ORDER BY ID"
+40 STATUS #1,S:XIO 70,#1,1,0,"Q:"
+50 INPUT #1;F:PRINT "FLAGS ";F
+60 STATUS #1,S:XIO 70,#1,2,33,"Q:"
+70 INPUT #1;V$,P:PRINT V$;" ";P
+80 NOTE #1,R,B:PRINT "INDEX ";R+B*32768
+90 STATUS #1,S:XIO 70,#1,2,0,"Q:"
+100 INPUT #1;V$:PRINT V$
+110 CLOSE #1
+```
+
+GET returns the effective mask, including read-only bit 2. SET takes the same flags as OPEN and has no reply to read. Changing the effective setting restarts the selected row from its first visible field and preserves projection. Setting the same effective value leaves a partial read alone. Sticky EOF stays set until navigation or a new result. Before a query the mode applies to the next SELECT. Unsupported bits give 146. Finish or abandon pending input and temporary replies first.
+
+On Altirra BASIC issue STATUS immediately before META or CONFIG after a short INPUT. It clears the stale positive length that can cause error 132. Save earlier DVSTAT values first. Native callers should also save transfer counts before STATUS or CLOSE.
 
 ## Build and reproduce
 

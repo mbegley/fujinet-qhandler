@@ -16,6 +16,7 @@ import probe
 legacy_xex = "--legacy" in sys.argv
 navigation = not legacy_xex and "--v12" not in sys.argv
 field_mode = navigation and "--v13" not in sys.argv
+metadata = field_mode and "--v141" not in sys.argv
 old_server = "--old-server" in sys.argv
 
 
@@ -29,6 +30,7 @@ class Handler:
         self.geometry = False
         self.drops = []
         self.stale = None
+        self.stale_status = False
 
     def sio(self, mem):
         dev, unit, cmd, direction, addr, timeout, size, aux = struct.unpack('<BBBBHHHH', bytes(mem[768:780]))
@@ -45,6 +47,10 @@ class Handler:
             self.drops.pop(0)
             mem[771] = 138
             return 138
+        if self.stale_status and cmd == ord('U'):
+            reply = bytearray(reply)
+            reply[16] ^= 1
+            self.stale_status = False
         if cmd == ord('Y'):
             if self.stale:
                 reply, self.stale = self.stale, None
@@ -118,6 +124,8 @@ class Handler:
         if isinstance(self, NavigationHandler):
             if field_mode:
                 self.fields(mem, call)
+            if metadata:
+                self.metadata(mem, call)
             self.traversal(mem, call)
             print('Navigation stack delta excluding SIOV', entry-lowest)
             return
@@ -388,6 +396,177 @@ class Handler:
         assert read(6) == b'bb\x9baa\x9b'
         call(12)
 
+    def metadata(self, mem, call):
+        def xio(a, b=0, suffix=b'', error=1, op=69, ch=1, length=None):
+            base = 0x34a+16*ch
+            mem[base:base+2] = [a,b]
+            call(op, b'Q:'+suffix+b'\x9b', length, error, ch)
+            assert mem[base] == 12
+
+        def get(n, error=1, ch=1):
+            return call(7, length=n, expected=error, channel=ch)
+
+        def meta(a, b, expected, suffix=b'', ch=1):
+            xio(a, b, suffix, ch=ch)
+            actual = call(5, length=255, channel=ch)
+            assert actual == str(expected).encode()+b'\x9b', (a,b,actual,expected)
+
+        def status(state, flags, available=0):
+            call(13)
+            assert mem[746:750] == [state,flags,available,0], mem[746:750]
+
+        call(3, b'Q:books\x9b')
+        status(0,16)
+        meta(1,1,'\\N')
+        meta(6,1,'books')
+        xio(1,op=70)
+        assert get(2) == b'2\x9b'
+        xio(2,33,op=70)
+        meta(6,7,35)
+        call(11, b"SELECT 1 AS MiXeD WHERE 0\x9b")
+        status(2,22)
+        meta(1,3,1)
+        meta(3,5,'MiXeD',b'c=1')
+        meta(3,7,'\\N',b'c=1')
+        xio(2,32,op=70)
+        get(1,136)
+        call(11,b"SELECT 'abc' AS A,'' AS B,NULL AS C UNION ALL SELECT 'z','x',1\x9b")
+        status(2,20)
+        for a,b,v in [(1,1,2),(1,2,1),(2,2,3),(2,3,8),(3,4,3),(3,17,0)]:
+            meta(a,b,v)
+        assert get(3) == b'abc'
+        status(2,21,5)
+        meta(3,12,0)
+        meta(3,13,0)
+        meta(3,17,3)
+        xio(2,34,op=70)
+        xio(2,36,error=146,op=70)
+        xio(1,1,error=132,op=70)
+        for bad in (b'c=',b'c=2,',b'c=1,c=2',b'c= 1',b'r=1',b'c=4294967296'):
+            xio(3,5,bad,132)
+        xio(3,5,b'c=4',171)
+        xio(3,5,b'c=1',132,length=5)
+        xio(1,5,error=146)
+        meta(3,5,'B',b'c='+b'0'*249+b'2')
+        assert get(1) == b'\x9b'
+        status(2,85,4)
+        meta(3,3,2)
+        meta(3,4,2)
+        meta(3,13,1)
+        meta(3,12,0)
+        assert get(1) == b'\x9b'
+        meta(3,9,1)
+        assert get(3) == b'\\N\x9b'
+        status(2,213)
+        meta(3,3,0)
+        meta(3,4,0)
+        meta(2,7,1)
+        xio(2,33,op=70)
+        assert get(8) == b'abc\x9b\x9b\\N\x9b'
+        status(2,213)
+        meta(1,2,2)
+        meta(3,3,1)
+        meta(3,4,3)
+        meta(3,7,'INTEGER',b'c=3')
+        call(38)
+        assert mem[0x35c] == 2
+        xio(2,0,op=70)
+        assert get(6) == b'z,x,1\x9b'
+        xio(2,33,op=70)
+        assert get(6) == b'z\x9bx\x9b1\x9b'
+        status(2,215)
+        xio(2,0,op=70)
+        meta(1,4,1)
+        meta(3,4,0)
+        meta(3,7,'NULL',b'r=1,c=3')
+        get(1,136)
+        call(11,b"""SELECT 'a,"b' AS A,2 AS B,3 AS C\x9b""")
+        xio(1,0,b'a,b',op=67)
+        meta(1,11,3)
+        meta(3,1,2)
+        assert get(3) == b'"a,'
+        status(2,21,7)
+        meta(3,17,3)
+        meta(3,11,7)
+        meta(3,12,4)
+        assert get(5) == b'""b",'
+        status(2,85,2)
+        meta(3,3,2)
+        xio(2,32,op=70)
+        assert get(7) == b'a,"b\x9b2\x9b'
+        call(11,b'INVALID\x9b',expected=144)
+        meta(6,2,3)
+        xio(2,0,op=70)
+        status(3,20)
+        call(11,b'SELECT ')
+        xio(3,2,error=144)
+        xio(2,1,error=144,op=70)
+        call(11,b"printf('%0500d',1) AS LongName,2 AS Two\x9b")
+        assert get(225) == b'0'*225
+        self.drops = list('TUY')
+        meta(3,17,225)
+        assert not self.drops
+        xio(3,2,b'n=1')
+        assert get(4) == b'1\x9b2\x9b'
+        status(2,69,9)
+        xio(1,1,error=144)
+        xio(2,32,error=144,op=70)
+        call(3,b'Q:archive\x9b',channel=2,mode=32)
+        call(11,b'SELECT 7,8\x9b',channel=2)
+        assert get(1,ch=2) == b'7'
+        meta(6,7,34,ch=2)
+        assert get(2) == b'Lo'
+        xio(2,op=72)
+        meta(3,17,225)
+        assert get(1) == b'0'
+        assert get(3,ch=2) == b'\x9b8\x9b'
+        xio(1,op=65)
+        xio(1,1,error=144)
+        xio(2,op=72)
+        xio(3,2,b's=2')
+        assert get(10,144) == b'1\x9b0\x9bTwo\x9b'
+        assert get(1) == b'0'
+        xio(1,op=68)
+        xio(2,1,error=144,op=70)
+        xio(2,op=72)
+        xio(2,32,op=70)
+        call(11,b"SELECT printf('%0300d',1),2\x9b")
+        call(5,length=12,expected=137)
+        meta(3,3,2)
+        meta(3,17,0)
+        meta(3,13,1)
+        assert get(2) == b'2\x9b'
+        call(11,b"SELECT printf('%.4096c',char(34))\x9b")
+        assert get(1) == b'"'
+        xio(2,0,error=144,op=70)
+        meta(6,7,34)
+        meta(3,17,1)
+        assert get(1) == b'"'
+        xio(3,2)
+        self.drops = list('YY')
+        get(1,138)
+        assert get(2) == b'1\x9b'
+        xio(2,op=72)
+        meta(3,17,2)
+        self.drops = list('TUY')
+        xio(2,33,op=70)
+        assert get(1) == b'"'
+        assert not self.drops
+        call(3,b'Q:books\x9b',channel=4)
+        self.stale = self.last_page
+        xio(6,1,ch=4)
+        get(1,144,ch=4)
+        meta(6,7,34,ch=2)
+        call(12,channel=4,expected=144)
+        call(3,b'Q:books\x9b',channel=5)
+        self.stale_status = True
+        xio(2,33,op=70,ch=5,error=144)
+        get(1,144,ch=5)
+        call(12,channel=5,expected=144)
+        meta(6,7,34,ch=2)
+        call(12,channel=2)
+        call(12)
+
     def traversal(self, mem, call):
         def note(index, channel=1, error=1):
             base = 0x34c+16*channel
@@ -435,7 +614,7 @@ class Handler:
         note(2)
         nav(3, error=171)
         call(13)
-        assert mem[746] == 3
+        assert mem[746] == (2 if metadata else 3)
         assert call(5, length=8) == b'xyz\x9b'
         assert not self.drops
         nav(4)
@@ -600,7 +779,7 @@ class Handler:
                 else:
                     cpu.step()
             assert cpu.pc == 0x1234
-            version = '1.1' if legacy_xex else ('1.4.1' if field_mode else '1.3' if navigation else '1.2')
+            version = '1.5' if metadata else '1.1' if legacy_xex else ('1.4.1' if field_mode else '1.3' if navigation else '1.2')
             assert screen == [f'FUJI Q: HANDLER V{version}', expected], (attempt, screen)
             assert mem[0x340:0x350] == editor
             if old_server:
@@ -733,6 +912,14 @@ def exercise(catalog):
 20 PRINT #1;"SELECT 'abcdef',9007199254740993,9007199254740993"
 30 INPUT #1;A$,N,B$:PRINT "SMALL ";A$;" ";N;" ";B$
 40 CLOSE #1''', 'SMALL abc', '9007199254740993')
+    if metadata:
+        for name, expected in {
+            'metadata': ('2 RECORDS','3 COLUMNS','LEFT 3 1','LEFT 3 2','LEFT 0'),
+            'explicit': ('END ROW 1','END ROW 2'),
+            'names': ('PAGE 2 NEXT 3','BookID','Title','PAGE 1 NEXT 0','Price'),
+            'config': ('FLAGS 2','Da Vinci Code,The 7.99','INDEX 2',"Harry Potter and the Philosopher's Stone"),
+        }.items():
+            check((root/f'examples/atari/q/{name}.bas').read_text().strip(), *expected)
     for mode, flags, name, error in [(4,0,'Q:books',132),(12,64,'Q:books',146),
                                     (12,0,'Q:missing',170),(12,0,'Q:../books',170),
                                     (12,0,'Q0:books',130),(12,0,'Q2:books',130)]:
@@ -768,6 +955,9 @@ def main():
                 loopback.send(0xc7,100)
                 time.sleep(.15)
                 exercise(catalog)
+                status = Path(f'/proc/{proc.pid}/status')
+                if status.exists():
+                    print(next(line for line in status.read_text().splitlines() if line.startswith('VmHWM:')))
             finally:
                 proc.terminate()
                 proc.wait(5)

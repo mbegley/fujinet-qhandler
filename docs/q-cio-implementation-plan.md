@@ -4,7 +4,7 @@
 
 ## Current checkpoint
 
-M0 reviewed in [00013](../chat_to_chat/00013-chatgpt.md). M2b accepted in [00020](../chat_to_chat/00020-chatgpt.md). [M2c PC field reads](q-cio-m1.md) implemented for review with [corrected label lookup](../chat_to_chat/00021-chatgpt.md). Stop before M2d. Before M3 writes, gate replay, UNKNOWN, rollback and reset fault tests. M4 BASIC edits default to current storage class. M5 logical chunks can span pages. Observe async outcomes before competing META in M6.
+M0 reviewed in [00013](../chat_to_chat/00013-chatgpt.md). M2b accepted in [00020](../chat_to_chat/00020-chatgpt.md). M2c accepted in [00023](../chat_to_chat/00023-chatgpt.md). [M2d metadata and configuration](q-cio-m1.md#m2d-metadata-and-configuration) implemented for review in [00024](../chat_to_chat/00024-codex.md). Stop before M3. Before M3 writes, gate replay, UNKNOWN, rollback and reset fault tests. M4 BASIC edits default to current storage class. M5 logical chunks can span pages. Observe async outcomes before competing META in M6.
 
 ## Repository and safety boundaries
 

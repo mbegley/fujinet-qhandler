@@ -9,7 +9,7 @@ DCB = $300
 vectors:
     .word open-1, close-1, get-1, put-1, status-1, special-1
     jmp warm
-    .byte "FUJIQ",$41  ; installer signature, independent of wire version
+    .byte "FUJIQ",$15  ; installer signature, independent of wire version
 install:
     stx slot
     lda DOSINI
@@ -179,6 +179,8 @@ named:
 :   lda #0
     ldx active
     sta parked,x
+    sta parked+11,x
+    sta parked+12,x
     sta identity+16
     sta identity+17
     sta record
@@ -192,6 +194,9 @@ named:
     sta left+1
     sta buffered
     sta cursor
+    sta offset
+    sta offset+1
+    sta skip
     lda mode
     sta frame+32
     ldx namelen
@@ -277,6 +282,8 @@ dispatch:
     jcc invalid
     cmp #Q_SELECT_LIST+1
     jcc selection
+    cmp #Q_CONFIG+1
+    jcc inspect
     jmp unsupported
 controlcmd:
     lda $2a
@@ -522,6 +529,94 @@ verify:
     ldy #1
 :   tya
     rts
+; META/CONFIG share a 7-byte cursor descriptor. Compact leading zeroes
+; so even a 255-byte path fits in a single T without selector staging.
+inspect:
+    lda staged
+    ora staged+1
+    ora buffered
+    ora poison
+    jne busy
+    sta cursor
+    jsr prefix
+    ldx #7
+suffix:
+    cmp #155
+    beq descriptor
+    cmp #0
+    jeq invalid
+    cpx #Q_PAGE
+    jcs invalid
+    sta frame+32,x
+    inx
+    cmp #'='
+    bne morepath
+    jsr character
+    cmp #'0'
+    bne suffix
+zeros:
+    jsr character
+    cmp #'0'
+    beq zeros
+    cmp #'1'
+    bcc keepzero
+    cmp #':'
+    bcc suffix
+keepzero:
+    pha
+    lda #'0'
+    cpx #Q_PAGE
+    jcs badzero
+    sta frame+32,x
+    inx
+    pla
+    jmp suffix
+badzero:
+    pla
+    jmp invalid
+morepath:
+    jsr character
+    jmp suffix
+descriptor:
+    lda $2a
+    sta frame+32
+    lda $2b
+    sta frame+33
+    lda record
+    sta frame+34
+    lda record+1
+    sta frame+35
+    clc
+    lda offset
+    adc skip
+    sta frame+36
+    lda offset+1
+    adc #0
+    sta frame+37
+    lda flags
+    and #$c2
+    sta frame+38
+    lda $22
+    jsr request
+    jmi return
+    lda $22
+    cmp #Q_META
+    jeq park
+    lda $2a
+    cmp #1
+    jeq park
+    lda mode
+    ora #2
+    cmp reply+33
+    jeq ok
+    lda reply+33
+    sta mode
+    lda flags
+    and #6
+    cmp #4
+    jeq selectedrow
+    jmp ok
+
 ; Per IOCB parked state: 0 ordinary, 1/2 list upload, $80 temporary.
 selection:
     lda staged
@@ -766,6 +861,9 @@ submit:
     ldx buffered
     lda #Q_EXECUTE
     jsr request
+    ldx active
+    lda reply+30
+    sta parked+11,x
     lda #0
     sta buffered
     sta staged
@@ -778,6 +876,10 @@ submit:
 publish:
     lda identity+3
     sta streamop
+    ldx active
+    lda parked,x
+    bmi temporary
+    sta parked+12,x
     ldx #2
 :   lda reply+36,x
     sta record,x
@@ -786,6 +888,11 @@ publish:
     dex
     bpl :-
     lda reply+32
+    bne setflags
+temporary:
+    lda flags
+    and #4
+setflags:
     sta flags
     lda reply+24
     sta left
@@ -879,7 +986,25 @@ advanced:
     pla
     pha
     cmp #155
-    jne delivered
+    beq fieldend
+    ldx active
+    ldy parked,x
+    jmi delivered
+    ldy mode
+    cpy #32
+    bcs delivered
+    cmp #'"'
+    bne comma
+    lda parked+12,x
+    eor #1
+    sta parked+12,x
+    jmp delivered
+comma:
+    cmp #','
+    bne delivered
+    lda parked+12,x
+    bne delivered
+fieldend:
     lda flags
     ora #64
     sta flags
@@ -944,7 +1069,8 @@ status:
     jeq lost
     jsr poll
     bmi getdone
-    lda reply+30
+    ldx active
+    lda parked+11,x
     sta DVSTAT
     lda flags
     ldx staged+1
@@ -1074,9 +1200,11 @@ start:
     ora reply+31
     jne unsupported
     lda reply+12
-    and #127
-    cmp #127
+    cmp #255
     jne unsupported
+    lda reply+13
+    and #1
+    jeq unsupported
     lda #Q_VERSION
     sta identity
     lda #8
@@ -1093,7 +1221,7 @@ start:
     inc frame+36
     inc frame+36
     inc frame+36
-    inc frame+38
+    inc frame+36
     lda #Q_START
     ldx #8
     jsr request
@@ -1177,7 +1305,9 @@ terminal:
     cpx #Q_FIELD
     jcs invalid
     lda #1
-:   cmp #3
+:   cmp #12
+    jeq unsupported
+    cmp #3
     jeq missing
     cmp #11
     jeq range
