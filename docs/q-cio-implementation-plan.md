@@ -4,7 +4,7 @@
 
 ## Current checkpoint
 
-M0 reviewed in [00013](../chat_to_chat/00013-chatgpt.md). M2b accepted in [00020](../chat_to_chat/00020-chatgpt.md). M2c accepted in [00023](../chat_to_chat/00023-chatgpt.md). [M2d metadata and configuration](q-cio-m1.md#m2d-metadata-and-configuration) implemented for review in [00024](../chat_to_chat/00024-codex.md). Stop before M3. Before M3 writes, gate replay, UNKNOWN, rollback and reset fault tests. M4 BASIC edits default to current storage class. M5 logical chunks can span pages. Observe async outcomes before competing META in M6.
+M0 reviewed in [00013](../chat_to_chat/00013-chatgpt.md). M2b accepted in [00020](../chat_to_chat/00020-chatgpt.md). M2c accepted in [00023](../chat_to_chat/00023-chatgpt.md). M2d accepted in [00025](../chat_to_chat/00025-chatgpt.md). [M3a](q-cio-m1.md#m3a-confirmed-direct-sql) implemented for [review](../chat_to_chat/00026-codex.md). Stop before M3b. M4 BASIC edits default to current storage class. M5 logical chunks can span pages. Observe async outcomes before competing META in M6.
 
 ## Repository and safety boundaries
 
@@ -41,7 +41,13 @@ Each milestone: propose design and affected files, implement narrow scope, add t
 - Tests: 2 IOCBs same DB and different DB, cross-channel cursor independence, mixed flags; empty/single/multiple rows, explicit boundary vs sequential advancement, sticky EOF retains last index, NOTE zero and 65535/65536 simulated packing without claiming current limits; failed POINT preserves byte state. Stock BASIC INPUT #1;TITLE$,AUTHOR$,PRICE, numeric-only, short/excess lists, commas/quotes, NULL/empty/zero, 10 GET then INPUT EOL, arbitrary SELECT * loops. Lossless UTF-8 bytes/control escapes and expansion, high-byte $9B, CSV quoting, unknown aliases, long XIO argument, multi-selection validation, cursor restoration on metadata/field reads. Compare against direct SQLite fixture. Native block CIO test.
 - Gate: predictable traversal and two channels, documented actual BASIC behavior (no interpreter patch).
 
-### M3 — direct SQL writes, transactions, diagnostics and catalog
+### M3 — separately gated delivery
+
+- M3a covers confirmed execution, opt-in direct DML, table and index DDL, transactions, isolation, replay, rollback, reset and UNKNOWN. Require proof on disposable storage before connecting the opt-in. Only EXECUTION 4,1 and 4,7. Reject RETURNING before stepping.
+- M3b requires separate review for full execution metadata, structured errors, nontrapping SQL and failed-OPEN inspection.
+- M3c requires separate review for authorized named database lifecycle, system resource and capability discovery and bootstrap.
+
+The original combined acceptance criteria follow. They apply across all three gates.
 
 - Opt-in authorized DML and DDL; CREATE/ALTER/DROP TABLE, standard SQL BEGIN/COMMIT/ROLLBACK, per-channel permission, no transaction leakage, service-level SQLite authorization. Result-producing mutation eligibility/preflight as contract permits; stage safely or explicitly flag unsupported until atomicity implemented. Metadata for affected/insert counts, elapsed, last operation, request errors and failed OPEN; nontrapping database failure option, native TRAP and error recovery. Implement Q:@errors, @catalog (bootstrap root without existing DB), read-only @system resources/versions/capabilities. Manager requires explicit authorization independent of DB writes; retain approved name/path/application-ID restrictions, destructive confirmation.
 - Tests: read-only blocks writes even via CTE/alternate syntax; metadata counts and applicable insert IDs, failures clear stale counts not snapshot, zero-row success; DDL/INSERT/UPDATE/DELETE, second channel sees committed not uncommitted, stale snapshot stable before/after commit, close rolls back, lock/busy and storage errors, no arbitrary paths or implicit creation. Missing DB 170, inspect failed OPEN on second channel; errors stable across META/STATUS, TRAP line and nontrapping flag; bootstrap empty authorized root, rejected unsafe names/symlinks/active DB drops, no default DB. Verify actual file contents from independent connection. Guard writes against lost replies from first writable milestone (M0 design, implement retry safety before enabling; M6 adds exhaustive races).

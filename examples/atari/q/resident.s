@@ -9,7 +9,7 @@ DCB = $300
 vectors:
     .word open-1, close-1, get-1, put-1, status-1, special-1
     jmp warm
-    .byte "FUJIQ",$15  ; installer signature, independent of wire version
+    .byte "FUJIQ",$16  ; installer signature, independent of wire version
 install:
     stx slot
     lda DOSINI
@@ -180,6 +180,7 @@ named:
     ldx active
     sta parked,x
     sta parked+11,x
+    sta parked+13,x
     sta parked+12,x
     sta identity+16
     sta identity+17
@@ -206,9 +207,11 @@ named:
     bne :-
     ldx namelen
     inx
-    lda #Q_OPEN
+    lda #Q_OPEN_CONFIRMED
     jsr request
     jmi return
+    lda reply+33
+    sta mode
     lda $2e
     ora #1
     sta owner
@@ -260,9 +263,50 @@ special:
     sta $2b
     tya
     rts
+; An uncertain SQL completion has no safe wire session for inspection.
+; Serve only outcome 4 or unknown success from the invalid slot.
+localOutcome:
+    ldx active
+    lda parked+11,x
+    cmp #4
+    jne lost
+    lda $22
+    cmp #Q_META
+    jne lost
+    lda $2a
+    cmp #4
+    jne lost
+    lda parked+13,x
+    jne busy
+    jsr prefix
+    cmp #155
+    jne invalid
+    lda $2b
+    cmp #7
+    beq :+
+    cmp #1
+    jne unsupported
+    lda #3
+    bne :++
+:   lda #5
+:   sta parked+13,x
+    jmp ok
+localBytes: .byte 155,'N',92,155,'4'
+localRead:
+    ldy parked+13,x
+    jeq lost
+    dec parked+13,x
+    cpy #4
+    bne :+
+    lda #0
+    sta parked+13,x
+:
+    lda localBytes-1,y
+    ldy #1
+    rts
 dispatch:
     lda valid
-    jeq lost
+    beq localOutcome
     lda $22
     cmp #Q_NOTE
     jeq note
@@ -606,7 +650,6 @@ descriptor:
     cmp #1
     jeq park
     lda mode
-    ora #2
     cmp reply+33
     jeq ok
     lda reply+33
@@ -861,18 +904,71 @@ submit:
     ldx buffered
     lda #Q_EXECUTE
     jsr request
-    ldx active
-    lda reply+30
-    sta parked+11,x
     lda #0
     sta buffered
     sta staged
     sta staged+1
     sta cursor
+    lda valid
+    beq uncertain
+    lda reply+60
+    clc
+    adc #1
+    cmp reply+30
+    bne badOutcome
+    lda mode
+    and #2
+    bne observed
+    ; K confirms this exact terminal EXECUTE, including SQL errors.
+    tya
+    pha
+    lda #0
+    ldx #9
+:   sta frame+20,x
+    dex
+    bpl :-
+    lda #1
+    sta frame+30
+    ldx #32
+    ldy #32
+    lda #'K'
+    jsr frameio
+    bmi confirmLost
+    pla
+    tay
+    lda reply+32
+    and #32
+    bne observed
+    lda reply+32
+    ora #16
+    sta reply+32
+observed:
+    ldx active
+    lda reply+30
+    sta parked+11,x
+    lda flags
+    and #$cf
+    sta flags
+    lda reply+32
+    and #$30
+    ora flags
+    sta flags
     cpy #1
-    bne sqlerror
+    jne sqlerror
+    lda reply+34
+    jeq written
     jsr publish
     jmp written
+confirmLost:
+    pla
+    jmp uncertain
+badOutcome:
+    ldy #144
+uncertain:
+    ldx active
+    lda #4
+    sta parked+11,x
+    jmp transport
 publish:
     lda identity+3
     sta streamop
@@ -891,7 +987,7 @@ publish:
     bne setflags
 temporary:
     lda flags
-    and #4
+    and #36
 setflags:
     sta flags
     lda reply+24
@@ -918,6 +1014,8 @@ sqlerror:
 get:
     jsr select
     ldx active
+    lda valid
+    jeq localRead
     lda parked,x
     cmp #64
     bne :+
@@ -928,8 +1026,6 @@ get:
     bmi :+
     jne busy
 :
-    lda valid
-    jeq lost
     lda staged
     ora staged+1
     ora buffered
@@ -1203,8 +1299,9 @@ start:
     cmp #255
     jne unsupported
     lda reply+13
-    and #1
-    jeq unsupported
+    and #3
+    cmp #3
+    jne unsupported
     lda #Q_VERSION
     sta identity
     lda #8
@@ -1217,6 +1314,7 @@ start:
     dex
     bpl :-
     inc frame+34
+    inc frame+36
     inc frame+36
     inc frame+36
     inc frame+36
@@ -1471,7 +1569,10 @@ transfer:
     lda #$40
     ldx command
     cpx #'T'
+    beq writeFrame
+    cpx #'K'
     bne :+
+writeFrame:
     asl
 :   sta direction
     lda #0

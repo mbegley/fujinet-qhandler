@@ -1,6 +1,6 @@
 # Read SQLite from Atari BASIC with Q:
 
-QHANDLER v1.5 runs on Atari FujiNet-PC. Each free IOCB can open its own read-only SQLite connection. A single SELECT creates an immutable snapshot. Read whole CSV rows or individual fields and choose a record by position. Writes and catalog access are later work. SQL Manager and the original demo still use direct SIO.
+QHANDLER v1.6 runs on Atari FujiNet-PC. Each free IOCB can open its own SQLite connection, read-only by default. A single SELECT creates an immutable snapshot. Read whole CSV rows or individual fields and choose a record by position. Direct writes require a separate [disposable opt-in](#try-direct-sql-writes-on-disposable-data). Catalog access is deferred. SQL Manager and the original demo still use direct SIO.
 
 ## Set up FujiNet-PC
 
@@ -11,7 +11,7 @@ Use a private NetSIO setup and a disposable copy of the sample. The service has 
 mkdir -p build/q-test
 sqlite3 -bail build/q-test/books-demo.db < ../fuji/examples/atari/books.sql
 export FUJINET_CONSOLE_DB="$(realpath build/q-test/books-demo.db)"
-unset FUJINET_CONSOLE_WRITES FUJINET_CONSOLE_ROOT FUJINET_QUERY_ARCHIVE_DB
+unset FUJINET_QUERY_WRITES FUJINET_CONSOLE_WRITES FUJINET_CONSOLE_ROOT FUJINET_QUERY_ARCHIVE_DB
 cd build/dist
 ./run-fujinet -c /absolute/path/to/your-test.ini
 ```
@@ -24,16 +24,16 @@ To expose a second file, set `export FUJINET_QUERY_ARCHIVE_DB="/absolute/path/Ar
 
 1. Use an expendable, writable Atari DOS 2.5 disk image with DOS.SYS and DUP.SYS. Keep the original disk intact. In DOS, use [option N to create MEM.SAV](https://www.atarimania.com/8bit/files/Atari_DOS_2.5%20_1050_Disk_Drive_Owners_Manual.pdf#page=65) on D1 before installing. Leave space for DOS to save memory. Without MEM.SAV, entering DOS can overwrite Q and leave an invalid handler registered.
 2. On this test disk, copy [QHANDLER.XEX](../../xex/QHANDLER.XEX) as AUTORUN.SYS. Use a disk without another AUTORUN. Boot it as D1 with BASIC enabled and the NetSIO device connected. We used Altirra 4.40, 64 KiB XL, Atari XL OS Rev 2 and BASIC Rev C, local D1 and a separate NetSIO hub. Avoid competing D1 boot devices.
-3. Look for `FUJI Q: HANDLER V1.5` and `Q: INSTALLED` before READY. It expects DOS 2.5 startup before BASIC with the staging area at $6000 free. Do not load it over a live program or another resident utility using that area. A cold boot reloads it. After a warm reset reopen Q to establish a fresh session.
+3. Look for `FUJI Q: HANDLER V1.6` and `Q: INSTALLED` before READY. It expects DOS 2.5 startup before BASIC with the staging area at $6000 free. Do not load it over a live program or another resident utility using that area. A cold boot reloads it. After a warm reset reopen Q to establish a fresh session.
 
-If you already have the prepared FujiQ disk, mount **FujiQ-v1.5.atr** as writable D1 and cold-start with Shift+F5. Remount after updating the file to avoid a cached disk. Upgrade and restart the PC service first. Older v1.1–v1.4.1 disks still work on the new service with their original features. The new disk requires metadata and configuration support.
+If you already have the prepared FujiQ disk, mount **FujiQ-v1.6.atr** as writable D1 and cold-start with Shift+F5. Remount after updating the file to avoid a cached disk. Upgrade and restart the PC service first. Older v1.1–v1.5 disks still work on the new service with their original features. The new disk requires confirmed OPEN support even for reads.
 
 |Startup message|Meaning|
 |---|---|
 |Q: INSTALLED|The server handshake passed and the handler registered.|
 |Q: ALREADY INSTALLED|A compatible registration already exists.|
 |ERROR: NO DATABASE SERVICE ON $79|The handshake failed. Check the PC service, console DB setting and NetSIO link.|
-|ERROR: INCOMPATIBLE SERVICE ON $79|Check the PC build and capabilities $01FF and eight slots on wire 2.0.|
+|ERROR: INCOMPATIBLE SERVICE ON $79|Check the PC build and capabilities $03FF and eight slots on wire 2.0.|
 |ERROR: CHECK DOS, MEMORY OR Q: SLOT|Check DOS startup, available memory, a full handler table or a conflicting Q registration.|
 
 The text runs only during installation. If the prepared disk includes DEMO.LST, type the following at a fresh READY prompt.
@@ -49,7 +49,7 @@ No POKEs to 856 or 857 are required. If you added the workaround to a saved prog
 
 ## Read fields into BASIC variables
 
-The v1.5 disk’s DEMO.LST is [fields.bas](fields.bas). With the sample data the join prints six rows, including both copies of Lost Symbol. SQL runs once. Use **33** for sequential field reads. Each INPUT on line 110 asks for five values. Commas and quotes in titles stay in the string.
+The v1.6 disk’s DEMO.LST is [fields.bas](fields.bas). With the sample data the join prints six rows, including both copies of Lost Symbol. SQL runs once. Use **33** for sequential field reads. Each INPUT on line 110 asks for five values. Commas and quotes in titles stay in the string.
 
 ```basic
 10 DIM TITLE$(150),FIRSTNAME$(40),LASTNAME$(40)
@@ -75,7 +75,7 @@ The v1.5 disk’s DEMO.LST is [fields.bas](fields.bas). With the sample data the
 |Explicit navigation|0 or 2|32 or 34|
 |Sequential navigation|1 or 3|33 or 35|
 
-All modes use OPEN mode 12 and read-only connections. Add 32 for fields, 1 for sequential advance and 2 to explicitly request read-only access. Change formats by closing and reopening. STATUS puts flags in PEEK(747). Line 100 tests bit 1 for EOF. At EOF the last record remains selected, so NOTE gives the total here. Empty results start at EOF with index zero.
+All modes use OPEN mode 12. Add 32 for fields, 1 for sequential advance and 2 to explicitly request read-only access. Change format with XIO 70. STATUS puts flags in PEEK(747). Line 100 tests bit 1 for EOF. At EOF the last record remains selected, so NOTE gives the total here. Empty results start at EOF with index zero.
 
 Each field ends with ATASCII 155. GET and INPUT share the position. After GET takes the last payload byte, INPUT can still consume the EOL and return an empty string. A short variable list leaves the remaining fields for the next INPUT. Extra destinations in explicit mode encounter 144 after the last field. Earlier assignments remain. In sequential mode they can consume fields from another row. BASIC supplies the destination types. Q cannot see how many variables you requested.
 
@@ -169,6 +169,8 @@ At a fresh READY prompt, use ENTER and RUN as above with any of these files. Use
 |Disk file|Source and purpose|
 |---|---|
 |DEMO.LST|[Five-variable Brown join](fields.bas)|
+|WRITE.LST|[Disposable two-channel transaction](write.bas)|
+|ROLLBACK.LST|[DDL, rollback and read-only trap](rollback.bas)|
 |META.LST|[Sequential SELECT * with metadata](metadata.bas)|
 |EXPLICIT.LST|[Stop at each row and navigate](explicit.bas)|
 |NAMES.LST|[Read names in pages](names.bas)|
@@ -208,13 +210,13 @@ Q1:books is equivalent. Use OPEN mode 12 so BASIC can send SQL and receive data.
 
 * The trailing BASIC semicolon on line 30 suppresses EOL. A SQL semicolon inside the string never submits on its own. PUT #1,155 explicitly submits buffered printable ASCII. Send one statement at a time, at most 4096 bytes. A statement rejected by SQLite leaves the old row and delivered byte position intact.
 * GET reads bytes from the same position as INPUT. Each CSV row or individual field ends in ATASCII 155. Use GET for long rows beyond BASIC's input limit. In explicit mode a second read past the row raises 144. In sequential mode consuming the final field EOL selects the next record or latches EOF on the last. Further reads at EOF give 136. On Rev C an overlong INPUT can raise 137 after CIO has drained the row. Use CURRENT in explicit mode or reposition to the saved index in sequential mode. A SELECT matching no rows returns 136 on every read until a successful replacement.
-* STATUS #1,S fills DVSTAT. PEEK(746) reports SQL state in v1.5, 0 before SQL, 2 success or 3 failed. PEEK(747) includes 2 for result EOF, 4 for result present, 16 for safe close, 64 after field framing and 128 after the final field EOL. Locations 748–749 give immediately buffered bytes, possibly zero before GET. STATUS does not fetch the next page.
+* STATUS #1,S fills DVSTAT. PEEK(746) reports SQL state in v1.6, 0 before SQL, 2 success or 3 failed. PEEK(747) includes 2 for result EOF, 4 for result present, 16 for safe close, 64 after field framing and 128 after the final field EOL. Locations 748–749 give immediately buffered bytes, possibly zero before GET. STATUS does not fetch the next page.
 * Error 130 can mean the handler was not installed. Check the build, server environment, device conflict and boot sequence. Error 132 means invalid mode or argument, 135 denied operation, 144 includes SQL failure, busy or row boundary, 146 unsupported feature, 170 missing or ambiguous name, 171 invalid ordinal or position. Use TRAP and PEEK(195) to handle failures. Rearm TRAP after each jump.
 * To discard an unfinished or poisoned SQL line use `XIO 72,#1,2,0,"Q:"`. After idle expiry, trap a possible CLOSE error and reopen just that IOCB. If a transfer fails while switching, check the original IOCB before continuing. After a server restart or unresolved transport failure, reset the Atari with the server online. A new session discards all Q channels. CLOSE never saves. Server inactivity defaults to 60 minutes, or five minutes for a partly uploaded statement. Short unsent input is local.
 
 ## Inspect a result
 
-After installing v1.5, use `NEW`, then `ENTER "D:META.LST"` and `RUN`. [metadata.bas](metadata.bas) prints two authors from one SELECT without knowing how many fields each row has. It asks for row count (1,1), visible column count (3,1), then remaining fields (3,4). Each XIO starts a temporary reply. The matching INPUT reads that reply and returns to the same place in the data.
+After installing v1.6, use `NEW`, then `ENTER "D:META.LST"` and `RUN`. [metadata.bas](metadata.bas) prints two authors from one SELECT without knowing how many fields each row has. It asks for row count (1,1), visible column count (3,1), then remaining fields (3,4). Each XIO starts a temporary reply. The matching INPUT reads that reply and returns to the same place in the data.
 
 ```basic
 10 DIM V$(255)
@@ -271,9 +273,85 @@ Use lowercase selector keys, one-based decimal indices and no spaces. Omit r or 
 110 CLOSE #1
 ```
 
-GET returns the effective mask, including read-only bit 2. SET takes the same flags as OPEN and has no reply to read. Changing the effective setting restarts the selected row from its first visible field and preserves projection. Setting the same effective value leaves a partial read alone. Sticky EOF stays set until navigation or a new result. Before a query the mode applies to the next SELECT. Unsupported bits give 146. Finish or abandon pending input and temporary replies first.
+GET returns the effective mask, including bit 2 when read-only. SET has no reply to read. Read-only stays forced on a read-only channel. Adding bit 2 on a writable channel gives 135. Reopen to change access. Changing the effective setting restarts the selected row from its first visible field and preserves projection. Setting the same effective value leaves a partial read alone. Sticky EOF stays set until navigation or a new result. Before a query the mode applies to the next SELECT. Unsupported bits give 146. Finish or abandon pending input and temporary replies first.
 
 On Altirra BASIC issue STATUS immediately before META or CONFIG after a short INPUT. It clears the stale positive length that can cause error 132. Save earlier DVSTAT values first. Native callers should also save transfer counts before STATUS or CLOSE.
+
+## Try direct SQL writes on disposable data
+
+**Use a fresh test directory on a private bus.** The device has no user authentication. Enabling writes lets a capable client change or drop tables in the selected file. Keep this separate from your everyday database and use a private NetSIO configuration. Leave the owner-controlled directory and database paths unchanged while running.
+
+From the firmware checkout, after the enabled build, create a new sample and launch a separate test instance. Replace the configuration path with your isolated test configuration.
+
+```sh
+(
+  set -e
+  sample=$(mktemp -d)
+  export FUJINET_CONSOLE_DB="$(realpath "$sample")/books-demo.db"
+  sqlite3 -bail "$FUJINET_CONSOLE_DB" < ../fuji/examples/atari/books.sql
+  sqlite3 -bail "$FUJINET_CONSOLE_DB" 'CREATE TABLE write_test(id INTEGER PRIMARY KEY,price INTEGER); INSERT INTO write_test VALUES(1,5);'
+  echo "$FUJINET_CONSOLE_DB"
+  unset FUJINET_CONSOLE_WRITES FUJINET_CONSOLE_ROOT FUJINET_QUERY_ARCHIVE_DB
+  export FUJINET_QUERY_WRITES=disposable
+  cd build/dist
+  ./run-fujinet -c /absolute/path/to/your-isolated-test.ini
+)
+```
+
+The settings apply only inside the subshell. Stop the test instance before returning to your normal setup. To turn off Q writes in a shell where you set them manually, `unset FUJINET_QUERY_WRITES` and restart FujiNet-PC. SQL Manager uses a separate switch. Neither enables the other.
+
+Only Q:BOOKS on v1.6 can request writes. Its file must already exist at a canonical absolute path ending in books-demo.db, with no symlink components and only one hard link. The server opens it without CREATE and checks SQLite access. Missing, unsafe or conflicting names can fail OPEN or give read-only access. Archive and legacy OPEN stay read-only. OPEN flag 2 forces read-only, so use 34 for read-only fields or 32 for policy-selected fields. Check actual access after opening.
+
+```basic
+10 OPEN #1,12,32,"Q:BOOKS"
+20 STATUS #1,S:XIO 69,#1,6,6,"Q:"
+30 INPUT #1;R:PRINT "READ ONLY ";R
+40 CLOSE #1
+```
+
+On the v1.6 disk enter `NEW`, `ENTER "D:WRITE.LST"` and `RUN`. [WRITE.LST](write.bas) opens a writer and a read-only peer. It changes only WRITE_TEST. Expect this on the first run.
+
+```text
+TX 1 CLOSE 0
+SNAPSHOT 5
+OWN 10
+PEER BEFORE 5
+OUTCOME 1
+PEER AFTER 10
+```
+
+The first SELECT captured 5. UPDATE leaves that snapshot and its current byte alone. Another SELECT on the writer sees 10 inside the transaction. The peer sees 5 until COMMIT and a fresh SELECT. Repeating the example starts at 10. Use a new fixture to repeat the 5-to-10 transition.
+
+[ROLLBACK.LST](rollback.bas) creates and alters Q_SCRATCH, inserts 7, rolls back an update, then closes with a pending delete. Both reads return 7. It deletes and drops the scratch table, then traps error 135 on a read-only channel. Its last outcome is 2. Start with a fresh fixture if a previous run left the scratch table behind.
+
+### SQL and transactions
+
+Send one statement per ATASCII EOL. Use INSERT with VALUES, UPDATE, DELETE, ordinary CREATE/ALTER/DROP TABLE, CREATE/DROP INDEX, BEGIN, COMMIT and ROLLBACK. Transactions belong to one IOCB. Outside BEGIN, SQLite autocommits. Successful SQL inside BEGIN still needs COMMIT to persist. CLOSE rolls back an open transaction. ABANDON only discards pending input or temporary output. A lock can give error 144 after the short busy wait. A peer can also block COMMIT. Check the actual transaction flag after any failure.
+
+Keep SQL simple. No parameters, batches, RETURNING (even zero rows), WITH writes, REPLACE, INSERT SELECT, explicit OR FAIL or OR REPLACE, PRAGMA, ATTACH, VACUUM, file functions, virtual tables, savepoints, triggers or views. Foreign keys are enforced. SQLite constraints and existing schema conflict policies still apply. A failed statement can leave its transaction active or roll it back. Never assume every error undoes prior effects. Use an explicit transaction and check its state. The main database limit is 2048 pages, typically 8 MiB at 4096 bytes per page. Leave space for SQLite journals and temporary storage.
+
+After `STATUS #1,S`, save `F=PEEK(747)`. Transaction is `INT(F/32)-2*INT(F/64)`. Safe close is `INT(F/16)-2*INT(F/32)`. It is zero during a transaction, partial input or special response. CHANNEL properties 4, 5 and 6 report transaction, safe close and read only. The default inactivity limit is five minutes during a transaction or upload and sixty minutes otherwise. Expiry releases uncommitted work. A fresh session releases all prior channels.
+
+### Recover an uncertain execution
+
+Trap errors before sending SQL. The following pattern assumes an open channel. On a healthy channel use STATUS before XIO after short reads. After a transport failure, request the outcome directly, before CLOSE or reset. Normal STATUS can fail on an invalidated channel. Do not resend the SQL.
+
+```basic
+100 STATUS #1,S
+110 TRAP 150
+120 PRINT #1;"UPDATE WRITE_TEST SET PRICE=PRICE+1 WHERE ID=1"
+130 GOTO 160
+150 PRINT "NATIVE ERROR ";PEEK(195)
+160 TRAP 210
+170 XIO 69,#1,4,7,"Q:"
+180 INPUT #1;O:PRINT "OUTCOME ";O
+190 END
+210 PRINT "OUTCOME UNAVAILABLE"
+```
+
+Outcome 0 means no execution, 1 success, 2 SQL failure, 3 reserved, 4 UNKNOWN. XIO 69 category 4 property 1 returns 1 or 0 for known success or failure, otherwise `\N` into a string. An error while staging a line can precede execution and leave the previous SQL outcome in place. Keep the native error. PEEK(746) on a healthy channel still describes the last SQL, independently of metadata.
+
+**UNKNOWN means the change might already be committed.** The invalid channel can return the two local diagnostics even with the server offline. It cannot safely continue ordinary I/O. Record the outcome, reconcile using the database or a fresh read-only connection and reset the session when safe for all channels. A failed CLOSE after transport loss cannot guarantee remote rollback. Wait for expiry or establish a fresh session. Reboot can erase all replay evidence. Never use an automatic retry under a new identity.
 
 ## Build and reproduce
 
@@ -289,6 +367,8 @@ ld65 -C "$CC65_HOME/cfg/atari-asm-xex.cfg" demo.o -o demo.xex
 sqlite3 -bail demo.db < "$ex/demo.sql"
 python3 ../../../fuji/tests/q-cio-m1/rom_test.py /path/to/ATARIBAS.ROM /path/to/ATARIXL.ROM
 ```
+
+Repeat the ROM command with `--writes` to test a newly created temporary fixture, and with `--console-only` to verify separate permissions. The harness strips inherited FujiNet settings.
 
 Set CC65_HOME to the cc65 share directory. The test requires py65 1.2.0 and your own Rev C and XL OS Rev 2 images. It starts a temporary loopback server and checks actual OS CIO and the assembled installer. ROMs and DOS disks are not distributed. [Wire contract and measurements](../../../docs/q-cio-m1.md).
 

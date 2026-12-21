@@ -1,8 +1,10 @@
 # Q: Atari CIO database handler — implementation specification
 
-2026-12-20 | Agreed design with [M0 review decisions](../chat_to_chat/00013-chatgpt.md). Only the [M1 through M2d subset](q-cio-m1.md) has been implemented.
+2026-12-20 | Agreed design with [M0 review decisions](../chat_to_chat/00013-chatgpt.md). Only the [M1 through M3a subset](q-cio-m1.md) has been implemented.
 
-The [M2d profile](q-cio-m1.md#m2d-metadata-and-configuration) defines the tested read-only subset for review. A partially delivered ordinary row can be reformatted between completed CIO calls. Pending input, active temporary streams and unresolved transfers block changes. See the profile for last SQL state versus terminal wire status.
+The [M3a profile](q-cio-m1.md#m3a-confirmed-direct-sql) adds separately authorized disposable writes and transactions with confirmed execution and local UNKNOWN recovery. RETURNING and full diagnostics remain deferred. Permission is fixed at OPEN.
+
+The [M2d profile](q-cio-m1.md#m2d-metadata-and-configuration) defines the accepted read-only subset. A partially delivered ordinary row can be reformatted between completed CIO calls. Pending input, active temporary streams and unresolved transfers block changes. See the profile for last SQL state versus terminal wire status.
 
 Companions: [staged implementation directive](q-cio-implementation-plan.md), [deferred enhancements](q-cio-deferred.md). Historical rationale: [design checkpoint, decisions 1–43](../chat_to_chat/00010-chatgpt.md), [SQL Manager handoff](../chat_to_chat/00009-codex.md). This document supersedes tentative examples and open semantic questions in the checkpoint; it does not replace the existing [console guide](sql-manager.md) or [v1 wire contract](fujinet-protocol.md). All new BASIC examples and ABI layouts require real interpreter/OS testing. The original direct SIO demo remains independent.
 

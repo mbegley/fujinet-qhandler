@@ -17,6 +17,8 @@ legacy_xex = "--legacy" in sys.argv
 navigation = not legacy_xex and "--v12" not in sys.argv
 field_mode = navigation and "--v13" not in sys.argv
 metadata = field_mode and "--v141" not in sys.argv
+confirmed = metadata and "--v15" not in sys.argv
+writes = "--writes" in sys.argv
 old_server = "--old-server" in sys.argv
 
 
@@ -35,7 +37,7 @@ class Handler:
     def sio(self, mem):
         dev, unit, cmd, direction, addr, timeout, size, aux = struct.unpack('<BBBBHHHH', bytes(mem[768:780]))
         assert dev == 121 and unit == 1
-        if self.interleave and cmd == ord("T") and mem[addr+3] == 2:
+        if self.interleave and cmd == ord("T") and mem[addr+3] in (2,10):
             assert loopback.sio(121, ord('I'), 0, 32)[4:12] == self.nonce
         self.calls.append(chr(cmd))
         payload = bytes(mem[addr:addr+size]) if direction == 128 else None
@@ -121,6 +123,10 @@ class Handler:
             assert cpu.y == expected, (command, cpu.y, expected)
             return bytes(mem[0x5000:0x5000+cpu.WordAt(base+8)])
 
+        if writes and confirmed:
+            self.mutations(mem,call)
+            print('Mutation stack delta excluding SIOV', entry-lowest, ''.join(self.calls))
+            return
         if isinstance(self, NavigationHandler):
             if field_mode:
                 self.fields(mem, call)
@@ -395,6 +401,90 @@ class Handler:
         call(37)
         assert read(6) == b'bb\x9baa\x9b'
         call(12)
+
+    def mutations(self, mem, call):
+        def xio(a,b,suffix=b'',op=69,error=1,ch=1):
+            base = 0x34a+16*ch
+            mem[base:base+2] = [a,b]
+            call(op,b'Q:'+suffix+b'\x9b',expected=error,channel=ch)
+
+        def meta(a,b,expected,ch=1):
+            xio(a,b,ch=ch)
+            actual = call(5,length=16,channel=ch)
+            assert actual == str(expected).encode()+b'\x9b', (a,b,expected,actual)
+
+        def sql(text,error=1,ch=1):
+            call(11,text.encode()+b'\x9b',expected=error,channel=ch)
+
+        call(3,b'Q:BOOKS\x9b',mode=33)
+        call(3,b'Q:BOOKS\x9b',mode=34,channel=2)
+        meta(4,7,0)
+        meta(4,1,'\\N')
+        meta(6,6,0)
+        meta(6,6,1,2)
+        xio(2,35,op=70,error=135)
+        xio(2,0,op=70,ch=2)
+        meta(6,7,2,2)
+        sql("DELETE FROM write_test",135,2)
+        meta(4,7,2,2)
+        sql("CREATE TABLE counter(v INTEGER)")
+        call(13)
+        assert mem[746:748] == [2,16]
+        self.drops = list('TUK')
+        sql("INSERT INTO counter VALUES(0)")
+        assert not self.drops
+        sql("SELECT 'abc' AS a,1 AS b UNION ALL SELECT 'def',2")
+        xio(1,0,b'a',67)
+        assert call(7,length=1) == b'a'
+        sql('BEGIN')
+        call(13)
+        assert mem[747] & 48 == 32
+        meta(6,4,1)
+        meta(6,5,0)
+        xio(2,33,op=70)
+        sql('UPDATE counter SET v=v+1')
+        sql('INSERT INTO counter VALUES(?)',144)
+        meta(4,1,0)
+        meta(3,17,1)
+        assert call(5,length=16) == b'bc\x9b'
+        self.drops = list('UK')
+        sql('COMMIT')
+        assert not self.drops
+        meta(1,2,2)
+        meta(3,1,1)
+        meta(6,4,0)
+        meta(6,5,1)
+        meta(4,7,1)
+        assert call(5,length=16) == b'def\x9b'
+        sql('UPDATE counter SET v=v+1')
+        call(13)
+        assert mem[747] == 215
+        call(7,length=1,expected=136)
+        sql('BEGIN')
+        sql('UPDATE counter SET v=100')
+        sql('INSERT OR ROLLBACK INTO write_test VALUES(1,1)',144)
+        call(13)
+        assert mem[746:748] == [3,215]
+        meta(6,4,0)
+        call(12)
+        for ch,loss in [(3,'UU'),(4,'KK'),(5,'TT'),(6,'stale')]:
+            call(3,b'Q:BOOKS\x9b',channel=ch)
+            sql('BEGIN',ch=ch)
+            sql('UPDATE counter SET v=v+1',ch=ch)
+            if loss == 'stale':
+                self.stale_status = True
+            else:
+                self.drops = list(loss)
+            sql('COMMIT',144 if loss == 'stale' else 138,ch)
+            assert not self.drops
+            before = len(self.calls)
+            meta(4,7,4,ch)
+            meta(4,1,'\\N',ch)
+            call(7,length=1,expected=144,channel=ch)
+            call(12,expected=144,channel=ch)
+            assert len(self.calls) == before
+            meta(6,6,1,2)
+        call(12,channel=2)
 
     def metadata(self, mem, call):
         def xio(a, b=0, suffix=b'', error=1, op=69, ch=1, length=None):
@@ -779,7 +869,7 @@ class Handler:
                 else:
                     cpu.step()
             assert cpu.pc == 0x1234
-            version = '1.5' if metadata else '1.1' if legacy_xex else ('1.4.1' if field_mode else '1.3' if navigation else '1.2')
+            version = '1.6' if confirmed else '1.5' if metadata else '1.1' if legacy_xex else ('1.4.1' if field_mode else '1.3' if navigation else '1.2')
             assert screen == [f'FUJI Q: HANDLER V{version}', expected], (attempt, screen)
             assert mem[0x340:0x350] == editor
             if old_server:
@@ -816,6 +906,27 @@ def exercise(catalog):
         probe.run('', handler=Handler())
         return
     probe.run('', handler=NativeHandler())
+    if writes and confirmed:
+        for name,expected in [('write',('TX 1 CLOSE 0','SNAPSHOT 5','OWN 10','PEER BEFORE 5','OUTCOME 1','PEER AFTER 10')),
+                              ('rollback',('ROLLBACK 7','CLOSE 7','DENIED 135','OUTCOME 2'))]:
+            handler = Handler()
+            program = (root/f'examples/atari/q/{name}.bas').read_text()
+            text,_,_ = probe.run(program+'RUN',handler=handler)
+            print(text,''.join(handler.calls))
+            assert all(item in text for item in expected) and 'ERROR-' not in text
+        # Lose both confirmations after a real autocommit. BASIC must see
+        # the native transport error and recover UNKNOWN without another T.
+        handler = Handler()
+        handler.drops = list('KK')
+        text,_,_ = probe.run('''10 OPEN #1,12,32,"Q:BOOKS"
+20 TRAP 40:PRINT #1;"UPDATE counter SET v=v+1":END
+40 PRINT "TRANSPORT ";PEEK(195)
+50 XIO 69,#1,4,7,"Q:":INPUT #1;O:PRINT "OUTCOME ";O
+60 END
+RUN''',handler=handler)
+        print(text,''.join(handler.calls))
+        assert 'TRANSPORT 138' in text and 'OUTCOME 4' in text and not handler.drops
+        return
     if navigation:
         probe.run('', handler=NavigationHandler())
     legacy = loopback.sio(121, ord('I'), 0, 32)
@@ -934,6 +1045,9 @@ def main():
         books = Path(folder)/'books-demo.db'
         with sqlite3.connect(books) as conn:
             conn.executescript((root/'examples/atari/books.sql').read_text().replace('.bail on',''))
+            if writes and confirmed:
+                conn.executescript('CREATE TABLE write_test(id INTEGER PRIMARY KEY,price INTEGER);'
+                                   'INSERT INTO write_test VALUES(1,5);')
         conn.close()
         original = books.read_bytes()
         archive = Path(folder)/'ArchiveMixed.DB'
@@ -947,6 +1061,10 @@ def main():
         env = {k:v for k,v in os.environ.items() if not k.startswith('FUJINET_')}
         env.update(FUJINET_QUERY_ARCHIVE_DB=str(archive), FUJINET_CONSOLE_DB=str(books),
                    FUJINET_CONSOLE_ROOT=str(catalog), FUJINET_DEMO_DB=str(Path('demo.db').resolve()))
+        if writes:
+            env['FUJINET_QUERY_WRITES'] = 'disposable'
+        if '--console-only' in sys.argv:
+            env['FUJINET_CONSOLE_WRITES'] = 'disposable'
         with open('q.log','w') as log:
             proc = subprocess.Popen(['./fujinet','-c',str(config),'-s',folder], cwd=loopback.dist,
                                     env=env, stdout=log, stderr=log)
@@ -961,7 +1079,13 @@ def main():
             finally:
                 proc.terminate()
                 proc.wait(5)
-        assert original == books.read_bytes()
+        if writes and confirmed:
+            with sqlite3.connect(books) as conn:
+                assert conn.execute("SELECT * FROM counter").fetchall() == [(7,)]
+                assert conn.execute("SELECT * FROM write_test").fetchall() == [(1,10)]
+                assert not conn.execute("SELECT 1 FROM sqlite_schema WHERE name LIKE 'Q_%'").fetchall()
+        else:
+            assert original == books.read_bytes()
 
 
 if __name__ == '__main__':
