@@ -4,7 +4,7 @@
 
 ## Current checkpoint
 
-M0 reviewed in [00013](../chat_to_chat/00013-chatgpt.md). M1.1 accepted in [00016](../chat_to_chat/00016-chatgpt.md). [M2a PC profile](q-cio-m1.md) implemented for review. Stop before M2b. M2b must use 15+8 NOTE/POINT and decimal 24-bit NAV. Before M3 writes, gate replay, UNKNOWN, rollback and reset fault tests. M4 BASIC edits default to current storage class. M5 logical chunks can span pages. Observe async outcomes before competing META in M6.
+M0 reviewed in [00013](../chat_to_chat/00013-chatgpt.md). M2a accepted in [00018](../chat_to_chat/00018-chatgpt.md). [M2b PC navigation](q-cio-m1.md) implemented for review. Stop before M2c. Before M3 writes, gate replay, UNKNOWN, rollback and reset fault tests. M4 BASIC edits default to current storage class. M5 logical chunks can span pages. Observe async outcomes before competing META in M6.
 
 ## Repository and safety boundaries
 

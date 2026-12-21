@@ -9,7 +9,7 @@ DCB = $300
 vectors:
     .word open-1, close-1, get-1, put-1, status-1, special-1
     jmp warm
-    .byte "FUJIQ",$12  ; installer signature, independent of wire version
+    .byte "FUJIQ",$13  ; installer signature, independent of wire version
 install:
     stx slot
     lda DOSINI
@@ -126,7 +126,7 @@ tryopen:
     cmp #12
     jne invalid
     lda $2b
-    and #$fd
+    and #$fc
     jne unsupported
     jsr pathlimit
     cmp #4
@@ -179,6 +179,9 @@ named:
 :   lda #0
     sta identity+16
     sta identity+17
+    sta record
+    sta record+1
+    sta record+2
     sta staged
     sta staged+1
     sta poison
@@ -232,40 +235,36 @@ special:
     ora #1
     cmp owner
     jne notopen
+    jsr dispatch
+    lda #12
+    sta $2a
+    lda mode
+    sta $2b
+    tya
+    rts
+dispatch:
+    lda valid
+    jeq lost
     lda $22
+    cmp #Q_NOTE
+    jeq note
+    cmp #Q_POINT
+    jeq point
+    cmp #Q_NAV
+    jeq navigate
+    jcc invalid
+    cmp #Q_FINISH+1
+    jcs invalid
     cmp #Q_CONTROL
     jne unsupported
     lda $2a
     cmp #2
     jne unsupported
     lda $2b
-    bne invalid
-    jsr pathlimit
-    cmp #3
-    bcc invalid
-    ldy #0
-    lda ($24),y
-    cmp #'Q'
-    bne invalid
-    iny
-    lda ($24),y
-    cmp #'1'
-    bne :+
-    lda limit
-    cmp #4
-    bcc invalid
-    iny
-    lda ($24),y
-:   cmp #':'
-    bne invalid
-    iny
-    lda ($24),y
+    jne invalid
+    jsr prefix
     cmp #155
-    bne invalid
-    lda #12
-    sta $2a
-    lda mode
-    sta $2b
+    jne invalid
     lda #0
     sta staged
     sta staged+1
@@ -277,7 +276,223 @@ special:
     jmi return
     lda #0
     sta poison
-    jeq ok
+    jmp ok
+
+; Real IOCB AUX3..5. Pack the low 15 bits and high byte uniformly.
+note:
+    lda record+2
+    bmi range
+    ldx record+1
+    cpx #128
+    rol
+    ldx $2e
+    sta $34e,x
+    lda record+1
+    and #127
+    sta $34d,x
+    lda record
+    sta $34c,x
+    jmp ok
+point:
+    ldx $2e
+    lda $34c,x
+    sta dest
+    lda $34d,x
+    bmi range
+    sta dest+1
+    lda $34e,x
+    lsr
+    sta dest+2
+    bcc :+
+    lda dest+1
+    ora #128
+    sta dest+1
+:   jmp position
+range:
+    ldy #171
+    rts
+
+; Require the terminator inside the caller's count, capped at 255.
+prefix:
+    ldy #255
+    lda $29
+    bne :+
+    lda $28
+    beq :+
+    tay
+:   sty limit
+    ldy #0
+    jsr character
+    cmp #'Q'
+    bne malformed
+    jsr character
+    cmp #'1'
+    bne :+
+    jsr character
+:   cmp #':'
+    bne malformed
+character:
+    cpy limit
+    bcs malformed
+    lda ($24),y
+    iny
+    rts
+malformed:
+    ; Zero cannot be a digit or EOL.
+    lda #0
+    rts
+
+navigate:
+    lda $2b
+    jne invalid
+    lda $2a
+    jeq invalid
+    cmp #7
+    jcs invalid
+    jsr prefix
+    ldx $2a
+    cpx #Q_NAV_ABSOLUTE
+    beq decimal
+    cmp #155
+    jne invalid
+    jsr current
+    lda $2a
+    cmp #5
+    jeq position
+    cmp #4
+    beq previous
+    cmp #3
+    beq next
+    cmp #2
+    beq last
+    lda #1
+    sta dest
+    lda #0
+    sta dest+1
+    sta dest+2
+    jmp position
+last:
+    ldx #2
+:   lda count,x
+    sta dest,x
+    dex
+    bpl :-
+    jmp position
+previous:
+    lda dest
+    bne :+
+    lda dest+1
+    bne borrow
+    dec dest+2
+borrow:
+    dec dest+1
+:   dec dest
+    jmp position
+next:
+    inc dest
+    jne position
+    inc dest+1
+    jne position
+    inc dest+2
+    jmp position
+
+decimal:
+    ldx #0
+    stx dest
+    stx dest+1
+    stx dest+2
+digit:
+    cmp #'0'
+    jcc invalid
+    cmp #'9'+1
+    jcs invalid
+    sec
+    sbc #'0'
+    sta value
+    ; 10*n = 2*(4*n+n), with overflow checked at every step.
+    ldx #2
+:   lda dest,x
+    sta temp,x
+    dex
+    bpl :-
+    jsr twice
+    bcs rangeError
+    jsr twice
+    bcs rangeError
+    ldx #0
+:   lda dest,x
+    adc temp,x
+    sta dest,x
+    inx
+    txa
+    eor #3
+    bne :-
+    bcs rangeError
+    jsr twice
+    bcs rangeError
+    lda dest
+    adc value
+    sta dest
+    bcc :+
+    inc dest+1
+    bne :+
+    inc dest+2
+    beq rangeError
+:   jsr character
+    cmp #155
+    bne digit
+    jmp position
+twice:
+    asl dest
+    rol dest+1
+    rol dest+2
+    rts
+rangeError:
+    jmp range
+current:
+    ldx #2
+:   lda record,x
+    sta dest,x
+    dex
+    bpl :-
+    rts
+
+; All movement, including lazy sequential delivery, is absolute on the wire.
+position:
+    lda buffered
+    ora staged
+    ora staged+1
+    ora poison
+    jne busy
+    lda dest
+    ora dest+1
+    ora dest+2
+    beq rangeError
+    lda #0
+    sta cursor
+    sta frame+35
+    ldx #2
+:   lda dest,x
+    sta frame+32,x
+    dex
+    bpl :-
+    ldx #4
+    lda #Q_POSITION
+    jsr request
+    bmi :+
+    ldx #2
+verify:
+    lda reply+36,x
+    cmp dest,x
+    jne lost
+    dex
+    bpl verify
+    lda reply+39
+    jne lost
+    jsr publish
+    ldy #1
+:   tya
+    rts
 unit:
     ldy #130
     rts
@@ -360,6 +575,18 @@ submit:
     sta cursor
     cpy #1
     bne sqlerror
+    jsr publish
+    jmp written
+publish:
+    lda identity+3
+    sta streamop
+    ldx #2
+:   lda reply+36,x
+    sta record,x
+    lda reply+40,x
+    sta count,x
+    dex
+    bpl :-
     lda reply+32
     sta flags
     lda reply+24
@@ -375,11 +602,11 @@ submit:
     sta offset
     sta offset+1
     sta skip
-    beq written
+    rts
 sqlerror:
     lda reply+31
     cmp #1
-    beq failed
+    jeq failed
     tya
     rts
 
@@ -394,10 +621,20 @@ get:
     jne busy
     lda flags
     and #2
-    bne eof
+    jne eof
     lda left
     ora left+1
+    bne readbyte
+    lda flags
+    and #128
     jeq busy
+    lda mode
+    and #1
+    jeq busy
+    jsr current
+    jsr position
+    jmi getdone
+readbyte:
     lda cursor
     bne have
     jsr fetch
@@ -430,6 +667,28 @@ advanced:
     lda flags
     ora #$c1
     sta flags
+    ; EOL is already delivered. Never do SIO on this return path.
+    lda mode
+    and #1
+    beq delivered
+    ldx #2
+compare:
+    lda record,x
+    cmp count,x
+    bne advance
+    dex
+    bpl compare
+    lda flags
+    ora #2
+    sta flags
+    bne delivered
+advance:
+    inc record
+    bne delivered
+    inc record+1
+    bne delivered
+    inc record+2
+delivered:
 :   pla
     ldy #1
 getdone:
@@ -571,8 +830,8 @@ start:
     ora reply+31
     jne unsupported
     lda reply+12
-    and #7
-    cmp #7
+    and #15
+    cmp #15
     jne unsupported
     lda #Q_VERSION
     sta identity
@@ -586,6 +845,7 @@ start:
     dex
     bpl :-
     inc frame+34
+    inc frame+36
     inc frame+36
     inc frame+36
     lda #Q_START
@@ -667,6 +927,8 @@ terminal:
     lda reply+31
     cmp #3
     jeq missing
+    cmp #11
+    jeq range
     cmp #10
     bne :+
     ldy #135
@@ -728,7 +990,7 @@ fetch:
     dex
     bpl :-
     lda frame+3
-    cmp #Q_EXECUTE
+    cmp streamop
     bne lost
     lda frame+16
     cmp stream
@@ -755,8 +1017,10 @@ fetch:
     lda left
     adc skip
     tax
+    sta temp
     lda left+1
     adc #0
+    sta temp+1
     bne full
     cpx #Q_PAGE
     bcc short
@@ -764,6 +1028,32 @@ full:
     ldx #Q_PAGE
 short:
     cpx frame+28
+    jne lost
+    ; Check page geometry against the delivered cursor before exposing a byte.
+    clc
+    lda temp
+    adc offset
+    sta temp+2
+    lda temp+1
+    adc offset+1
+    cmp frame+25
+    jne lost
+    lda temp+2
+    cmp frame+24
+    jne lost
+    lda temp+1
+    bne more
+    cpx temp
+    bne more
+    lda frame+31,x
+    cmp #155
+    jne lost
+    lda #1
+    bne final
+more:
+    lda #0
+final:
+    cmp frame+30
     jne lost
     lda skip
     clc
@@ -860,6 +1150,10 @@ namelen: .byte 0
 limit: .byte 0
 saved: .byte 0
 tries: .byte 0
+cursor: .byte 0
+dest: .res 3,0
+temp: .res 3,0
+value: .byte 0
 identity: .res 20,0
 owner: .byte 0
 valid: .byte 0
@@ -868,12 +1162,14 @@ staged: .word 0
 poison: .byte 0
 buffered: .byte 0
 flags: .byte 0
-cursor: .byte 0
 left: .word 0
 page: .byte 0
 offset: .word 0
 skip: .byte 0
 stream: .word 0
+record: .res 3,0
+count: .res 3,0
+streamop: .byte 0
 ctxlen = * - (identity+12)
 .assert ctxlen <= 31, error, "IOCB context overflow"
 reply: .res 64,0

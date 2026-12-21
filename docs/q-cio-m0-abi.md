@@ -1,6 +1,6 @@
 # Q: M0 allocation review • draft 2.0 • 2026-12-20
 
-The [M0 review](../chat_to_chat/00013-chatgpt.md) approved XIO 64–87 and the architecture. The [M1/M2a profile](q-cio-m1.md) supersedes draft layouts for implemented operations. All other payloads and capability details remain provisional. Read with the [contract](q-cio-specification.md), [milestones](q-cio-implementation-plan.md), [deferred register](q-cio-deferred.md) and [M0 evidence and review questions](../chat_to_chat/00011-codex.md). Keep [v0/v1](fujinet-protocol.md) frozen. Generate ca65, C, Fuji and selective BASIC Q-prefixed constants from one reviewed table after approval. BASIC has a limited variable budget.
+The [M0 review](../chat_to_chat/00013-chatgpt.md) approved XIO 64–87 and the architecture. The [M1–M2b profile](q-cio-m1.md) supersedes draft layouts for implemented operations. All other payloads and capability details remain provisional. Read with the [contract](q-cio-specification.md), [milestones](q-cio-implementation-plan.md), [deferred register](q-cio-deferred.md) and [M0 evidence and review questions](../chat_to_chat/00011-codex.md). Keep [v0/v1](fujinet-protocol.md) frozen. Generate ca65, C, Fuji and selective BASIC Q-prefixed constants from one reviewed table after approval. BASIC has a limited variable budget.
 
 ## Atari interface
 
@@ -122,7 +122,7 @@ Unit 1. Independent service, handler and wire versions. New low-bit commands che
 |Y $59|read 256|slot in high 4 bits, page in low 12|immutable page, 224 payload bytes|
 |K $4B|write 32|32|out-of-band control of identified operation|
 
-M2a implements capability masks $01 named reads, $02 whole text and $04 independent slots. The maximum slot count is 8. No typed wire capability.
+M2b implements capability masks $01 named reads, $02 whole text, $04 independent slots and $08 record positioning. Only the implemented profile is fixed. The maximum slot count is 8. No typed wire capability.
 
 H offsets 0..1 ASCII QD, 2 major, 3 minor, 4..11 one-use challenge u64, 12..19 capabilities u64, 20 max slots u8, 21 reserved, 22 max frame u16, 24..29 service version three u16, 30..31 minimum compatible minor. Reject incompatible major or no overlapping minor. START echoes challenge as session field, slot 8, generation 0, sequence 1, body minimum/maximum minor bytes and handler version three u16. Atomically rotate challenge, fence old session and publish fresh nonzero u64 session in START U with echoed challenge in first response page payload. Retain identical START replay until superseded. Validate challenge before adopting. Never let delayed START reset a successor. Generate collision-resistant random challenges and session tokens across boot, monotonic generations within session. Review entropy and single-host constraint before implementation.
 
@@ -148,7 +148,7 @@ U offsets 32 flags as 747 before local cursor adjustment, 33 effective config, 3
 |4 EXECUTE|one complete SQL or catalog line without EOL. U reports outcome|
 |5 FETCH|u32 stream token, u32 absolute offset, u16 desired count. Return immutable data slice|
 |6 CONSUME|token and next absolute offset u32 each. Publish consumed position once|
-|7 POSITION|u32 record, same logic as NAV absolute. NOTE from confirmed position|
+|7 POSITION|u32le absolute record. In M2b all XIO 64 actions and POINT resolve to this opcode. NOTE uses the local delivered cursor, including deferred sequential publication|
 |64–87|same logical operation IDs as XIO table. Two argument bytes then suffix length u16 and suffix bytes then any specified value/list payload without framing EOL. Binary lengths retained. Decimal arguments parsed and validated by adapter. WAIT uses local U polling, CONTROL cancel uses K, CHECKCLOSE combines local and U state|
 
 For stream-producing operations prefix response with u32 stream token, u32 logical byte length, u8 kind (1 row, 2 field, 3 raw, 4 temporary), u8 flags (1 field end, 2 row end), u16 visible ordinal. Follow with bytes. FETCH returns same descriptor plus slice. Bound each response by 4096 pages, use new FETCH for further slices. Split at field boundaries for latch precision. Service core uses typed objects and positions. Atari framing and rendering belong in adapter. Keep cursors server-side with local delivered offset authoritative until CONSUME. Flush before switching semantic operation or advancing, retain replayable page coordinates across buffer eviction. Do not send CONSUME for merely prefetched bytes. Temporary response must park complete state. For async observation cache descriptor before ACK, retain snapshot independent of reply. Render inspection from U while busy. Review extra round trips and whether to fold CONSUME into next FETCH.

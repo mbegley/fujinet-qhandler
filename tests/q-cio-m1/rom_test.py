@@ -14,6 +14,7 @@ import loopback
 import probe
 
 legacy_xex = "--legacy" in sys.argv
+navigation = not legacy_xex and "--v12" not in sys.argv
 old_server = "--old-server" in sys.argv
 
 
@@ -24,6 +25,9 @@ class Handler:
         self.drop_append = 0
         self.calls = []
         self.stack = 255
+        self.geometry = False
+        self.drops = []
+        self.stale = None
 
     def sio(self, mem):
         dev, unit, cmd, direction, addr, timeout, size, aux = struct.unpack('<BBBBHHHH', bytes(mem[768:780]))
@@ -34,6 +38,22 @@ class Handler:
         payload = bytes(mem[addr:addr+size]) if direction == 128 else None
         reply = loopback.sio(dev, cmd, aux, size, payload)
         assert reply is not None and reply is not False, (chr(cmd), aux, payload)
+        if self.drops and chr(cmd) == self.drops[0]:
+            self.drops.pop(0)
+            mem[771] = 138
+            return 138
+        if cmd == ord('Y'):
+            if self.stale:
+                reply, self.stale = self.stale, None
+            self.last_page = reply
+        if self.geometry:
+            if payload:
+                assert payload[3] == 7
+                self.destination = int.from_bytes(payload[32:36], 'little')
+            elif cmd == ord('U') and reply[30] != 1:
+                reply = bytearray(reply)
+                reply[30:32] = [2,0]
+                reply[36:40] = self.destination.to_bytes(4,'little')
         if self.drop_append and payload and payload[3] == 8:
             self.drop_append -= 1
             mem[771] = 138
@@ -65,7 +85,7 @@ class Handler:
         mem = cpu.memory
         entry = cpu.sp
         lowest = entry
-        def call(command, data=b'', length=None, expected=1, channel=1):
+        def call(command, data=b'', length=None, expected=1, channel=1, mode=0):
             nonlocal lowest
             length = len(data) if length is None else length
             base = 0x340+16*channel
@@ -73,7 +93,7 @@ class Handler:
             mem[base+4:base+6] = [0, 0x50]
             mem[base+8:base+10] = length.to_bytes(2, 'little')
             if command == 3:
-                mem[base+10:base+12] = [12,0]
+                mem[base+10:base+12] = [12,mode]
             mem[0x5000:0x5000+len(data)] = data
             cpu.x = 16*channel
             cpu.pc = 0xe456
@@ -91,6 +111,10 @@ class Handler:
             assert cpu.y == expected, (command, cpu.y, expected)
             return bytes(mem[0x5000:0x5000+cpu.WordAt(base+8)])
 
+        if isinstance(self, NavigationHandler):
+            self.traversal(mem, call)
+            print('Navigation stack delta excluding SIOV', entry-lowest)
+            return
         for path in (b'Q:books', b'Q1:books'):
             # An explicitly short length must still fail with EOL just outside it.
             call(3, path+b'\x9b', length=len(path), expected=132)
@@ -174,6 +198,153 @@ class Handler:
             call(12, expected=144)
         print('ROM CIO block stack delta excluding SIOV', entry-lowest)
 
+    def traversal(self, mem, call):
+        def note(index, channel=1, error=1):
+            base = 0x34c+16*channel
+            mem[base:base+3] = [11,22,33]
+            call(38, channel=channel, expected=error)
+            expected = [11,22,33] if error != 1 else [index%256, index//256%128, index//32768]
+            assert mem[base:base+3] == expected, (index, mem[base:base+3])
+
+        def point(raw, error=1):
+            mem[0x35c:0x35f] = raw
+            call(37, expected=error)
+
+        def nav(action, path=b'Q:\x9b', error=1, length=None):
+            mem[0x35a:0x35c] = [action,0]
+            call(64, path, expected=error, length=length)
+            assert mem[0x35a] == 12
+
+        call(3, b'Q:BOOKS\x9b')
+        note(0)
+        nav(1, error=171)
+        call(11, b"SELECT 'abc' UNION ALL SELECT 'xyz'\x9b")
+        note(1)
+        assert call(7, length=1) == b'a'
+        nav(4, error=171)
+        point([0,0,0], 171)
+        point([1,128,0], 171)
+        point([3,0,0], 171)
+        for suffix in (b'', b'-1', b'+1', b'1 ', b'1x', b'0'*253+b'1'):
+            nav(6, b'Q:'+suffix+b'\x9b', 132, 0)
+        nav(6, b'Q:1\x9b', 132, 3)
+        nav(1, b'Q:1\x9b', 132)
+        nav(6, b'Q:0\x9b', 171)
+        nav(6, b'Q:16777216\x9b', 171)
+        nav(7, error=132)
+        call(65, b'Q:\x9b', expected=146)
+        call(88, b'Q:\x9b', expected=132)
+        note(1)
+        assert call(5, length=8) == b'bc\x9b'
+        call(7, length=1, expected=144)
+        nav(5)
+        assert call(7, length=1) == b'a'
+        self.drops = list('TUY')
+        nav(3)
+        note(2)
+        nav(3, error=171)
+        call(13)
+        assert mem[746] == 3
+        assert call(5, length=8) == b'xyz\x9b'
+        assert not self.drops
+        nav(4)
+        note(1)
+        nav(2)
+        note(2)
+        nav(1)
+        note(1)
+        nav(6, b'Q1:0002\x9b', length=0)
+        note(2)
+        point([1,0,0])
+        assert call(7, length=6, expected=144) == b'abc\x9b'
+        for action, path in [(5,b'Q:'),(2,b'Q:'),(4,b'Q:'),(1,b'Q:'),(6,b'Q:2')]:
+            self.drops = list('TUY')
+            nav(action, path+b'\x9b')
+            row = b'xyz\x9b' if action in (2,6) else b'abc\x9b'
+            assert call(5, length=8) == row
+            assert not self.drops
+        self.drops = list('TUY')
+        point([1,0,0])
+        assert call(5, length=8) == b'abc\x9b'
+        assert not self.drops
+        # Simulate large successful POSITION replies only for checking the ABI.
+        self.geometry = True
+        for n in (1,32767,32768,65535,65536,8388607):
+            point([n%256,n//256%128,n//32768])
+            assert self.destination == n
+            note(n)
+        for n in (8388608,16777215):
+            nav(6, f'Q:{n}'.encode()+b'\x9b')
+            assert self.destination == n
+            note(n, error=171)
+        self.geometry = False
+        call(12)
+
+        call(3, b'Q:books\x9b', mode=3)
+        call(3, b'Q:archive\x9b', channel=2)
+        call(11, b"SELECT title FROM books\x9b", channel=2)
+        call(11, b"SELECT 1 WHERE 0\x9b")
+        note(0)
+        nav(2, error=171)
+        call(5, length=8, expected=136)
+        call(11, b"SELECT 'abc' UNION ALL SELECT 'xyz'\x9b")
+        assert call(7, length=3) == b'abc'
+        note(1)
+        call(13)
+        assert mem[746:750] == [2,21,1,0]
+        start = len(self.calls)
+        assert call(5, length=9) == b'\x9b'
+        note(2)
+        assert len(self.calls) == start
+        call(13)
+        assert mem[746:750] == [2,213,0,0], mem[746:750]
+        assert call(7, length=2, channel=2) == b'Mi'
+        note(1, channel=2)
+        note(2)
+        self.drops = list('TUY')
+        assert call(5, length=9) == b'xyz\x9b'
+        assert not self.drops
+        call(13)
+        assert mem[747] == 215
+        note(2)
+        call(11, b'BAD SQL\x9b', expected=144)
+        for _ in range(2):
+            call(7, length=1, expected=136)
+        nav(5)
+        assert call(5, length=9) == b'xyz\x9b'
+        nav(4)
+        assert call(7, length=9, expected=136) == b'abc\x9bxyz\x9b'
+        note(2)
+        assert call(5, length=8, channel=2) == b'XeD\x9b'
+        call(11, b"SELECT printf('%0450d',1) UNION ALL SELECT 'z'\x9b")
+        assert call(7, length=225) == b'0'*225
+        call(13, channel=2)
+        nav(6, b'Q:3\x9b', 171)
+        assert call(7, length=228) == b'0'*224+b'1\x9bz\x9b'
+        note(2)
+        nav(1)
+        call(5, length=8, expected=137)
+        assert mem[0x358:0x35a] == [8,0]
+        assert mem[0x5000:0x5008] == [48]*7+[155]
+        note(2)
+        call(11, b"SELECT 'abc' UNION ALL SELECT 'xyz'\x9b", channel=2)
+        assert call(5, length=8, channel=2) == b'abc\x9b'
+        previous = self.last_page
+        mem[0x36a:0x36c] = [3,0]
+        call(64, b'Q:\x9b', channel=2)
+        self.stale = previous
+        call(5, length=8, channel=2, expected=144)
+        call(12, channel=2, expected=144)
+        # A fresh third slot stays usable even when two are invalid.
+        call(3, b'Q:archive\x9b', channel=3)
+        self.drops = list('TT')
+        nav(1, error=138)
+        call(7, length=1, expected=144)
+        call(11, b'SELECT 44\x9b', channel=3)
+        assert call(5, length=9, channel=3) == b'44\x9b'
+        call(12, channel=3)
+        call(12, expected=144)
+
     def install(self, cpu):
         mem = cpu.memory
         # Reserve a neighbouring N slot and a sentinel PROCEED vector.
@@ -238,7 +409,8 @@ class Handler:
                 else:
                     cpu.step()
             assert cpu.pc == 0x1234
-            assert screen == ['FUJI Q: HANDLER V1.1' if legacy_xex else 'FUJI Q: HANDLER V1.2', expected], (attempt, screen)
+            version = '1.1' if legacy_xex else ('1.3' if navigation else '1.2')
+            assert screen == [f'FUJI Q: HANDLER V{version}', expected], (attempt, screen)
             assert mem[0x340:0x350] == editor
             if old_server:
                 assert self.calls == ['H'] and cpu.y >= 128
@@ -265,11 +437,17 @@ class NativeHandler(Handler):
         self.blocks(cpu)
 
 
+class NavigationHandler(NativeHandler):
+    pass
+
+
 def exercise(catalog):
     if old_server:
         probe.run('', handler=Handler())
         return
     probe.run('', handler=NativeHandler())
+    if navigation:
+        probe.run('', handler=NavigationHandler())
     legacy = loopback.sio(121, ord('I'), 0, 32)
     handler = Handler(interleave=True)
     handler.nonce = legacy[4:12]
@@ -334,6 +512,18 @@ def exercise(catalog):
         check('''10 TRAP 30:OPEN #1,12,0,"Q:Books":END
 30 PRINT "COLLISION=";PEEK(195)''', 'COLLISION=170')
         collision.unlink()
+    if navigation:
+        for name in ('navigation', 'sequential'):
+            check((root/f'examples/atari/q/{name}.bas').read_text().strip(),
+                  '"Da Vinci Code,The"', "Harry Potter and the Philosopher's Stone", 'LAST INDEX 3')
+        check((root/'examples/atari/q/recovery.bas').read_text().strip(),
+              'POINT ERROR 171','REST=BC','EOF 136','AGAIN 136','REPLAY=ABC')
+        check((root/'examples/atari/q/brown.bas').read_text().strip(), '6 RECORDS')
+        check('''10 DIM A$(255):OPEN #1,12,1,"Q:BOOKS"
+20 PRINT #1;"SELECT PRINTF('%0300d',1) UNION ALL SELECT 'X'"
+30 TRAP 50:INPUT #1;A$:PRINT "LEN=";LEN(A$):GOTO 60
+50 PRINT "LONG=";PEEK(195)
+60 NOTE #1,R,B:PRINT "POS=";R:CLOSE #1''','LONG=137', 'POS=2')
     for mode, flags, name, error in [(4,0,'Q:books',132),(12,64,'Q:books',146),
                                     (12,0,'Q:missing',170),(12,0,'Q:../books',170),
                                     (12,0,'Q0:books',130),(12,0,'Q2:books',130)]:
