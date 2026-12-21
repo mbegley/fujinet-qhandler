@@ -15,6 +15,7 @@ import probe
 
 legacy_xex = "--legacy" in sys.argv
 navigation = not legacy_xex and "--v12" not in sys.argv
+field_mode = navigation and "--v13" not in sys.argv
 old_server = "--old-server" in sys.argv
 
 
@@ -36,6 +37,8 @@ class Handler:
             assert loopback.sio(121, ord('I'), 0, 32)[4:12] == self.nonce
         self.calls.append(chr(cmd))
         payload = bytes(mem[addr:addr+size]) if direction == 128 else None
+        # Leave a short inter-command gap on the local UDP hub.
+        time.sleep(.002)
         reply = loopback.sio(dev, cmd, aux, size, payload)
         assert reply is not None and reply is not False, (chr(cmd), aux, payload)
         if self.drops and chr(cmd) == self.drops[0]:
@@ -91,7 +94,8 @@ class Handler:
             base = 0x340+16*channel
             mem[base+2] = command
             mem[base+4:base+6] = [0, 0x50]
-            mem[base+8:base+10] = length.to_bytes(2, 'little')
+            if length != 'reuse':
+                mem[base+8:base+10] = length.to_bytes(2, 'little')
             if command == 3:
                 mem[base+10:base+12] = [12,mode]
             mem[0x5000:0x5000+len(data)] = data
@@ -112,6 +116,8 @@ class Handler:
             return bytes(mem[0x5000:0x5000+cpu.WordAt(base+8)])
 
         if isinstance(self, NavigationHandler):
+            if field_mode:
+                self.fields(mem, call)
             self.traversal(mem, call)
             print('Navigation stack delta excluding SIOV', entry-lowest)
             return
@@ -198,6 +204,190 @@ class Handler:
             call(12, expected=144)
         print('ROM CIO block stack delta excluding SIOV', entry-lowest)
 
+    def fields(self, mem, call):
+        def xio(op, value=0, suffix=b'', error=1, length=None, ch=1):
+            base = 0x34a+16*ch
+            mem[base:base+2] = value.to_bytes(2,'little')
+            call(op, b'Q:'+suffix+b'\x9b', expected=error, length=length, channel=ch)
+            assert mem[base] == 12
+
+        def read(n, expected=1, ch=1):
+            return call(7, length=n, expected=expected, channel=ch)
+
+        # Altirra BASIC sets the filename address but reuses ICBLL/H.
+        call(3, b'Q:BOOKS\x9b', mode=33)
+        call(11, b"SELECT 'Brown'\x9b")
+        assert call(5, length=255) == b'Brown\x9b'
+        assert mem[856:858] == [6,0]
+        call(12, length='reuse')
+        assert mem[856:858] == [0,0]
+        call(3, b'Q:BOOKS\x9b', length='reuse', mode=32)
+        call(11, b"SELECT 'X' AS Title\x9b")
+        assert call(5, length=255) == b'X\x9b'
+        assert mem[856:858] == [2,0]
+        xio(66, 0, b'title', 132, 'reuse')
+        call(13, length='reuse')
+        assert mem[856:858] == [0,0]
+        xio(66, 0, b'title', length='reuse')
+        assert read(2) == b'X\x9b'
+        call(12, length=0x1234)
+        assert mem[856:858] == [0,0]
+
+        call(3, b'Q:BOOKS\x9b', mode=33)
+        xio(65, 1, error=171)
+        call(11, b"SELECT 'abc' AS Title, 'XYZ' AS Price UNION ALL SELECT 'def','456'\x9b")
+        assert read(1) == b'a'
+        xio(66, 0, b'title')
+        assert read(4) == b'abc\x9b'
+        assert read(2) == b'bc'
+        xio(67, 0, b'PRICE,#1')
+        assert read(10, 144) == b'XYZ\x9babc\x9b'
+        assert read(1) == b'\x9b'
+        call(13)
+        assert mem[747] & 192 == 64
+        xio(65, 2)
+        assert read(4) == b'XYZ\x9b'
+        assert read(4) == b'XYZ\x9b'
+        call(38)
+        assert mem[0x35c] == 2
+        xio(66, 0, b'"TITLE"')
+        assert read(4) == b'def\x9b'
+        assert read(8) == b'def\x9b456\x9b'
+        xio(65, 1)
+        assert read(4) == b'def\x9b'
+        read(1,136)
+        call(12)
+
+        call(3, b'Q:Books\x9b')
+        call(3, b'Q:Archive\x9b', mode=32, channel=2)
+        call(11, b"SELECT title,7 FROM books\x9b", channel=2)
+        call(11, b"SELECT 'a' AS Title,'b' AS TITLE\x9b")
+        for label in (b'Title',b'TITLE',b'title',b'"title"'):
+            xio(66, 0, label, 170)
+        xio(67, 0, b'#2,#1')
+        assert read(4) == b'b\x9ba\x9b'
+        assert read(4) == b'a,b\x9b'
+        xio(65, 1)
+        assert read(2) == b'a\x9b'
+        read(1,144)
+        call(11, b"SELECT 'AbC' AS Title, 'xy' AS Author UNION ALL SELECT 'DEF','zz'\x9b")
+        xio(67, 1, b'AUTHOR,#1')
+        assert read(1) == b'x'
+        xio(67, 0, b'title,TITLE', 144)
+        xio(67, 1, b'#0', 171)
+        xio(67, 1, b'#3', 171)
+        xio(66, 0, b'nope', 170)
+        xio(66, 0, b'#1', 132)
+        xio(66, 0, b'"Title\\x00"', 132)
+        xio(66, 0, b'Title', 132, 7)
+        xio(66, 0, b'"'+b'a'*251+b'"', 132, 0)
+        xio(65, 257, error=171)
+        xio(65, 1)
+        xio(65, 1, error=144)
+        xio(64, 2, error=144)
+        call(11, b'SELECT 3\x9b', expected=144)
+        assert read(1) == b'x'
+        xio(72, 2)
+        xio(72, 2)
+        assert read(1) == b'y'
+        self.drops = list('TUY')
+        xio(67, 0, b'#1,"Author"', length=0)
+        assert read(7) == b'AbC\x9bxy\x9b'
+        assert not self.drops
+        assert read(5) == b',AbC\x9b'
+        xio(64, 3)
+        assert read(7) == b'zz,DEF\x9b'
+        xio(67, 2)
+        assert read(7) == b'DEF,zz\x9b'
+        xio(68, 3, error=146)
+        xio(68, 2)
+        call(11, b'Aut')
+        xio(67, 1, b'title', ch=2)
+        assert read(6, ch=2) == b'MiXeD\x9b'
+        call(11, b'hor,#'+b'0'*300+b'1\x9b')
+        call(11, b'BAD SQL\x9b', expected=144)
+        assert read(7) == b'zz,DEF\x9b'
+        xio(68, 1)
+        call(11, b'#'+b'0'*4094+b'1\x9b')
+        assert read(4) == b'DEF\x9b'
+        xio(68, 1)
+        call(11, b'#'+b'0'*4095+b'1\x9b', expected=144)
+        xio(72, 2)
+        xio(68, 1)
+        call(11, b'BAD,\x9b', expected=170)
+        xio(68, 2)
+        call(11, b'X'*260)
+        xio(72, 2)
+        call(11, b"SELECT 'ok' AS [DELETE FROM Books]\x9b")
+        xio(68, 1)
+        call(11, b'"DELETE FROM Books"\x9b')
+        assert read(3) == b'ok\x9b'
+        assert read(3) == b'ok\x9b'
+        call(11, b"SELECT printf('%0450d',1) AS Wide,42 AS Num\x9b")
+        assert read(225) == b'0'*225
+        xio(67, 0, b'wide,num')
+        assert read(224) == b'0'*224
+        call(13, channel=2)
+        self.drops = ['Y']
+        assert read(230) == b'0'*225+b'1\x9b42\x9b'
+        self.drops = ['Y']
+        assert read(229) == b'0'*224+b'1,42\x9b'
+        call(12)
+        call(12, channel=2)
+
+        call(3, b'Q:books\x9b', mode=32)
+        call(11, b"SELECT 1 WHERE 0\x9b")
+        xio(67, 0, b'#1', 171)
+        read(1,136)
+        call(11, b"SELECT NULL,'','0',0,x'',x'9b',9007199254740993,1.0000000000000002,"
+                 b"cast(x'c29b00090a0d2c225c' AS TEXT)\x9b")
+        data = b'\x9b'.join([b'\\N',b'',b'0',b'0',b'\\B',b'\\B9B',b'9007199254740993',
+                            b'1.0000000000000002',b'\\xC2\\x9B\\x00\\t\\n\\r,"\\\\',b''])
+        assert read(len(data)) == data
+        call(11, b"SELECT 'xyz' AS A, 99 AS B\x9b")
+        call(11, b'SELECT zeroblob(4096)\x9b', expected=144)
+        xio(66, 1, b'a')
+        assert read(4) == b'xyz\x9b'
+        xio(68, 1)
+        call(11, b'"b"\x9b')
+        assert read(3) == b'99\x9b'
+        read(1,144)
+        xio(68, 2)
+        call(11, b'A')
+        call(12)
+        call(3, b'Q:books\x9b', mode=35)
+        call(11, b"SELECT 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16\x9b")
+        cols = b','.join(f'#{i}'.encode() for i in range(16,0,-1))
+        xio(67, 1, cols)
+        xio(67, 1, cols+b',#1', 144)
+        assert read(3) == b'16\x9b'
+        xio(67, 1, b'#1,#2')
+        assert read(4) == b'1\x9b2\x9b'
+        call(12)
+
+        call(3, b'Q:books\x9b', mode=33)
+        call(11, b"SELECT 'aa' AS First, 'bb' AS Last UNION ALL SELECT 'cc','dd'\x9b")
+        assert read(6) == b'aa\x9bbb\x9b'
+        xio(67, 1, b'last,first')
+        assert read(1) == b'd'
+        xio(66, 0, b'first')
+        self.drops = ['Y','Y']
+        read(1,138)
+        assert read(3) == b'cc\x9b'
+        assert read(5) == b'd\x9bcc\x9b'
+        call(13)
+        assert mem[747] == 215
+        xio(66, 0, b'last')
+        call(13)
+        assert mem[747] & 18 == 0
+        assert read(3) == b'dd\x9b'
+        call(13)
+        assert mem[747] == 215
+        mem[0x35c:0x35f] = [1,0,0]
+        call(37)
+        assert read(6) == b'bb\x9baa\x9b'
+        call(12)
+
     def traversal(self, mem, call):
         def note(index, channel=1, error=1):
             base = 0x34c+16*channel
@@ -232,7 +422,8 @@ class Handler:
         nav(6, b'Q:0\x9b', 171)
         nav(6, b'Q:16777216\x9b', 171)
         nav(7, error=132)
-        call(65, b'Q:\x9b', expected=146)
+        if not field_mode:
+            call(65, b'Q:\x9b', expected=146)
         call(88, b'Q:\x9b', expected=132)
         note(1)
         assert call(5, length=8) == b'bc\x9b'
@@ -409,7 +600,7 @@ class Handler:
                 else:
                     cpu.step()
             assert cpu.pc == 0x1234
-            version = '1.1' if legacy_xex else ('1.3' if navigation else '1.2')
+            version = '1.1' if legacy_xex else ('1.4.1' if field_mode else '1.3' if navigation else '1.2')
             assert screen == [f'FUJI Q: HANDLER V{version}', expected], (attempt, screen)
             assert mem[0x340:0x350] == editor
             if old_server:
@@ -524,6 +715,24 @@ def exercise(catalog):
 30 TRAP 50:INPUT #1;A$:PRINT "LEN=";LEN(A$):GOTO 60
 50 PRINT "LONG=";PEEK(195)
 60 NOTE #1,R,B:PRINT "POS=";R:CLOSE #1''','LONG=137', 'POS=2')
+    if field_mode:
+        check((root/'examples/atari/q/fields.bas').read_text().strip(),
+              '4 Angels and Demons 7.99 Dan Brown', '1 Da Vinci Code,The 7.99 Dan Brown',
+              '22 Lost Symbol,The 18.99 Dan Brown', '85 Lost Symbol,The 7.99 Dan Brown', '6 RECORDS')
+        check((root/'examples/atari/q/select.bas').read_text().strip(), 'Da Vinci Code,The', '7.99')
+        check((root/'examples/atari/q/project.bas').read_text().strip(), 'REST ne', 'LIST 2 One', 'RESET One 2')
+        check((root/'examples/atari/q/fieldtest.bas').read_text().strip(),
+              'SHORT 12 99', 'EXCESS 144 34', 'NULL 8', 'NEXT OK', 'GET END 123',
+              'LONG 137', 'POS 1 TAIL', 'CROSS 123', 'FINAL 4')
+        check('''10 DIM A$(20),B$(20):OPEN #1,12,32,"Q:BOOKS"
+20 PRINT #1;"SELECT 'one','two'"
+30 XIO 65,#1,2,0,"Q:"
+40 INPUT #1;A$,B$:PRINT "SPILL ";A$;"/";B$
+50 CLOSE #1''', 'SPILL two/one')
+        check('''10 DIM A$(3),B$(30):OPEN #1,12,32,"Q:BOOKS"
+20 PRINT #1;"SELECT 'abcdef',9007199254740993,9007199254740993"
+30 INPUT #1;A$,N,B$:PRINT "SMALL ";A$;" ";N;" ";B$
+40 CLOSE #1''', 'SMALL abc', '9007199254740993')
     for mode, flags, name, error in [(4,0,'Q:books',132),(12,64,'Q:books',146),
                                     (12,0,'Q:missing',170),(12,0,'Q:../books',170),
                                     (12,0,'Q0:books',130),(12,0,'Q2:books',130)]:

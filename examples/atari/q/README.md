@@ -1,6 +1,6 @@
 # Read SQLite from Atari BASIC with Q:
 
-QHANDLER v1.3 runs on Atari FujiNet-PC. Each free IOCB can open its own read-only SQLite connection. A single SELECT creates an immutable snapshot. Read whole CSV rows in sequence or choose a record by position. Writes, field mode and catalog access are later work. SQL Manager and the original demo still use direct SIO.
+QHANDLER v1.4.1 runs on Atari FujiNet-PC. Each free IOCB can open its own read-only SQLite connection. A single SELECT creates an immutable snapshot. Read whole CSV rows or individual fields and choose a record by position. Writes and catalog access are later work. SQL Manager and the original demo still use direct SIO.
 
 ## Set up FujiNet-PC
 
@@ -24,16 +24,16 @@ To expose a second file, set `export FUJINET_QUERY_ARCHIVE_DB="/absolute/path/Ar
 
 1. Use an expendable, writable Atari DOS 2.5 disk image with DOS.SYS and DUP.SYS. Keep the original disk intact. In DOS, use [option N to create MEM.SAV](https://www.atarimania.com/8bit/files/Atari_DOS_2.5%20_1050_Disk_Drive_Owners_Manual.pdf#page=65) on D1 before installing. Leave space for DOS to save memory. Without MEM.SAV, entering DOS can overwrite Q and leave an invalid handler registered.
 2. On this test disk, copy [QHANDLER.XEX](../../xex/QHANDLER.XEX) as AUTORUN.SYS. Use a disk without another AUTORUN. Boot it as D1 with BASIC enabled and the NetSIO device connected. We used Altirra 4.40, 64 KiB XL, Atari XL OS Rev 2 and BASIC Rev C, local D1 and a separate NetSIO hub. Avoid competing D1 boot devices.
-3. Look for `FUJI Q: HANDLER V1.3` and `Q: INSTALLED` before READY. It expects DOS 2.5 startup before BASIC with the staging area at $6000 free. Do not load it over a live program or another resident utility using that area. A cold boot reloads it. After a warm reset reopen Q to establish a fresh session.
+3. Look for `FUJI Q: HANDLER V1.4.1` and `Q: INSTALLED` before READY. It expects DOS 2.5 startup before BASIC with the staging area at $6000 free. Do not load it over a live program or another resident utility using that area. A cold boot reloads it. After a warm reset reopen Q to establish a fresh session.
 
-If you already have the prepared FujiQ disk, mount **FujiQ-v1.3.atr** as writable D1 and cold-start with Shift+F5. Remount after updating the file to avoid a cached disk. Upgrade and restart the PC service first. Older v1.1 and v1.2 disks still work on the new service with their original features. The new disk requires navigation support.
+If you already have the prepared FujiQ disk, mount **FujiQ-v1.4.1.atr** as writable D1 and cold-start with Shift+F5. Remount after updating the file to avoid a cached disk. Upgrade and restart the PC service first. Older v1.1–v1.3 disks still work on the new service with their original features. The new disk requires field and selector support.
 
 |Startup message|Meaning|
 |---|---|
 |Q: INSTALLED|The server handshake passed and the handler registered.|
 |Q: ALREADY INSTALLED|A compatible registration already exists.|
 |ERROR: NO DATABASE SERVICE ON $79|The handshake failed. Check the PC service, console DB setting and NetSIO link.|
-|ERROR: INCOMPATIBLE SERVICE ON $79|Check the PC build and navigation capability $08 and eight slots on wire 2.0.|
+|ERROR: INCOMPATIBLE SERVICE ON $79|Check the PC build and capabilities $7F and eight slots on wire 2.0.|
 |ERROR: CHECK DOS, MEMORY OR Q: SLOT|Check DOS startup, available memory, a full handler table or a conflicting Q registration.|
 
 The text runs only during installation. If the prepared disk includes DEMO.LST, type the following at a fresh READY prompt.
@@ -45,15 +45,15 @@ RUN
 
 No POKEs to 856 or 857 are required. If you added the workaround to a saved program, delete line 15 if it contains only those POKEs.
 
-![Stock Rev C after one SELECT and six reads](../../../docs/images/q-m2b-stock.png)
+![Stock Rev C after one five-field SELECT and six reads](../../../docs/images/q-m2c-stock.png)
 
-## Read a whole result with one SELECT
+## Read fields into BASIC variables
 
-The v1.3 disk’s DEMO.LST is [brown.bas](brown.bas). With the supplied seed, the join returns six rows. Both copies of Lost Symbol are present. The final ORDER BY includes the book ID to break ties. OPEN flag 1 enables sequential reads. Only the final PRINT sends EOL and executes the SQL. Loop back to STATUS after each row.
+The v1.4.1 disk’s DEMO.LST is [fields.bas](fields.bas). With the sample data the join prints six rows, including both copies of Lost Symbol. SQL runs once. Use **33** for sequential field reads. Each INPUT on line 110 asks for five values. Commas and quotes in titles stay in the string.
 
 ```basic
-10 DIM R$(255)
-20 OPEN #1,12,1,"Q:BOOKS"
+10 DIM T$(150),F$(40),L$(40)
+20 OPEN #1,12,33,"Q:BOOKS"
 30 PRINT #1;"SELECT B.ID,TITLE,PRICE,FIRST_NAME,LAST_NAME ";
 40 PRINT #1;"FROM BOOKS B ";
 50 PRINT #1;"INNER JOIN AUTHORS A ";
@@ -62,15 +62,78 @@ The v1.3 disk’s DEMO.LST is [brown.bas](brown.bas). With the supplied seed, th
 80 PRINT #1;"ORDER BY B.TITLE,B.ID"
 90 STATUS #1,S
 100 IF INT(PEEK(747)/2)-2*INT(PEEK(747)/4)=1 THEN 140
-110 INPUT #1;R$
-120 PRINT "ROW=";R$
+110 INPUT #1;I,T$,P,F$,L$
+120 PRINT I;" ";T$;" ";P;" ";F$;" ";L$
 130 GOTO 90
 140 NOTE #1,R,B
 150 PRINT R+B*32768;" RECORDS"
 160 CLOSE #1
 ```
 
-STATUS puts flags in PEEK(747). Line 100 tests bit 1 for EOF. The final row is still selected at EOF, so NOTE gives the total here. An empty SELECT starts at EOF with index zero. NOTE reports a position in this particular result, independent of the book ID.
+|OPEN flags|Read an entire CSV row into one string|Read one value per destination|
+|---|---|---|
+|Explicit navigation|0 or 2|32 or 34|
+|Sequential navigation|1 or 3|33 or 35|
+
+All modes use OPEN mode 12 and read-only connections. Add 32 for fields, 1 for sequential advance and 2 to explicitly request read-only access. Change formats by closing and reopening. STATUS puts flags in PEEK(747). Line 100 tests bit 1 for EOF. At EOF the last record remains selected, so NOTE gives the total here. Empty results start at EOF with index zero.
+
+Each field ends with ATASCII 155. GET and INPUT share the position. After GET takes the last payload byte, INPUT can still consume the EOL and return an empty string. A short variable list leaves the remaining fields for the next INPUT. Extra destinations in explicit mode encounter 144 after the last field. Earlier assignments remain. In sequential mode they can consume fields from another row. BASIC supplies the destination types. Q cannot see how many variables you requested.
+
+- Read SQL NULL as the two characters `\N` in a string. A literal backslash followed by N arrives as `\\N`. Empty text gives just EOL, empty BLOB gives `\B`, and other BLOBs add uppercase hex. A numeric INPUT of NULL raised BASIC error 8. Use COALESCE only if the replacement makes sense for that data.
+- Text preserves printable ASCII, including literal quotes and commas. Backslash doubles. LF, CR and TAB become `\n`, `\r` and `\t`. Other bytes including UTF-8 high bytes become `\xHH`. Numeric-looking text has no type marker. For exact integers or decimal representations use strings. BASIC numeric conversion has limited precision and range.
+- Rev C stored abc from abcdef with DIM 3. It printed 9007199254740993 as 9.00719925E+15 after numeric INPUT and kept every digit after string INPUT. Overlong CIO records can give 137 even with DIM 255. On Rev C a 300-character field raised 137 and drained just that field. NOTE still returned 1 and the next INPUT returned TAIL. Use GET for long values.
+- A successful SELECT resets the visible columns to the full result. A failed SELECT leaves the previous selection and read position intact.
+
+## Choose columns
+
+```basic
+10 DIM T$(100),R$(255)
+20 OPEN #1,12,0,"Q:BOOKS"
+30 PRINT #1;"SELECT TITLE,PRICE FROM BOOKS ORDER BY ID"
+40 XIO 67,#1,0,0,"Q:title,Price"
+50 INPUT #1;T$,P
+60 PRINT T$;" ";P
+70 INPUT #1;R$:PRINT R$
+80 CLOSE #1
+```
+
+Line 50 reads two temporary fields. Line 70 reads the original CSV row from the beginning. If you had already taken ten bytes with GET, line 70 would start at byte eleven. Match the number of INPUT destinations to the temporary list. An additional BASIC destination may issue a separate read of the restored ordinary stream.
+
+|Command|Effect|
+|---|---|
+|`XIO 65,#1,2,0,"Q:"`|Read visible field 2 temporarily|
+|`XIO 66,#1,0,0,"Q:title"`|Read Title temporarily by label|
+|`XIO 66,#1,1,0,"Q:price"`|Keep only Price|
+|`XIO 67,#1,0,0,"Q:price,#1"`|Read Price then original column 1 temporarily|
+|`XIO 67,#1,1,0,"Q:price,title"`|Keep that order across rows|
+|`XIO 67,#1,2,0,"Q:"`|Restore the full column order|
+|`XIO 68,#1,1,0,"Q:"`|Send the temporary list by PRINT or PUT|
+|`XIO 68,#1,2,0,"Q:"`|Send the persistent list by PRINT or PUT|
+|`XIO 72,#1,2,0,"Q:"`|Abandon unfinished input or a temporary response|
+
+Temporary output always contains individual fields. It can inspect the last selected row at EOF. On the final EOL or ABANDON, the ordinary position and flags return, including EOF. NOTE and STATUS are available while reading. Finish or abandon before navigation, new SQL or another selection. A persistent change restarts the current row using its new order and the OPEN format. It stays in effect across POINT and XIO navigation. If the previous row has already advanced, the new selection applies to the next row.
+
+Names refer to SELECT labels, including AS aliases. SQLite ignores ASCII case in both bare and quoted selectors. It preserves non-ASCII letter case. If Title and TITLE both appear, either spelling is ambiguous. Use distinct aliases or #1 and #2. A # number in a list always uses original SELECT order. FIELD uses the current visible order. A list cannot select the same column twice. Use commas without spaces outside quotes. Double-quote unusual names, double embedded quotes and escape backslashes and high bytes as above. Embedded NUL is invalid.
+
+Inline names and lists allow at most 252 bytes after Q: or 251 after Q1:. BASIC may impose a smaller limit. For long lists use the following pattern. A trailing BASIC semicolon keeps the list open. Send at most 4096 printable bytes before EOL. Use ABANDON after overflow or invalid input bytes. A completed list rejected for syntax or lookup leaves the previous result in place. The next new statement is SQL.
+
+```basic
+80 XIO 68,#1,2,0,"Q:"
+90 PRINT #1;"price,";
+100 PRINT #1;"title"
+```
+
+**Altirra BASIC 1.59** can reuse the previous INPUT count as a filename length. Starting with v1.4.1, CLOSE clears the count so the next RUN can reopen the same channel. For a longer XIO argument after a short read on an open channel, issue `STATUS #1,S` immediately before XIO. STATUS clears the count without moving the cursor. No POKEs are needed. A positive length still limits the filename scan. Native callers should save any transfer count they need before STATUS or CLOSE.
+
+```basic
+100 STATUS #1,S
+110 XIO 66,#1,0,0,"Q:title"
+120 INPUT #1;T$
+```
+
+![Two consecutive runs in Altirra BASIC](../../../docs/images/q-reopen.png)
+
+![Temporary read followed by parked data and a persistent list](../../../docs/images/q-m2c-project.png)
 
 ## Choose a record
 
@@ -105,6 +168,11 @@ At a fresh READY prompt, use ENTER and RUN as above with any of these files. Use
 
 |Disk file|Source and purpose|
 |---|---|
+|DEMO.LST|[Five-variable Brown join](fields.bas)|
+|CSV.LST|[Same join as CSV](brown.bas)|
+|SELECT.LST|[Temporary fields over CSV](select.bas)|
+|PROJECT.LST|[Partial GET, temporary list and persistent projection](project.bas)|
+|TEST.LST|[BASIC assignments, NULL, errors and row boundaries](fieldtest.bas)|
 |NAV.LST|[Explicit navigation](navigation.bas) including POINT, NOTE and absolute XIO|
 |SEQ.LST|[Sequential INPUT](sequential.bas) over three titles|
 |RECOVER.LST|[TRAP and recovery](recovery.bas) after a bad POINT, repeated EOF and CURRENT|
@@ -132,12 +200,12 @@ RUN
 
 Expected output is `ROW=1,"Da Vinci Code,The",7.99`. The quotes protect a comma in the title. INPUT reads the whole CSV row into one string.
 
-Q1:books is equivalent. Use OPEN mode 12 so BASIC can send SQL and receive data. Flags 0 and 2 are explicit, 1 and 3 sequential. Bit 1 requests read-only access. All four are read-only here. Device units 0 and 2–9 are unavailable.
+Q1:books is equivalent. Use OPEN mode 12 so BASIC can send SQL and receive data. Device units 0 and 2–9 are unavailable.
 
 * The trailing BASIC semicolon on line 30 suppresses EOL. A SQL semicolon inside the string never submits on its own. PUT #1,155 explicitly submits buffered printable ASCII. Send one statement at a time, at most 4096 bytes. A statement rejected by SQLite leaves the old row and delivered byte position intact.
-* GET reads bytes from the same position as INPUT. A row ends in ATASCII 155. Use GET for long rows beyond BASIC's input limit. In explicit mode a second read past the row raises 144. In sequential mode consuming EOL selects the next record or latches EOF on the last. Further reads at EOF give 136. On Rev C an overlong INPUT can raise 137 after CIO has drained the row. Use CURRENT in explicit mode or reposition to the saved index in sequential mode. A SELECT matching no rows returns 136 on every read until a successful replacement.
-* STATUS #1,S fills DVSTAT. PEEK(746) is the last operation state, 2 success or 3 failed. PEEK(747) includes 2 for empty EOF, 4 for result present, 16 for safe close, 64 and 128 for consumed field and row at row end. Locations 748–749 give immediately buffered bytes, possibly zero before GET. STATUS does not fetch the next page.
-* Error 130 can mean the handler was not installed. Check the build, server environment, device conflict and boot sequence. Error 132 means invalid mode or argument, 135 denied operation, 144 includes SQL failure, busy or row boundary, 146 unsupported feature, 170 missing or conflicting name, 171 invalid position. Use TRAP and PEEK(195) to handle failures. Rearm TRAP after each jump.
+* GET reads bytes from the same position as INPUT. Each CSV row or individual field ends in ATASCII 155. Use GET for long rows beyond BASIC's input limit. In explicit mode a second read past the row raises 144. In sequential mode consuming the final field EOL selects the next record or latches EOF on the last. Further reads at EOF give 136. On Rev C an overlong INPUT can raise 137 after CIO has drained the row. Use CURRENT in explicit mode or reposition to the saved index in sequential mode. A SELECT matching no rows returns 136 on every read until a successful replacement.
+* STATUS #1,S fills DVSTAT. PEEK(746) is the last operation state, 2 success or 3 failed. PEEK(747) includes 2 for empty EOF, 4 for result present, 16 for safe close, 64 after a field EOL and 128 after the final field EOL. Locations 748–749 give immediately buffered bytes, possibly zero before GET. STATUS does not fetch the next page.
+* Error 130 can mean the handler was not installed. Check the build, server environment, device conflict and boot sequence. Error 132 means invalid mode or argument, 135 denied operation, 144 includes SQL failure, busy or row boundary, 146 unsupported feature, 170 missing or ambiguous name, 171 invalid ordinal or position. Use TRAP and PEEK(195) to handle failures. Rearm TRAP after each jump.
 * To discard an unfinished or poisoned SQL line use `XIO 72,#1,2,0,"Q:"`. After idle expiry, trap a possible CLOSE error and reopen just that IOCB. If a transfer fails while switching, check the original IOCB before continuing. After a server restart or unresolved transport failure, reset the Atari with the server online. A new session discards all Q channels. CLOSE never saves. Server inactivity defaults to 60 minutes, or five minutes for a partly uploaded statement. Short unsent input is local.
 
 ## Build and reproduce

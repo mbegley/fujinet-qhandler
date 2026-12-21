@@ -9,7 +9,7 @@ DCB = $300
 vectors:
     .word open-1, close-1, get-1, put-1, status-1, special-1
     jmp warm
-    .byte "FUJIQ",$13  ; installer signature, independent of wire version
+    .byte "FUJIQ",$41  ; installer signature, independent of wire version
 install:
     stx slot
     lda DOSINI
@@ -126,7 +126,7 @@ tryopen:
     cmp #12
     jne invalid
     lda $2b
-    and #$fc
+    and #$dc
     jne unsupported
     jsr pathlimit
     cmp #4
@@ -177,6 +177,8 @@ named:
     inc identity+13
     jeq lost
 :   lda #0
+    ldx active
+    sta parked,x
     sta identity+16
     sta identity+17
     sta record
@@ -211,7 +213,18 @@ ok:
     ldy #1
 return:
     rts
+; Altirra BASIC reuses the last transfer count for OPEN and XIO.
+; CLOSE and STATUS have no IOCB buffer payload.
+clearLength:
+    ldx $2e
+    lda #0
+    sta $28
+    sta $29
+    sta $348,x
+    sta $349,x
+    rts
 close:
+    jsr clearLength
     jsr select
     lda owner
     jeq ok
@@ -248,6 +261,11 @@ dispatch:
     lda $22
     cmp #Q_NOTE
     jeq note
+    cmp #Q_CONTROL
+    beq controlcmd
+    ldx active
+    ldy parked,x
+    jne busy
     cmp #Q_POINT
     jeq point
     cmp #Q_NAV
@@ -255,8 +273,12 @@ dispatch:
     jcc invalid
     cmp #Q_FINISH+1
     jcs invalid
-    cmp #Q_CONTROL
-    jne unsupported
+    cmp #Q_FIELD
+    jcc invalid
+    cmp #Q_SELECT_LIST+1
+    jcc selection
+    jmp unsupported
+controlcmd:
     lda $2a
     cmp #2
     jne unsupported
@@ -276,6 +298,13 @@ dispatch:
     jmi return
     lda #0
     sta poison
+    ldx active
+    lda parked,x
+    bpl :+
+    jsr restoreRow
+:   ldx active
+    lda #0
+    sta parked,x
     jmp ok
 
 ; Real IOCB AUX3..5. Pack the low 15 bits and high byte uniformly.
@@ -493,6 +522,159 @@ verify:
     ldy #1
 :   tya
     rts
+; Per IOCB parked state: 0 ordinary, 1/2 list upload, $80 temporary.
+selection:
+    lda staged
+    ora staged+1
+    ora buffered
+    ora poison
+    jne busy
+    lda $22
+    cmp #Q_FIELD
+    beq arguments
+    lda $2b
+    jne invalid
+arguments:
+    lda record
+    ora record+1
+    ora record+2
+    jeq range
+    jsr prefix
+    ldx $22
+    cpx #Q_SELECT_LIST
+    bne inline
+    cmp #155
+    jne invalid
+    lda $2a
+    cmp #3
+    jeq unsupported
+    jcs invalid
+    tax
+    jeq invalid
+    ldx active
+    sta parked,x
+    jmp ok
+inline:
+    ; Validate the entire path before starting a possible second frame.
+    sty startchar
+scanlist:
+    cmp #155
+    beq scanned
+    cmp #32
+    jcc invalid
+    cmp #127
+    jcs invalid
+    jsr character
+    jmp scanlist
+scanned:
+    cpy startchar
+    beq empty
+    lda $22
+    cmp #Q_FIELD
+    jeq invalid
+    ldy startchar
+    dey
+    ldx active
+    lda #1
+    sta parked,x
+    lda #0
+    sta cursor
+copylist:
+    lda ($24),y
+    cmp #155
+    beq empty
+    iny
+    ldx buffered
+    sta frame+32,x
+    inx
+    stx buffered
+    cpx #Q_PAGE
+    bcc copylist
+    sty startchar
+    jsr flush
+    jmi failed
+    ldy startchar
+    jmp copylist
+empty:
+    lda $22
+    sta selector
+    lda $2a
+    sta argument
+    lda $2b
+    sta argument+1
+    jmp commitlist
+
+endlist:
+    sec
+    sbc #1
+    sta argument
+    lda #0
+    sta argument+1
+    lda #Q_FIELDS
+    sta selector
+commitlist:
+    ldx buffered
+    beq :+
+    jsr flush
+    jmi failed
+:   lda #0
+    sta staged
+    sta staged+1
+    sta cursor
+    ldx active
+    sta parked,x
+    ldx #2
+:   lda record,x
+    sta frame+32,x
+    dex
+    bpl :-
+    lda #0
+    sta frame+35
+    lda argument
+    sta frame+36
+    lda argument+1
+    sta frame+37
+    ldx #6
+    lda selector
+    jsr request
+    jmi return
+    lda selector
+    cmp #Q_FIELD
+    beq park
+    lda argument
+    bne selectedrow
+park:
+    ldx active
+    lda #$80
+    sta parked,x
+    lda streamop
+    sta parked+10,x
+    ldy #0
+:   lda flags,y
+    sta parked+1,x
+    inx
+    iny
+    cpy #9
+    bcc :-
+selectedrow:
+    jsr publish
+    jmp ok
+
+restoreRow:
+    ldx active
+    lda #0
+    sta parked,x
+    sta cursor
+    lda parked+10,x
+    sta streamop
+    ldy #0
+:   lda parked+1,x
+    sta flags,y
+    inx
+    iny
+    cpy #9
+    bcc :-
+    rts
 unit:
     ldy #130
     rts
@@ -516,8 +698,11 @@ put:
     jsr choose
     lda valid
     jeq lost
+    ldx active
+    lda parked,x
+    jmi busy
     lda poison
-    bne busy
+    jne busy
     lda saved
     cmp #155
     beq submit
@@ -525,7 +710,11 @@ put:
     bcc bad
     cmp #127
     bcs bad
+    clc
+    lda staged
+    adc buffered
     lda staged+1
+    adc #0
     cmp #16
     bcs bad
     lda #0
@@ -544,7 +733,13 @@ written:
     ldy #1
     rts
 flush:
-    lda #Q_APPEND
+    ldy active
+    lda parked,y
+    beq :+
+    lda #Q_SELECT_LIST
+    bne :++
+:   lda #Q_APPEND
+:
     jsr request
     bmi failed
     clc
@@ -565,6 +760,9 @@ failed:
     tya
     rts
 submit:
+    ldx active
+    lda parked,x
+    jne endlist
     ldx buffered
     lda #Q_EXECUTE
     jsr request
@@ -612,6 +810,17 @@ sqlerror:
 
 get:
     jsr select
+    ldx active
+    lda parked,x
+    cmp #64
+    bne :+
+    lda #0
+    sta parked,x
+    jmp busy
+:   lda parked,x
+    bmi :+
+    jne busy
+:
     lda valid
     jeq lost
     lda staged
@@ -638,11 +847,14 @@ readbyte:
     lda cursor
     bne have
     jsr fetch
-    bmi getdone
+    jmi getdone
 have:
     ldx cursor
     lda frame,x
     pha
+    lda flags
+    and #$3f
+    sta flags
     inc cursor
     inc skip
     lda cursor
@@ -663,7 +875,35 @@ advanced:
 :   dec left
     lda left
     ora left+1
-    bne :+
+    beq rowend
+    pla
+    pha
+    cmp #155
+    jne delivered
+    lda flags
+    ora #64
+    sta flags
+    jmp delivered
+rowend:
+    ldx active
+    lda parked,x
+    bpl ordinary
+    jsr restoreRow
+    ; A block GET with bytes still requested must stop before ordinary data.
+    lda $22
+    cmp #7
+    bne delivered
+    lda $29
+    bne guard
+    lda $28
+    cmp #2
+    bcc delivered
+guard:
+    ldx active
+    lda #64
+    sta parked,x
+    bne delivered
+ordinary:
     lda flags
     ora #$c1
     sta flags
@@ -689,7 +929,7 @@ advance:
     bne delivered
     inc record+2
 delivered:
-:   pla
+    pla
     ldy #1
 getdone:
     rts
@@ -698,6 +938,7 @@ eof:
     rts
 
 status:
+    jsr clearLength
     jsr select
     lda valid
     jeq lost
@@ -713,6 +954,9 @@ status:
     ldx buffered
     bne :+
     ldx poison
+    bne :+
+    ldx active
+    ldy parked,x
     beq :++
 :   and #$ef
 :   sta DVSTAT+1
@@ -830,8 +1074,8 @@ start:
     ora reply+31
     jne unsupported
     lda reply+12
-    and #15
-    cmp #15
+    and #127
+    cmp #127
     jne unsupported
     lda #Q_VERSION
     sta identity
@@ -848,6 +1092,8 @@ start:
     inc frame+36
     inc frame+36
     inc frame+36
+    inc frame+36
+    inc frame+38
     lda #Q_START
     ldx #8
     jsr request
@@ -925,7 +1171,13 @@ terminal:
     cmp #3
     jne lost
     lda reply+31
-    cmp #3
+    cmp #1
+    bne :+
+    ldx identity+3
+    cpx #Q_FIELD
+    jcs invalid
+    lda #1
+:   cmp #3
     jeq missing
     cmp #11
     jeq range
@@ -1096,8 +1348,14 @@ transfer:
     sta aux+1
     cpx #'Y'
     bne :+
-    lda active
+    ldx active
+    txa
+    ldy parked,x
+    bpl normalPage
+    ora #8
+normalPage:
     sta aux+1
+    ldx command
 :   cpx #'T'
     bne :+
     lda length+1
@@ -1144,6 +1402,10 @@ slot: .byte 0
 ready: .byte 0
 active: .byte $ff
 target: .byte 0
+parked: .res 128,0
+selector: .byte 0
+argument: .word 0
+startchar: .byte 0
 contexts: .res 256,0
 dbname: .res 16,0
 namelen: .byte 0

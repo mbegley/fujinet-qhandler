@@ -1,6 +1,6 @@
 # Q: Atari CIO database handler — implementation specification
 
-2026-12-20 | Agreed design with [M0 review decisions](../chat_to_chat/00013-chatgpt.md). Only the [M1 through M2b subset](q-cio-m1.md) has been implemented.
+2026-12-20 | Agreed design with [M0 review decisions](../chat_to_chat/00013-chatgpt.md). Only the [M1 through M2c subset](q-cio-m1.md) has been implemented.
 
 Companions: [staged implementation directive](q-cio-implementation-plan.md), [deferred enhancements](q-cio-deferred.md). Historical rationale: [design checkpoint, decisions 1–43](../chat_to_chat/00010-chatgpt.md), [SQL Manager handoff](../chat_to_chat/00009-codex.md). This document supersedes tentative examples and open semantic questions in the checkpoint; it does not replace the existing [console guide](sql-manager.md) or [v1 wire contract](fujinet-protocol.md). All new BASIC examples and ABI layouts require real interpreter/OS testing. The original direct SIO demo remains independent.
 
@@ -20,7 +20,7 @@ IOCB IDs, AUX, NOTE/POINT packing, DVSTAT, CIO errors and ATASCII are Atari adap
 
 ## 2. OPEN, identity and configuration (1–6)
 
-Q logical names fold ASCII A–Z to a–z before validation against `[a-z][a-z0-9_]{0,15}`. Use canonical identity for alias conflicts, managed names, pins and future reserved service tokens. Preserve host path spelling, SQL, data and projected labels. M2b supports only configured books and optional archive aliases.
+Q logical names fold ASCII A–Z to a–z before validation against `[a-z][a-z0-9_]{0,15}`. Use canonical identity for alias conflicts, managed names, pins and future reserved service tokens. Preserve host path spelling, SQL, data and projected labels. M2c supports only configured books and optional archive aliases.
 
 Q: == Q1:. Reserve Q0 and Q2–Q9, reject unsupported units; no default database. OPEN #1,12,0,"Q:books" selects a named database, not a table/query nor arbitrary filesystem path. Unknown database errors; no implicit creation/truncation. Initial AUX1=12 only: CIO itself controls transfer direction, so readonly is an independent DB permission. Reject unsupported modes (4/6/8/9 etc.).
 
@@ -88,7 +88,7 @@ Field-oriented text: each projected field is one EOL-terminated CIO record. Whol
     35 PRINT #1;"FROM books b JOIN authors a ON b.author=a.id"
     40 INPUT #1;TITLE$,AUTHOR$,PRICE
 
-Example schematic; check actual fixture joins/labels and BASIC numeric/string behavior before publishing. CIO cannot see BASIC's variable list. Too few variables leaves remaining fields on same row (omitted BASIC variables unchanged); too many in sequential mode can read next row, explicit mode fails at boundary. No atomic variable assignment or interpreter introspection. Expose column count/index/remaining: nonnegative for current row (3,2,1 then 3 next row in sequential mode); 0 at exhausted explicit row or result EOF. Generic dynamic queries can loop over counts and read each field as string; heterogeneous types and oversized values need appropriate handling.
+See the [tested five-field join](../examples/atari/q/fields.bas) and [assignment tests](../examples/atari/q/fieldtest.bas). CIO cannot see BASIC's variable list. Too few variables leaves remaining fields on same row (omitted BASIC variables unchanged); too many in sequential mode can read next row, explicit mode fails at boundary. No atomic variable assignment or interpreter introspection. Expose column count/index/remaining: nonnegative for current row (3,2,1 then 3 next row in sequential mode); 0 at exhausted explicit row or result EOF. Generic dynamic queries can loop over counts and read each field as string; heterogeneous types and oversized values need appropriate handling.
 
 ## 5. Encoding, types and selection (15–21)
 
