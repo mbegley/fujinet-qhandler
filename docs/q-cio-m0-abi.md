@@ -1,6 +1,6 @@
 # Q: M0 allocation review • draft 2.0 • 2026-12-20
 
-The [M0 review](../chat_to_chat/00013-chatgpt.md) approved XIO 64–87 and the architecture. The [M1 profile](q-cio-m1.md) supersedes draft layouts for implemented operations. All other payloads and capability details remain provisional. Read with the [contract](q-cio-specification.md), [milestones](q-cio-implementation-plan.md), [deferred register](q-cio-deferred.md) and [M0 evidence and review questions](../chat_to_chat/00011-codex.md). Keep [v0/v1](fujinet-protocol.md) frozen. Generate ca65, C, Fuji and selective BASIC Q-prefixed constants from one reviewed table after approval. BASIC has a limited variable budget.
+The [M0 review](../chat_to_chat/00013-chatgpt.md) approved XIO 64–87 and the architecture. The [M1/M2a profile](q-cio-m1.md) supersedes draft layouts for implemented operations. All other payloads and capability details remain provisional. Read with the [contract](q-cio-specification.md), [milestones](q-cio-implementation-plan.md), [deferred register](q-cio-deferred.md) and [M0 evidence and review questions](../chat_to_chat/00011-codex.md). Keep [v0/v1](fujinet-protocol.md) frozen. Generate ca65, C, Fuji and selective BASIC Q-prefixed constants from one reviewed table after approval. BASIC has a limited variable budget.
 
 ## Atari interface
 
@@ -19,7 +19,7 @@ Decimal unless prefixed by $. All multibyte integers little-endian. A/B are sepa
 |38 NOTE|in|same layout, zero if no current row, pure, range error above $7FFFFF|
 |14+ otherwise|SPECIAL|only the entries below and 37/38 supported|
 
-Q: and Q1: equivalent. Reject Q0 and Q2–9. Name required, case-sensitive ASCII [a-z][a-z0-9_]{0,15}, configured books alias or managed database. No filesystem paths, fallback or implicit creation. Reserve @errors for failed-open diagnostics, @system for read-only inspection, @catalog for separately authorized management. Proposed catalog lines LIST DATABASES, CREATE DATABASE name, DROP DATABASE name CONFIRM name, case-insensitive keywords, exact repeated name, never pass through to SQLite. List returns a name column. Require authorization even for confirmed requests.
+Q: and Q1: equivalent. Reject Q0 and Q2–9. Name required, fold ASCII A–Z to a–z then validate `[a-z][a-z0-9_]{0,15}`, configured alias or future managed database. No filesystem paths, fallback or implicit creation. Reserve @errors for failed-open diagnostics, @system for read-only inspection, @catalog for separately authorized management. Proposed catalog lines LIST DATABASES, CREATE DATABASE name, DROP DATABASE name CONFIRM name, case-insensitive keywords, same canonical repeated name, never pass through to SQLite. List returns a name column. Require authorization even for confirmed requests.
 
 OPEN flags 1 sequential, 2 force read-only, 4 async, 8 typed, 16 nontrapping database execution errors, 32 field text. Zero means explicit whole-row synchronous trapping text under server policy. Reject 8+32, 64, 128 and unsupported bits. Effective read-only includes server policy. Never change permission via SET.
 
@@ -121,6 +121,8 @@ Unit 1. Independent service, handler and wire versions. New low-bit commands che
 |U $55|read 64|slot|nonblocking inspect, no implicit ACK|
 |Y $59|read 256|slot in high 4 bits, page in low 12|immutable page, 224 payload bytes|
 |K $4B|write 32|32|out-of-band control of identified operation|
+
+M2a implements capability masks $01 named reads, $02 whole text and $04 independent slots. The maximum slot count is 8. No typed wire capability.
 
 H offsets 0..1 ASCII QD, 2 major, 3 minor, 4..11 one-use challenge u64, 12..19 capabilities u64, 20 max slots u8, 21 reserved, 22 max frame u16, 24..29 service version three u16, 30..31 minimum compatible minor. Reject incompatible major or no overlapping minor. START echoes challenge as session field, slot 8, generation 0, sequence 1, body minimum/maximum minor bytes and handler version three u16. Atomically rotate challenge, fence old session and publish fresh nonzero u64 session in START U with echoed challenge in first response page payload. Retain identical START replay until superseded. Validate challenge before adopting. Never let delayed START reset a successor. Generate collision-resistant random challenges and session tokens across boot, monotonic generations within session. Review entropy and single-host constraint before implementation.
 

@@ -4,7 +4,7 @@
 
 ## Current checkpoint
 
-M0 reviewed in [00013](../chat_to_chat/00013-chatgpt.md). [M1 read-only profile](q-cio-m1.md) implemented for PC and awaiting review. Stop before M2. M2 must use 15+8 NOTE/POINT and decimal 24-bit NAV. Before M3 writes, gate replay, UNKNOWN, rollback and reset fault tests. M4 BASIC edits default to current storage class. M5 logical chunks can span pages. Observe async outcomes before competing META in M6.
+M0 reviewed in [00013](../chat_to_chat/00013-chatgpt.md). M1.1 accepted in [00016](../chat_to_chat/00016-chatgpt.md). [M2a PC profile](q-cio-m1.md) implemented for review. Stop before M2b. M2b must use 15+8 NOTE/POINT and decimal 24-bit NAV. Before M3 writes, gate replay, UNKNOWN, rollback and reset fault tests. M4 BASIC edits default to current storage class. M5 logical chunks can span pages. Observe async outcomes before competing META in M6.
 
 ## Repository and safety boundaries
 
@@ -33,7 +33,11 @@ Each milestone: propose design and affected files, implement narrow scope, add t
 
 ### M2 — independent channels and complete record navigation / text
 
-- Implement unique logical IOCB contexts, independent DB connections, session/channel fencing, resource accounting. Add sequential vs explicit, field text/whole CSV, format switching, NOTE/POINT, NAV, ordinal/named/multiple selection, temporary/persistent projection, metadata count/index/remaining, STATUS flags. Cache cursor safely. Keep existing v1 client operation semantics.
+- M2a covers independent IOCBs and connections, session fencing, ASCII case-insensitive logical names, shared quotas and typed snapshots. Only the first whole CSV row is exposed.
+- M2b covers sequential and explicit navigation, NAV, NOTE/POINT and boundary/EOF rules.
+- M2c covers field INPUT, ordinal and named selection, temporary and persistent projections.
+- M2d covers result and column metadata, configuration, format switching, STATUS and cursor integration.
+- Preserve v1 client semantics throughout. Review each phase before starting the next.
 - Tests: 2 IOCBs same DB and different DB, cross-channel cursor independence, mixed flags; empty/single/multiple rows, explicit boundary vs sequential advancement, sticky EOF retains last index, NOTE zero and 65535/65536 simulated packing without claiming current limits; failed POINT preserves byte state. Stock BASIC INPUT #1;TITLE$,AUTHOR$,PRICE, numeric-only, short/excess lists, commas/quotes, NULL/empty/zero, 10 GET then INPUT EOL, arbitrary SELECT * loops. Lossless UTF-8 bytes/control escapes and expansion, high-byte $9B, CSV quoting, unknown aliases, long XIO argument, multi-selection validation, cursor restoration on metadata/field reads. Compare against direct SQLite fixture. Native block CIO test.
 - Gate: predictable traversal and two channels, documented actual BASIC behavior (no interpreter patch).
 

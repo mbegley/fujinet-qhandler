@@ -13,11 +13,15 @@ sys.path[:0] = [str(root/'tests/q-cio-m0'), str(root/'examples/atari')]
 import loopback
 import probe
 
+legacy_xex = "--legacy" in sys.argv
+old_server = "--old-server" in sys.argv
+
 
 class Handler:
     def __init__(self, interleave=False):
         self.interleave = interleave
         self.lost = set()
+        self.drop_append = 0
         self.calls = []
         self.stack = 255
 
@@ -30,6 +34,10 @@ class Handler:
         payload = bytes(mem[addr:addr+size]) if direction == 128 else None
         reply = loopback.sio(dev, cmd, aux, size, payload)
         assert reply is not None and reply is not False, (chr(cmd), aux, payload)
+        if self.drop_append and payload and payload[3] == 8:
+            self.drop_append -= 1
+            mem[771] = 138
+            return 138
         if self.interleave:
             if cmd == ord("Y") and "Y" not in self.lost:
                 # v1 Z and a v0 session must leave the published page intact.
@@ -44,7 +52,7 @@ class Handler:
                 assert fresh[4:12] != status[4:12]
                 loopback.run_xex()
                 assert loopback.sio(121, cmd, aux, size) == reply
-            if chr(cmd) in "TY" and chr(cmd) not in self.lost:
+            if chr(cmd) in "TUY" and chr(cmd) not in self.lost:
                 self.lost.add(chr(cmd))
                 mem[771] = 138
                 return 138
@@ -57,16 +65,17 @@ class Handler:
         mem = cpu.memory
         entry = cpu.sp
         lowest = entry
-        def call(command, data=b'', length=None, expected=1):
+        def call(command, data=b'', length=None, expected=1, channel=1):
             nonlocal lowest
             length = len(data) if length is None else length
-            mem[0x350+2] = command
-            mem[0x354:0x356] = [0, 0x50]
-            mem[0x358:0x35a] = length.to_bytes(2, 'little')
+            base = 0x340+16*channel
+            mem[base+2] = command
+            mem[base+4:base+6] = [0, 0x50]
+            mem[base+8:base+10] = length.to_bytes(2, 'little')
             if command == 3:
-                mem[0x35a:0x35c] = [12,0]
+                mem[base+10:base+12] = [12,0]
             mem[0x5000:0x5000+len(data)] = data
-            cpu.x = 16
+            cpu.x = 16*channel
             cpu.pc = 0xe456
             cpu.stPushWord(0x1233)
             for _ in range(1000000):
@@ -80,7 +89,7 @@ class Handler:
                     cpu.step()
             assert cpu.pc == 0x1234 and cpu.sp == entry
             assert cpu.y == expected, (command, cpu.y, expected)
-            return bytes(mem[0x5000:0x5000+cpu.WordAt(0x358)])
+            return bytes(mem[0x5000:0x5000+cpu.WordAt(base+8)])
 
         for path in (b'Q:books', b'Q1:books'):
             # An explicitly short length must still fail with EOL just outside it.
@@ -115,11 +124,61 @@ class Handler:
         call(11, b"SELECT 3\x9b")
         assert call(7, length=2) == b'3\x9b'
         call(12)
+        if not legacy_xex:
+            for ch in range(1, 8):
+                call(3, b'Q:BOOKS\x9b', channel=ch)
+                call(11, f"SELECT {ch}".encode()+b'\x9b', channel=ch)
+            call(3, b'Q:Books\x9b', expected=129)
+            for ch in reversed(range(1, 8)):
+                assert call(7, length=2, channel=ch) == bytes([48+ch,155])
+                call(12, channel=ch)
+            call(3, b'Q1:BOOKS\x9b')
+            call(3, b'Q:Archive\x9b', channel=2)
+            for ch in (1, 2):
+                call(11, b"SELECT '" + bytes([64+ch])*225, channel=ch)
+            call(13)
+            assert mem[747] & 16 == 0
+            for ch in (2, 1):
+                call(11, b"'||replace(title,',','-') FROM books WHERE id=1\x9b", channel=ch)
+            for count in (1, 222, 1, 1):
+                for ch in (1, 2):
+                    assert call(7, length=count, channel=ch) == bytes([64+ch])*count
+            call(11, b'INVALID\x9b', expected=144)
+            call(11, b'SELECT zeroblob(6000)\x9b', expected=144)
+            assert call(5, length=60) == b'Da Vinci Code-The\x9b'
+            call(12)
+            assert call(5, length=60, channel=2) == b'MiXeD\x9b'
+            call(12, channel=2)
+            call(3, b'Q:books\x9b')
+            call(3, b'Q:Books\x9b', channel=2)
+            call(11, b"SELECT 'abc")
+            call(11, b'SELECT 11', channel=2)
+            mem[0x35a:0x35c] = [2,0]
+            call(72, b'Q:\x9b')
+            call(11, b'\x9b', channel=2)
+            call(11, b'SELECT 22\x9b')
+            assert call(5, length=8, channel=2) == b'11\x9b'
+            assert call(5, length=8) == b'22\x9b'
+            call(12)
+            call(12, channel=2)
+            # Both APPEND confirmations disappear during the switch to #2.
+            call(3, b'Q:books\x9b')
+            call(3, b'Q:Books\x9b', channel=2)
+            call(11, b'SELECT 100')
+            self.drop_append = 2
+            call(11, b'SELECT 200\x9b', channel=2)
+            assert self.drop_append == 0
+            call(11, b'1\x9b', expected=144)
+            assert call(5, length=8, channel=2) == b'200\x9b'
+            call(12, channel=2)
+            call(12, expected=144)
         print('ROM CIO block stack delta excluding SIOV', entry-lowest)
 
     def install(self, cpu):
         mem = cpu.memory
-        mem[0x329:0x32c] = [0]*3
+        # Reserve a neighbouring N slot and a sentinel PROCEED vector.
+        mem[0x329:0x32c] = [ord('N'), 0, 0x18]
+        mem[0x202:0x204] = [0x34, 0x12]
         mem[12:14] = [0, 9]
         mem[0x900] = 0x60
         image = Path('QHANDLER.XEX').read_bytes()
@@ -133,6 +192,8 @@ class Handler:
             'install': 'Q: INSTALLED',
             'repeat': 'Q: ALREADY INSTALLED',
         }
+        if old_server:
+            messages = {'install': messages['incompatible']}
         for attempt, expected in messages.items():
             screen = []
             if attempt != 'repeat':
@@ -177,13 +238,20 @@ class Handler:
                 else:
                     cpu.step()
             assert cpu.pc == 0x1234
-            assert screen == ['FUJI Q: HANDLER V1.1', expected], (attempt, screen)
+            assert screen == ['FUJI Q: HANDLER V1.1' if legacy_xex else 'FUJI Q: HANDLER V1.2', expected], (attempt, screen)
             assert mem[0x340:0x350] == editor
+            if old_server:
+                assert self.calls == ['H'] and cpu.y >= 128
+                assert before == mem[0x31a:0x340]+mem[12:14]+mem[0x2e7:0x2e9]
+                print('Old service rejected before START')
+                return
             if attempt not in ('install','repeat'):
                 assert cpu.y >= 128 and not self.calls
                 assert before == mem[0x31a:0x340]+mem[12:14]+mem[0x2e7:0x2e9]
                 continue
             entries = mem[0x31a:0x33b:3]
+            assert mem[0x329:0x32c] == [ord('N'), 0, 0x18]
+            assert mem[0x202:0x204] == [0x34, 0x12]
             assert entries.count(81) == 1, (entries, cpu.y, cpu.pc)
             if attempt == 'install':
                 top = cpu.WordAt(0x2e7)
@@ -197,14 +265,17 @@ class NativeHandler(Handler):
         self.blocks(cpu)
 
 
-def exercise():
+def exercise(catalog):
+    if old_server:
+        probe.run('', handler=Handler())
+        return
     probe.run('', handler=NativeHandler())
     legacy = loopback.sio(121, ord('I'), 0, 32)
     handler = Handler(interleave=True)
     handler.nonce = legacy[4:12]
     demo = (root/'examples/atari/q/demo.bas').read_text()
     text, _, _ = probe.run(demo+'RUN', handler=handler)
-    assert handler.lost == {'T','Y'}
+    assert handler.lost == set('TUY')
     assert loopback.sio(121, ord('I'), 0, 32)[4:12] != legacy[4:12]
     print(text, ''.join(handler.calls))
     assert 'ROW=1,"Da Vinci Code,The",7.99' in text and 'ERROR-' not in text
@@ -229,15 +300,16 @@ def exercise():
 140 TRAP 160:GET #1,C:END
 160 PRINT "AGAIN=";PEEK(195):CLOSE #1''',
           'FIRST=97','SQL=144','REST=bc;def','END=144','EMPTY=136','AGAIN=136')
-    check('''10 OPEN #1,12,0,"Q:books"
-20 TRAP 40:OPEN #2,12,0,"Q:books":END
+    second = 'books' if legacy_xex else 'missing'
+    check(f'''10 OPEN #1,12,0,"Q:books"
+20 TRAP 40:OPEN #2,12,0,"Q:{second}":END
 40 PRINT "SECOND=";PEEK(195)
 50 TRAP 70:PRINT #1;"DELETE FROM books":END
 70 PRINT "WRITE=";PEEK(195)
 80 TRAP 100:PRINT #1;"SELECT 1; SELECT 2":END
 100 PRINT "MULTI=";PEEK(195):CLOSE #1
 110 OPEN #2,12,0,"Q:books":CLOSE #2:PRINT "REOPENED"''',
-          'SECOND=144','WRITE=135','MULTI=144','REOPENED')
+          'SECOND=144' if legacy_xex else 'SECOND=170','WRITE=135','MULTI=144','REOPENED')
     check('''10 DIM A$(255):OPEN #1,12,0,"Q:books"
 20 PRINT #1;"SELECT '";
 30 FOR I=1 TO 230:PUT #1,88:NEXT I
@@ -249,6 +321,19 @@ def exercise():
 30 XIO 72,#1,2,0,"Q:"
 40 PRINT #1;"SELECT 2"
 50 GET #1,B:PRINT "ABANDON=";B:CLOSE #1''','ABANDON=50')
+    if not legacy_xex:
+        check((root/'examples/atari/q/channels.bas').read_text().strip(), '"Da Vinci Code,The"',
+              "Harry Potter and the Philosopher's Stone")
+        check('''10 DIM A$(80):OPEN #1,12,0,"Q:Books":OPEN #2,12,0,"Q:ARCHIVE"
+20 PRINT #1;"SELECT 'ABC";:PRINT #2;"SELECT TIT";
+30 PRINT #1;"def'":PRINT #2;"LE FROM BOOKS"
+40 INPUT #1;A$:PRINT "A=";A$:CLOSE #1
+50 INPUT #2;A$:PRINT "B=";A$:CLOSE #2''','A=ABCdef','B=MiXeD')
+        collision = catalog/'Fuji-BOOKS.DB'
+        collision.touch()
+        check('''10 TRAP 30:OPEN #1,12,0,"Q:Books":END
+30 PRINT "COLLISION=";PEEK(195)''', 'COLLISION=170')
+        collision.unlink()
     for mode, flags, name, error in [(4,0,'Q:books',132),(12,64,'Q:books',146),
                                     (12,0,'Q:missing',170),(12,0,'Q:../books',170),
                                     (12,0,'Q0:books',130),(12,0,'Q2:books',130)]:
@@ -265,10 +350,17 @@ def main():
             conn.executescript((root/'examples/atari/books.sql').read_text().replace('.bail on',''))
         conn.close()
         original = books.read_bytes()
+        archive = Path(folder)/'ArchiveMixed.DB'
+        with sqlite3.connect(archive) as conn:
+            conn.executescript("CREATE TABLE books(id,title); INSERT INTO books VALUES(1,'MiXeD');")
+        conn.close()
+        catalog = Path(folder)/'catalog'
+        catalog.mkdir()
         config = Path(folder)/'fnconfig.ini'
         config.write_text(f'[General]\nstatus_wait_enabled=0\n[BOIP]\nenabled=1\nhost=127.0.0.1\nport={loopback.sock.getsockname()[1]}\n')
         env = {k:v for k,v in os.environ.items() if not k.startswith('FUJINET_')}
-        env.update(FUJINET_CONSOLE_DB=str(books), FUJINET_DEMO_DB=str(Path('demo.db').resolve()))
+        env.update(FUJINET_QUERY_ARCHIVE_DB=str(archive), FUJINET_CONSOLE_DB=str(books),
+                   FUJINET_CONSOLE_ROOT=str(catalog), FUJINET_DEMO_DB=str(Path('demo.db').resolve()))
         with open('q.log','w') as log:
             proc = subprocess.Popen(['./fujinet','-c',str(config),'-s',folder], cwd=loopback.dist,
                                     env=env, stdout=log, stderr=log)
@@ -276,7 +368,7 @@ def main():
                 assert loopback.receive()[0] == 0xc1
                 loopback.send(0xc7,100)
                 time.sleep(.15)
-                exercise()
+                exercise(catalog)
             finally:
                 proc.terminate()
                 proc.wait(5)

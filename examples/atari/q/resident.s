@@ -9,7 +9,7 @@ DCB = $300
 vectors:
     .word open-1, close-1, get-1, put-1, status-1, special-1
     jmp warm
-    .byte "FUJIQ",$11  ; installer signature, independent of wire version
+    .byte "FUJIQ",$12  ; installer signature, independent of wire version
 install:
     stx slot
     lda DOSINI
@@ -41,7 +41,7 @@ warm:
 chain:
     jsr $ffff
     lda #0
-    sta valid
+    sta ready
     sta owner
     lda MEMLO+1
     cmp #>(endcode+255)
@@ -122,8 +122,6 @@ limited:
     sta limit
     rts
 tryopen:
-    lda owner
-    jne busy
     lda $2a
     cmp #12
     jne invalid
@@ -163,13 +161,18 @@ named:
     cpx #0
     jeq missing
     stx namelen
-    lda $2b
-    sta mode
-    lda valid
+    lda ready
     bne :+
     jsr start
     jmi done
-:   inc identity+12
+:   jsr select
+    lda owner
+    jne busy
+    lda $2b
+    sta mode
+    lda #1
+    sta valid
+    inc identity+12
     bne :+
     inc identity+13
     jeq lost
@@ -206,6 +209,7 @@ ok:
 return:
     rts
 close:
+    jsr select
     lda owner
     jeq ok
     lda $2e
@@ -214,6 +218,7 @@ close:
     bne ok
     lda #0
     sta owner
+    sta buffered
     sta staged
     sta staged+1
     lda valid
@@ -222,6 +227,7 @@ close:
     lda #Q_CLOSE
     jmp request
 special:
+    jsr select
     lda $2e
     ora #1
     cmp owner
@@ -288,8 +294,11 @@ unsupported:
     ldy #146
     rts
 
+; Direct BASIC PRINT can bypass CIOV and leave ICIDNO pointing elsewhere.
 put:
     sta saved
+    txa
+    jsr choose
     lda valid
     jeq lost
     lda poison
@@ -313,19 +322,24 @@ put:
     stx buffered
     cpx #Q_PAGE
     bcc written
+    jsr flush
+    bmi failed
+written:
+    lda saved
+    ldy #1
+    rts
+flush:
     lda #Q_APPEND
     jsr request
     bmi failed
     clc
     lda staged
-    adc #Q_PAGE
+    adc buffered
     sta staged
     bcc :+
     inc staged+1
 :   lda #0
     sta buffered
-written:
-    lda saved
     ldy #1
     rts
 bad:
@@ -370,6 +384,7 @@ sqlerror:
     rts
 
 get:
+    jsr select
     lda valid
     jeq lost
     lda staged
@@ -424,6 +439,7 @@ eof:
     rts
 
 status:
+    jsr select
     lda valid
     jeq lost
     jsr poll
@@ -459,8 +475,72 @@ status:
     ldy #1
     rts
 
-start:
+; IOCB offsets are multiples of 16. Save one 32-byte context per IOCB.
+; Never commit a partial statement. Only delivered bytes advance skip.
+select:
+    lda $2e
+choose:
+    cmp active
+    beq selected
+    sta target
+    ldx active
+    bmi loadctx
+    ldx buffered
+    beq save
+    lda poison
+    bne discard
+    lda valid
+    beq discard
+    jsr flush
+discard:
     lda #0
+    sta buffered
+save:
+    lda active
+    asl
+    tax
+    lda identity+3
+    sta contexts+31,x
+    ldy #0
+:   lda identity+12,y
+    sta contexts,x
+    inx
+    iny
+    cpy #ctxlen
+    bcc :-
+loadctx:
+    lda target
+    sta active
+    asl
+    tax
+    lda contexts+31,x
+    sta identity+3
+    ldy #0
+:   lda contexts,x
+    sta identity+12,y
+    inx
+    iny
+    cpy #ctxlen
+    bcc :-
+    lda #0
+    sta cursor
+    lda active
+    lsr
+    lsr
+    lsr
+    lsr
+    sta identity+2
+selected:
+    rts
+
+start:
+    lda #$ff
+    sta active
+    lda #0
+    ldx #0
+:   sta contexts,x
+    inx
+    bne :-
     sta valid
     sta staged
     sta staged+1
@@ -483,15 +563,16 @@ start:
     cmp #Q_VERSION
     jne unsupported
     lda reply+20
-    jeq unsupported
+    cmp #8
+    jcc unsupported
     lda reply+23
     jeq unsupported
     lda reply+30
     ora reply+31
     jne unsupported
     lda reply+12
-    and #3
-    cmp #3
+    and #7
+    cmp #7
     jne unsupported
     lda #Q_VERSION
     sta identity
@@ -505,6 +586,7 @@ start:
     dex
     bpl :-
     inc frame+34
+    inc frame+36
     inc frame+36
     lda #Q_START
     ldx #8
@@ -521,7 +603,7 @@ start:
     lda #0
     sta identity+2
     lda #1
-    sta valid
+    sta ready
     tay
 finish:
     rts
@@ -597,7 +679,8 @@ poll:
     jsr readreply
     bmi transport
     lda identity+2
-    beq normal
+    cmp #8
+    bne normal
     lda reply
     cmp #Q_VERSION
     jne lost
@@ -630,7 +713,7 @@ fetch:
     ldx #0
     ldy page
     jsr frameio
-    bmi finishfetch
+    jmi finishfetch
     ldx #15
 :   lda frame,x
     cmp identity,x
@@ -638,6 +721,12 @@ fetch:
     dex
     cpx #3
     bne :-
+    ldx #2
+:   lda frame,x
+    cmp identity,x
+    jne lost
+    dex
+    bpl :-
     lda frame+3
     cmp #Q_EXECUTE
     bne lost
@@ -715,7 +804,11 @@ transfer:
 :   sta direction
     lda #0
     sta aux+1
-    cpx #'T'
+    cpx #'Y'
+    bne :+
+    lda active
+    sta aux+1
+:   cpx #'T'
     bne :+
     lda length+1
     sta aux+1
@@ -757,16 +850,20 @@ length: .word 0
 aux: .word 0
 backup: .res 12,0
 retries: .byte 0
-identity: .res 20,0
 slot: .byte 0
-owner: .byte 0
-valid: .byte 0
-mode: .byte 0
+ready: .byte 0
+active: .byte $ff
+target: .byte 0
+contexts: .res 256,0
 dbname: .res 16,0
 namelen: .byte 0
 limit: .byte 0
 saved: .byte 0
 tries: .byte 0
+identity: .res 20,0
+owner: .byte 0
+valid: .byte 0
+mode: .byte 0
 staged: .word 0
 poison: .byte 0
 buffered: .byte 0
@@ -777,6 +874,8 @@ page: .byte 0
 offset: .word 0
 skip: .byte 0
 stream: .word 0
+ctxlen = * - (identity+12)
+.assert ctxlen <= 31, error, "IOCB context overflow"
 reply: .res 64,0
 frame: .res 256,0
 endcode:

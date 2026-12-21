@@ -90,4 +90,4 @@ See the [console walkthrough and limits](sql-manager.md) and [development log](d
 
 ## Atari Q: v2.0 read-only subset
 
-[Q: M1 wire contract](q-cio-m1.md) defines the independent H/T/U/Y/K family on $79. The direct demo and SQL Manager retain their original envelopes. [Handler installation and BASIC example](../examples/atari/q/README.md).
+[Q: M1/M2a wire contract](q-cio-m1.md) defines the independent H/T/U/Y/K family on $79. The direct demo and SQL Manager retain their original envelopes. [Handler installation and BASIC example](../examples/atari/q/README.md).
