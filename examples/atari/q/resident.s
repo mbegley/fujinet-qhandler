@@ -9,7 +9,7 @@ DCB = $300
 vectors:
     .word open-1, close-1, get-1, put-1, status-1, special-1
     jmp warm
-    .byte "FUJIQ",$17  ; installer signature, independent of wire version
+    .byte "FUJIQ",$18  ; installer signature, independent of wire version
 install:
     stx slot
     lda DOSINI
@@ -207,6 +207,7 @@ named:
     sta skip
     sta frame+33       ; diagnostic OPEN marker
     lda mode
+    ora #Q_OPEN_DISCOVERY
     sta frame+32
     ldx namelen
 :   lda dbname-1,x
@@ -224,6 +225,10 @@ named:
     lda dbname
     cmp #'@'
     bne :+
+    lda dbname+1
+    and #$df
+    cmp #'C'
+    beq :+
     ldx active
     lda #$80
     sta parked+12,x
@@ -1395,7 +1400,6 @@ start:
     cmp #255
     jne unsupported
     lda reply+13
-    and #>Q_REQUIRED_CAPS
     cmp #>Q_REQUIRED_CAPS
     jne unsupported
     lda #Q_VERSION
@@ -1410,6 +1414,7 @@ start:
     dex
     bpl :-
     inc frame+34
+    inc frame+36
     inc frame+36
     inc frame+36
     inc frame+36

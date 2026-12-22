@@ -1,6 +1,6 @@
 # Q: M0 allocation review • draft 2.0 • 2026-12-20
 
-The [M0 review](../chat_to_chat/00013-chatgpt.md) approved XIO 64–87 and the architecture. The [M1–M3b profile](q-cio-m1.md) supersedes draft layouts for implemented operations. All other payloads and capability details remain provisional. Read with the [contract](q-cio-specification.md), [milestones](q-cio-implementation-plan.md), [deferred register](q-cio-deferred.md) and [M0 evidence and review questions](../chat_to_chat/00011-codex.md). Keep [v0/v1](fujinet-protocol.md) frozen. Generate ca65, C, Fuji and selective BASIC Q-prefixed constants from one reviewed table after approval. BASIC has a limited variable budget.
+The [M0 review](../chat_to_chat/00013-chatgpt.md) approved XIO 64–87 and the architecture. The [M1–M3c profile](q-cio-m1.md) supersedes draft layouts for implemented operations. All other payloads and capability details remain provisional. Read with the [contract](q-cio-specification.md), [milestones](q-cio-implementation-plan.md), [deferred register](q-cio-deferred.md) and [M0 evidence and review questions](../chat_to_chat/00011-codex.md). Keep [v0/v1](fujinet-protocol.md) frozen. Generate ca65, C, Fuji and selective BASIC Q-prefixed constants from one reviewed table after approval. BASIC has a limited variable budget.
 
 ## Atari interface
 
@@ -121,6 +121,8 @@ Unit 1. Independent service, handler and wire versions. New low-bit commands che
 |U $55|read 64|slot|nonblocking inspect, no implicit ACK|
 |Y $59|read 256|slot in high 4 bits, page in low 12|immutable page, 224 payload bytes|
 |K $4B|write 32|32|out-of-band control of identified operation|
+
+M3c adds $2000 managed names, $4000 catalog and $8000 system discovery. Handler v1.8 requires $FFFF and sets $80 only in the wire flags of marked T10. See [M3c](q-cio-m1.md#m3c-managed-databases) for the endpoint, error, resource and version tables. META 8 returns logical IDs 0–12, 14–18, 20–23, 44, 45 and 47. Supported flags convey no permission.
 
 M3b adds $0400 execution and request diagnostics, $0800 nontrapping SQL and $1000 failed OPEN. v1.7 requires $1FFF. See the [marked T10 and META layouts](q-cio-m1.md#m3b-diagnostics). CONTROL clear and d=3 remain reserved. Use category 9 on @errors.
 

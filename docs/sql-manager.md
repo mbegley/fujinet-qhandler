@@ -261,7 +261,7 @@ Replace `rollback` with `commit` only when you want to keep the transaction. Fin
 
 ## Manage databases
 
-Creating and deleting named databases requires write mode and a [configured private catalog](../examples/atari/console.md#disposable-write-tests). Use lowercase names of 1–16 letters, digits or underscores starting with a letter. There is room for 16 managed databases. The name `demo` is reserved.
+Creating and deleting named databases requires write mode and a [configured private catalog](../examples/atari/console.md#disposable-write-tests). Use lowercase names of 1–16 letters, digits or underscores starting with a letter. There is room for 16 managed databases. The names demo, books and archive are reserved. The service skips case collisions, unsafe links and files used as configured aliases.
 
 First run `show databases`. Continue only if `scratch` is unused. If creation fails, stop and check the error before proceeding. Check `sql.database` before writing to ensure the switch succeeded.
 
@@ -278,7 +278,7 @@ use demo
 
 Switching databases keeps existing results. To save edits, return to the database that produced the result. A schema change requires a fresh query before saving.
 
-To delete only the scratch database you just created, type `drop database scratch`. At the separate confirmation prompt, type uppercase `YES` and press RETURN. Any other answer cancels. **Deletion is permanent.** The manager protects the active database, `demo`, unrelated files and databases with live results or records. Release dependent variables with `.drop` first.
+To delete only the scratch database you just created, type `drop database scratch`. At the separate confirmation prompt, type uppercase `YES` and press RETURN. Any other answer cancels. **Deletion is permanent.** The manager protects the active database, `demo`, unrelated files and databases with live results or records. Release dependent variables with `.drop` first. A Q channel using the same managed database also blocks deletion. Close every such channel. Conversely, a selected SQL Manager database or retained result blocks Q deletion, even if you switch databases after creating the result. A catalog listing alone does not block deletion.
 
 ## Check what happened
 

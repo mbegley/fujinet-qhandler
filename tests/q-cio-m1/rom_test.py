@@ -19,6 +19,10 @@ field_mode = navigation and "--v13" not in sys.argv
 metadata = field_mode and "--v141" not in sys.argv
 confirmed = metadata and "--v15" not in sys.argv
 diagnostics = confirmed and "--v16" not in sys.argv
+discovery = diagnostics and "--v17" not in sys.argv
+managed = "--managed" in sys.argv
+bootstrap = next((arg.split('=')[1] for arg in sys.argv if arg.startswith('--bootstrap=')), None)
+gates = next((int(arg.split('=')[1]) for arg in sys.argv if arg.startswith('--gate=')), None)
 writes = "--writes" in sys.argv
 old_server = "--old-server" in sys.argv
 
@@ -125,6 +129,44 @@ class Handler:
             assert cpu.y == expected, (command, cpu.y, expected)
             return bytes(mem[0x5000:0x5000+cpu.WordAt(base+8)])
 
+        if bootstrap:
+            call(3,b'Q:@system\x9b')
+            call(12)
+            call(3,b'Q:@catalog\x9b',expected=1 if bootstrap == 'read' else 135)
+            if bootstrap == 'read':
+                call(11,b'LIST DATABASES\x9b')
+                call(7,length=1,expected=136)
+                call(11,b'CREATE DATABASE scratch\x9b',expected=135)
+                call(12)
+            call(3,b'Q:scratch\x9b',expected=170)
+            return
+        if managed:
+            for ch,loss in enumerate(('TT','TT','UU','UU','KK','KK'),1):
+                call(3,b'Q:@catalog\x9b',channel=ch)
+                self.drops = list(loss)
+                file = self.directory/'fuji-probe.db'
+                statement = 'CREATE DATABASE probe' if ch%2 else 'DROP DATABASE probe CONFIRM probe'
+                call(11,statement.encode()+b'\x9b',channel=ch,expected=138)
+                assert not self.drops
+                before = len(self.calls)
+                for prop,value in [(7,b'4'),(1,b'\\N')]:
+                    base = 0x34a+16*ch
+                    mem[base:base+2] = [4,prop]
+                    call(69,b'Q:\x9b',channel=ch)
+                    assert call(5,length=16,channel=ch)==value+b'\x9b'
+                assert len(self.calls) == before
+                call(12,expected=144,channel=ch)
+                for _ in range(100):
+                    if file.exists() == bool(ch%2):
+                        break
+                    time.sleep(.005)
+                assert file.exists() == bool(ch%2)
+            print('CREATE/DROP lost T/U/K',entry-lowest,''.join(self.calls))
+            return
+        if gates is not None:
+            self.catalog_checks(mem,call)
+            print('Gate', gates, 'stack delta excluding SIOV',entry-lowest)
+            return
         if writes and confirmed:
             self.mutations(mem,call)
             print('Mutation stack delta excluding SIOV', entry-lowest, ''.join(self.calls))
@@ -402,6 +444,95 @@ class Handler:
         mem[0x35c:0x35f] = [1,0,0]
         call(37)
         assert read(6) == b'bb\x9baa\x9b'
+        call(12)
+
+    def catalog_checks(self, mem, call):
+        def console(op, text='', handle=0, state=2):
+            status = loopback.sio(121, ord('I'), 0, 32)
+            body = text.encode()
+            if op == 'X':
+                body = struct.pack('<BH',0,len(body))+body
+            request = status[4:12]+struct.pack('<HcH',int.from_bytes(status[12:14],'little')+1,op.encode(),handle)+body
+            loopback.sio(121,ord('Q'),len(request),len(request),request)
+            for _ in range(100):
+                time.sleep(.003)
+                status = loopback.sio(121,ord('I'),0,32)
+                if status[2] != 1:
+                    break
+            assert status[2] == state, (op,text,status)
+            return int.from_bytes(status[14:16],'little')
+
+        def sql(statement, ch=1, error=1):
+            call(11,statement.encode()+b'\x9b',expected=error,channel=ch)
+
+        def meta(category, prop, value, suffix='', ch=1, error=1):
+            base = 0x34a+16*ch
+            mem[base:base+2] = [category,prop]
+            call(69,b'Q:'+suffix.encode()+b'\x9b',channel=ch,expected=error)
+            if error == 1:
+                for item in str(value).split('|'):
+                    actual = call(5,length=255,channel=ch)
+                    assert actual == item.encode()+b'\x9b', (category,prop,actual,item)
+
+        console('C','work')
+        call(3,b'Q:@system\x9b',channel=4)
+        meta(7,6,0,ch=4)
+        meta(7,12,'\\N',ch=4)
+        meta(8,6,'3|4|0|1|2','s=1,n=3',4)
+        meta(8,1,0,'f=19',4)
+        meta(8,1,1,'f=0',4)
+        meta(8,1,0,'f=999',4)
+        meta(8,6,None,'n=33',4,132)
+        sql('LIST DATABASES',4,146)
+        call(3,b'Q:@catalog\x9b')
+        admin, writes_allowed = gates & 1, gates & 2
+        meta(6,6,int(not admin))
+        sql('CREATE DATABASE mail',error=1 if admin else 135)
+        sql('LIST DATABASES')
+        meta(1,1,4 if admin else 3)
+        meta(7,6,1,ch=4)
+        call(3,b'Q:work\x9b',channel=2)
+        meta(6,6,int(not writes_allowed),ch=2)
+        sql('CREATE TABLE t(id INTEGER)',2,1 if writes_allowed else 135)
+        sql("SELECT 'abc'",2)
+        assert call(7,length=1,channel=2)==b'a'
+        meta(7,6,2,ch=4)
+        meta(7,12,16,ch=2)
+        assert call(5,length=8,channel=2)==b'bc\x9b'
+        call(3,b'Q:Work\x9b',channel=3,mode=2)
+        sql('CREATE TABLE denied(v)',3,135)
+        if writes_allowed:
+            sql('BEGIN',2)
+        console('K','work',state=3)
+        call(12,channel=2)
+        console('K','work',state=3)
+        call(12,channel=3)
+        meta(7,6,1,ch=4)
+        console('K','work')
+        if admin:
+            console('U','mail')
+            sql('DROP DATABASE MAIL CONFIRM mail',error=144)
+            handle = console('X','SELECT 99')
+            console('U','demo')
+            sql('DROP DATABASE mail CONFIRM MAIL',error=144)
+            console('D',handle=handle)
+            sql('DROP DATABASE mail CONFIRM mail')
+            meta(1,1,4)
+            sql('LIST DATABASES')
+            meta(1,1,2)
+            for text in ['CREATE DATABASE ../a','LIST DATABASES;', 'DROP DATABASE books',
+                         'CREATE DATABASE a DROP DATABASE b','DROP DATABASE a CONFIRM b']:
+                sql(text,error=144)
+            for alias in ['books','archive','demo']:
+                sql('CREATE DATABASE '+alias,error=135)
+        call(12)
+        meta(7,6,0,ch=4)
+        call(12,channel=4)
+        call(3,b'Q:@catalog\x9b',mode=2)
+        sql('CREATE DATABASE mail',error=135)
+        call(12)
+        call(3,b'Q:books\x9b')
+        meta(6,6,1)
         call(12)
 
     def mutations(self, mem, call):
@@ -877,7 +1008,7 @@ class Handler:
             'repeat': 'Q: ALREADY INSTALLED',
         }
         if diagnostics:
-            messages = {**dict.fromkeys((4,8,16), messages['incompatible']), **messages}
+            messages = {**dict.fromkeys((4,8,16,32,64,128) if discovery else (4,8,16), messages['incompatible']), **messages}
         if old_server:
             messages = {'install': messages['incompatible']}
         for attempt, expected in messages.items():
@@ -931,7 +1062,7 @@ class Handler:
                 else:
                     cpu.step()
             assert cpu.pc == 0x1234
-            version = "1.7" if diagnostics else '1.6' if confirmed else '1.5' if metadata else '1.1' if legacy_xex else ('1.4.1' if field_mode else '1.3' if navigation else '1.2')
+            version = "1.8" if discovery else "1.7" if diagnostics else '1.6' if confirmed else '1.5' if metadata else '1.1' if legacy_xex else ('1.4.1' if field_mode else '1.3' if navigation else '1.2')
             assert screen == [f'FUJI Q: HANDLER V{version}', expected], (attempt, screen)
             assert mem[0x340:0x350] == editor
             if old_server:
@@ -964,12 +1095,21 @@ class NavigationHandler(NativeHandler):
 
 
 def exercise(catalog):
+    if gates is not None or bootstrap:
+        probe.run('',handler=NativeHandler())
+        assert not list(catalog.iterdir())
+        return
     if old_server:
         probe.run('', handler=Handler())
         return
     if diagnostics:
         cases = [('failed', ('OPEN ERROR 170', 'Database unavailable'))]
-        if '--noalias' not in sys.argv:
+        if discovery:
+            cases.append(('system', ('HANDLER 1.8.0', 'LIST SUPPORT 1', 'MAX ROWS 4096')))
+        if managed:
+            cases.extend([('catalog', ('DATABASES 0',)), ('create', ('Hello from Atari',)),
+                          ('catalog', ('DATABASES 1', 'email')), ('drop', ('BLOCKED 144', 'BUSY', 'DROPPED EMAIL'))])
+        elif '--noalias' not in sys.argv:
             cases.extend([('trap', ('TRAPPED 144', 'SQL,Table not found')),
                           ('nontrap', ('STATE 3', 'Table not found'))])
             if writes:
@@ -980,7 +1120,19 @@ def exercise(catalog):
             text,_,_ = probe.run(program+'RUN',handler=handler)
             print(text, ''.join(handler.calls))
             assert all(item in text for item in expected) and 'ERROR-' not in text
-        if '--noalias' in sys.argv:
+            file = catalog/'fuji-email.db'
+            if name == 'create':
+                with sqlite3.connect(file.as_uri()+'?mode=ro', uri=True) as db:
+                    assert db.execute('PRAGMA application_id').fetchone() == (0x46554a49,)
+                    assert db.execute('SELECT * FROM messages').fetchall() == [(1,'Hello from Atari')]
+                db.close()
+            if name == 'drop':
+                assert not file.exists()
+        if managed:
+            handler = NativeHandler()
+            handler.directory = catalog
+            probe.run('',handler=handler)
+        if managed or '--noalias' in sys.argv:
             return
     probe.run('', handler=NativeHandler())
     if writes and confirmed:
@@ -1132,7 +1284,7 @@ def main():
             conn.executescript("CREATE TABLE books(id,title); INSERT INTO books VALUES(1,'MiXeD');")
         conn.close()
         catalog = Path(folder)/'catalog'
-        catalog.mkdir()
+        catalog.mkdir(mode=0o700)
         config = Path(folder)/'fnconfig.ini'
         config.write_text(f'[General]\nstatus_wait_enabled=0\n[BOIP]\nenabled=1\nhost=127.0.0.1\nport={loopback.sock.getsockname()[1]}\n')
         env = {k:v for k,v in os.environ.items() if not k.startswith('FUJINET_')}
@@ -1141,8 +1293,24 @@ def main():
         if '--noalias' in sys.argv:
             env = {k:v for k,v in env.items() if not k.startswith('FUJINET_')}
             env['FUJINET_QUERY_ERRORS'] = '1'
+        if managed:
+            env = {k:v for k,v in env.items() if not k.startswith('FUJINET_')}
+            env.update(FUJINET_CONSOLE_ROOT=str(catalog), FUJINET_QUERY_CATALOG='1', FUJINET_QUERY_MANAGED_WRITES='1')
         if writes:
             env['FUJINET_QUERY_WRITES'] = 'disposable'
+        if bootstrap:
+            assert bootstrap in ('missing','unsafe','read')
+            env = {k:v for k,v in env.items() if not k.startswith('FUJINET_')}
+            env['FUJINET_QUERY_MANAGED'] = '1'
+            if bootstrap == 'unsafe':
+                catalog.chmod(0o755)
+            if bootstrap != 'missing':
+                env['FUJINET_CONSOLE_ROOT'] = str(catalog)
+        if gates is not None:
+            env.update(FUJINET_QUERY_MANAGED=str(int(gates == 0)), FUJINET_CONSOLE_WRITES='disposable',
+                       FUJINET_QUERY_CATALOG=str(gates & 1), FUJINET_QUERY_MANAGED_WRITES=str(gates // 2))
+        if '--old-opt-ins' in sys.argv:
+            env.update(FUJINET_QUERY_CATALOG='1', FUJINET_QUERY_MANAGED_WRITES='1')
         if '--console-only' in sys.argv:
             env['FUJINET_CONSOLE_WRITES'] = 'disposable'
         with open('q.log','w') as log:

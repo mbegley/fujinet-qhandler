@@ -1,4 +1,4 @@
-# Q: M1 through M3b • PC profile • wire 2.0
+# Q: M1 through M3c • PC profile • wire 2.0
 
 2026-12-22. This page fixes the implemented subset of the [allocation draft](q-cio-m0-abi.md). [M0 decisions](../chat_to_chat/00013-chatgpt.md) govern future work. [Boot, BASIC example and rebuild](../examples/atari/q/README.md).
 
@@ -8,11 +8,60 @@ The loader reports installation or failure through CIO channel 0 and restores it
 
 ## Host surface
 
-Handler v1.7 maps IOCB n directly to transport slot n. Leave occupied IOCBs alone, including the editor on #0. Q: and Q1: are equivalent. Fold only ASCII A–Z in the logical name, then validate `[a-z][a-z0-9_]{0,15}`. The books alias requires FUJINET_CONSOLE_DB. The optional archive alias requires an additional absolute path in FUJINET_QUERY_ARCHIVE_DB. Preserve path spelling. No default, fallback, host paths in requests, implicit creation, manager or managed-name selection. A matching managed filename ignoring ASCII case blocks that alias at OPEN. Only mode 12 and flags 0–3, 16–19, 32–35 or 48–51. Mask 32 selects field text. Bit 0 enables sequential reads. Bit 1 forces read-only. Read-only unless confirmed OPEN and the server both permit writes. Commands 3, 5, 7, 9, 11, 12, 13, POINT 37, NOTE 38, NAV 64, selectors 65–68, META 69, CONFIG 70 and SPECIAL 72 with AUX 2,0 and empty Q: or Q1: suffix. Other approved allocations remain reserved.
+Handler v1.8 maps IOCB n directly to transport slot n. Leave occupied IOCBs alone, including the editor on #0. Q: and Q1: are equivalent. Fold only ASCII A–Z in the logical name, then validate `[a-z][a-z0-9_]{0,15}`. The books alias requires FUJINET_CONSOLE_DB. The optional archive alias requires an additional absolute path in FUJINET_QUERY_ARCHIVE_DB. Preserve path spelling. No default, fallback, host paths in requests or implicit creation. Managed names require explicit operator configuration. A matching managed filename ignoring ASCII case blocks that alias at OPEN. Only mode 12 and flags 0–3, 16–19, 32–35 or 48–51. Mask 32 selects field text. Bit 0 enables sequential reads. Bit 1 forces read-only. Read-only unless confirmed OPEN and the server both permit writes. Commands 3, 5, 7, 9, 11, 12, 13, POINT 37, NOTE 38, NAV 64, selectors 65–68, META 69, CONFIG 70 and SPECIAL 72 with AUX 2,0 and empty Q: or Q1: suffix. Other approved allocations remain reserved.
 
 The complete materialized result stays on the worker. A nonempty result first selects row 1. Successful SELECT replaces it and resets the delivered position. Failed SQL retains the preceding row and offset. Explicit exhaustion gives boundary 144. Empty result gives sticky EOF 136. No SQL parameters. The tested CSV escaping and numeric formats follow the allocation draft. GET and INPUT share the byte position. ATASCII $9B submits printable SQL and terminates each returned row. Use CONTROL ABANDON to discard a partial or poisoned upload. The handler owns cursor advancement, so a replayed page never consumes anything on the peripheral.
 
 DVSTAT reports SQL state in v1.5 and last terminal request state in earlier versions, local flags and prepared unread bytes. In this subset bits 6 and 7 latch together at row completion. Before the first GET the handler has no prepared bytes. A call to STATUS may report zero without EOF. The final-page bit is distinct from consumption. On SQL failure the old result flags remain usable. The 2.0 channel accepts a new operation after synchronous completion. No async observation contract is advertised.
+
+## M3c managed databases
+
+This section extends the older profiles. [Setup, endpoint matrix and BASIC listings](../examples/atari/q/README.md#managed-databases-and-discovery) · [Review and measurements](../chat_to_chat/00030-codex.md).
+
+Wire 2.0 H adds independent $2000 managed name, $4000 catalog and $8000 discovery bits. v1.8 requires all $FFFF and eight slots before START. It sets wire-only bit $80 in the flags byte of marked T10, then NUL and name. CIO still rejects AUX2 128. Firmware strips the marker before storing permissions. Unmarked T10, the v1.7 marker alone and T2 cannot enter managed databases or new endpoints. No version-derived grants. No new bus commands.
+
+One canonical FUJINET_CONSOLE_ROOT is shared by SQL Manager and Q. The existing single database worker owns all admission, validation and removal. Pending opens and drops serialize in worker order. The selected console database and each retained result own their managed name. Every successfully opened Q database owns its folded name through pending work, snapshots, transactions and lost receipts. Before unlink the worker checks both interfaces and sidecars, with no intervening admission. An active user returns 144 BUSY. Q CLOSE, worker expiry, START and shutdown release Q references. START leaves console objects intact. Failed OPEN never acquires a name. Local link loss alone cannot release remote ownership. Catalog snapshots contain names only.
+
+The root must already be private and canonical, with POSIX ownership checks. Reject unsafe links, hard links, foreign marker, case collisions and protected alias targets. Exact files use fuji-name.db, application_id $46554A49. SQLite read-only validation uses its VFS so other live connections retain locks. Creation uses exclusive file creation, initializes the marker and cleans up failed initialization. Removal requires absence of journal, WAL and SHM sidecars. Owner-controlled local storage only. Never let another process race or replace files. This milestone makes no hostile same-user, native Windows ACL or crash-durability guarantee.
+
+@catalog uses the existing 4096-byte printable EXECUTE stream. Split on ASCII spaces and fold case. Only LIST DATABASES, CREATE DATABASE name and DROP DATABASE name CONFIRM name are valid. The optional final semicolon is unsupported. LIST publishes a typed temporary-file snapshot with column name declared TEXT, including empty lists. Sort eligible canonical names and accessible aliases together. Omit unopenable aliases and invalid files. At most 16 managed names plus books and archive. CREATE and DROP preserve any old list and ordinary cursor. Successful operations publish execution elapsed time, success and outcome. Only LIST has_result. DML count and ID are unknown. Grammar (wire error 15, CATALOG), duplicate/unsafe creation (CONFLICT), quota, result storage (wire 16, STORAGE) and BUSY give native 144. Permission gives 135, missing/unsafe DROP 170. Rejections preserve accepted execution history. The catalog rejects nontrapping mode.
+
+Writable @catalog requires K for every terminal EXECUTE including LIST and rejection. The same T/U/K replay and local UNKNOWN rules apply. An uncertain filesystem change uses the storage fence. No automatic retry with a new identity, rollback of completed lifecycle commands or persistent replay guarantee.
+
+### META 7 RESOURCE
+
+Available on v1.8 ordinary, catalog and @system channels using the regular seven-byte descriptor with no suffix. Values are decimal unless marked otherwise. Unknown is \N. Q accounting excludes console objects. These are advisory observations, with no reservation.
+
+|Property|Meaning and units|
+|---|---|
+|1–4|4096 rows, 16 columns, 4096 bytes per value, 8192 encoded bytes per row|
+|5,6|Eight Q snapshots maximum, active published Q snapshots including empty and catalog results|
+|7–11|RAM limit, used, free, storage free and snapshot RAM unknown|
+|12|Current ordinary snapshot payload, lengths and index in bytes, zero without a result, unknown on @system|
+|13|Edit bytes unsupported 146|
+|14|FILE backing policy for ordinary snapshots, unknown on @system|
+|15,16|4096 bytes SQL and 4096 bytes selector list|
+|17|Bind limit unsupported 146|
+|18,19|2097152 Q admission bytes and current Q charge including metadata, offsets and payload|
+|20|Eight channels including special endpoints|
+|21,22|One diagnostic per domain, 128 bytes of engine message storage including terminator. Fixed summaries and encoded CSV are separate.|
+|23|Effective channel idle timeout in milliseconds, shorter during transaction. Pending uploads block META.|
+
+The replacement candidate is limited to 1 MiB with old snapshots still charged. The console has 4 MiB within 6 MiB combined. Q charge excludes SQLite heap, replay and rendering buffers, DB files, journals and transient allocations. Snapshot storage reports only spool bytes, including two-byte lengths and native long offsets.
+
+### META 8 CAPABILITY
+
+1 requires f=decimal logical ID including zero. Unknown IDs return 0. Properties 2 and 3 return protocol 2 and 0. Properties 4 and 5 return decimal major.minor.patch from H (1.0.0) and START (1.8.0 for this handler). Property 6 returns the supported IDs in ascending decimal order with one EOL per item. Optional s defaults to one-based start 1, n to 16 (range 1–32). First two records give count sent and next start or 0. At most 25 short IDs fit well within 8192 bytes. No duplicate keys. Bad syntax gives 132, out-of-range start 171.
+
+|Logical IDs|Supported features in order|
+|---|---|
+|0–7|Named read, whole text, multiple channels, sequential, field text, NAV, NOTE/POINT, decimal absolute|
+|8–12|Temporary fields, persistent fields, streamed lists, META, CONFIG|
+|14–18|Nontrapping, failed OPEN, DML, DDL, transactions|
+|20–23|LIST, CREATE, DROP, @system|
+|44,45,47|Indexed diagnostics, resource reporting, block I/O|
+
+Logical IDs are distinct from H bits. Guarded close, RETURNING, editing, bindings, typed/raw streams, async and raw UTF-8 remain unsupported. The discovery endpoints do not expose host configuration or filesystem paths.
 
 ## M3b diagnostics
 
@@ -166,7 +215,7 @@ On eviction retain the successful sequence, page, absolute page offset, delivere
 
 ## Fixed wire exchanges
 
-Atari SIO $79 unit 1, little-endian. No changes to v0/v1. Discovery H reads 32 bytes, AUX zero. Bytes 0..1 QD, 2..3 major/minor 2,0, 4..11 challenge, 12..19 capabilities $1FFF (table below), 20 eight slots, 21 zero, 22..23 max frame 256, 24..29 service 1.0.0 as u16 triples, 30..31 minimum minor 0. v1.1 accepts the original $03 subset and always uses slot zero. v1.2 requires $07 and eight slots. v1.3 requires $0F and eight slots before START. v1.4 requires $7F and eight slots before START. v1.5 requires $01FF and eight slots before START. v1.6 requires $03FF and eight slots. No support inferred from version alone.
+Atari SIO $79 unit 1, little-endian. No changes to v0/v1. Discovery H reads 32 bytes, AUX zero. Bytes 0..1 QD, 2..3 major/minor 2,0, 4..11 challenge, 12..19 capabilities $FFFF (table below), 20 eight slots, 21 zero, 22..23 max frame 256, 24..29 service 1.0.0 as u16 triples, 30..31 minimum minor 0. v1.1 accepts the original $03 subset and always uses slot zero. v1.2 requires $07 and eight slots. v1.3 requires $0F and eight slots before START. v1.4 requires $7F and eight slots before START. v1.5 requires $01FF and eight slots before START. v1.6 requires $03FF and eight slots. No support inferred from version alone.
 
 |H mask|Feature|First handler|
 |---|---|---|
@@ -183,6 +232,9 @@ Atari SIO $79 unit 1, little-endian. No changes to v0/v1. Discovery H reads 32 b
 |$0400|Execution and request diagnostics|v1.7|
 |$0800|Optional nontrapping SQL|v1.7|
 |$1000|Failed OPEN inspection|v1.7|
+|$2000|Managed database names|v1.8|
+|$4000|Catalog lifecycle and LIST|v1.8|
+|$8000|System discovery and META 7/8|v1.8|
 
 T writes one complete operation per frame, AUX = DBYT = 32..256. Common header offsets follow.
 

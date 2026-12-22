@@ -1,6 +1,6 @@
 # Read SQLite from Atari BASIC with Q:
 
-QHANDLER v1.7 runs on Atari FujiNet-PC. Each free IOCB can open its own SQLite connection, read-only by default. A single SELECT creates an immutable snapshot. Read whole CSV rows or individual fields and choose a record by position. Direct writes require a separate [disposable opt-in](#try-direct-sql-writes-on-disposable-data). Catalog access is deferred. SQL Manager and the original demo still use direct SIO.
+QHANDLER v1.8 runs on Atari FujiNet-PC. Each free IOCB can open its own SQLite connection, read-only by default. A single SELECT creates an immutable snapshot. Read whole CSV rows or individual fields and choose a record by position. Books writes require a separate [disposable opt-in](#try-direct-sql-writes-on-disposable-data). See [managed databases](#managed-databases-and-discovery) for the separate catalog and managed-file grants. SQL Manager and the original demo still use direct SIO.
 
 ## Set up FujiNet-PC
 
@@ -11,6 +11,7 @@ Use a private NetSIO setup and a disposable copy of the sample. The service has 
 mkdir -p build/q-test
 sqlite3 -bail build/q-test/books-demo.db < ../fuji/examples/atari/books.sql
 export FUJINET_CONSOLE_DB="$(realpath build/q-test/books-demo.db)"
+unset FUJINET_QUERY_MANAGED FUJINET_QUERY_CATALOG FUJINET_QUERY_MANAGED_WRITES FUJINET_QUERY_ERRORS
 unset FUJINET_QUERY_WRITES FUJINET_CONSOLE_WRITES FUJINET_CONSOLE_ROOT FUJINET_QUERY_ARCHIVE_DB
 cd build/dist
 ./run-fujinet -c /absolute/path/to/your-test.ini
@@ -24,16 +25,16 @@ To expose a second file, set `export FUJINET_QUERY_ARCHIVE_DB="/absolute/path/Ar
 
 1. Use an expendable, writable Atari DOS 2.5 disk image with DOS.SYS and DUP.SYS. Keep the original disk intact. In DOS, use [option N to create MEM.SAV](https://www.atarimania.com/8bit/files/Atari_DOS_2.5%20_1050_Disk_Drive_Owners_Manual.pdf#page=65) on D1 before installing. Leave space for DOS to save memory. Without MEM.SAV, entering DOS can overwrite Q and leave an invalid handler registered.
 2. On this test disk, copy [QHANDLER.XEX](../../xex/QHANDLER.XEX) as AUTORUN.SYS. Use a disk without another AUTORUN. Boot it as D1 with BASIC enabled and the NetSIO device connected. We used Altirra 4.40, 64 KiB XL, Atari XL OS Rev 2 and BASIC Rev C, local D1 and a separate NetSIO hub. Avoid competing D1 boot devices.
-3. Look for `FUJI Q: HANDLER V1.7` and `Q: INSTALLED` before READY. It expects DOS 2.5 startup before BASIC with the staging area at $6000 free. Do not load it over a live program or another resident utility using that area. A cold boot reloads it. After a warm reset reopen Q to establish a fresh session.
+3. Look for `FUJI Q: HANDLER V1.8` and `Q: INSTALLED` before READY. It expects DOS 2.5 startup before BASIC with the staging area at $6000 free. Do not load it over a live program or another resident utility using that area. A cold boot reloads it. After a warm reset reopen Q to establish a fresh session.
 
-If you already have the prepared FujiQ disk, mount **FujiQ-v1.7.atr** as writable D1 and cold-start with Shift+F5. Remount after updating the file to avoid a cached disk. Upgrade and restart the PC service first. Older v1.1–v1.6 disks still work on the new service with their original features. The new disk requires M3b diagnostics even for reads.
+If you already have the prepared FujiQ disk, mount **FujiQ-v1.8.atr** as writable D1 and cold-start with Shift+F5. Remount after updating the file to avoid a cached disk. Upgrade and restart the PC service first. Older v1.1–v1.7 disks still work on the new service with their original features. The new disk requires M3c capabilities even for reads.
 
 |Startup message|Meaning|
 |---|---|
 |Q: INSTALLED|The server handshake passed and the handler registered.|
 |Q: ALREADY INSTALLED|A compatible registration already exists.|
 |ERROR: NO DATABASE SERVICE ON $79|The handshake failed. Check the PC service, console DB setting and NetSIO link.|
-|ERROR: INCOMPATIBLE SERVICE ON $79|Check the PC build and capabilities $1FFF and eight slots on wire 2.0.|
+|ERROR: INCOMPATIBLE SERVICE ON $79|Check the PC build and capabilities $FFFF and eight slots on wire 2.0.|
 |ERROR: CHECK DOS, MEMORY OR Q: SLOT|Check DOS startup, available memory, a full handler table or a conflicting Q registration.|
 
 The text runs only during installation. If the prepared disk includes DEMO.LST, type the following at a fresh READY prompt.
@@ -49,7 +50,7 @@ No POKEs to 856 or 857 are required. If you added the workaround to a saved prog
 
 ## Read fields into BASIC variables
 
-The v1.7 disk’s DEMO.LST is [fields.bas](fields.bas). With the sample data the join prints six rows, including both copies of Lost Symbol. SQL runs once. Use **33** for sequential field reads. Each INPUT on line 110 asks for five values. Commas and quotes in titles stay in the string.
+The v1.8 disk’s DEMO.LST is [fields.bas](fields.bas). With the sample data the join prints six rows, including both copies of Lost Symbol. SQL runs once. Use **33** for sequential field reads. Each INPUT on line 110 asks for five values. Commas and quotes in titles stay in the string.
 
 ```basic
 10 DIM TITLE$(150),FIRSTNAME$(40),LASTNAME$(40)
@@ -210,13 +211,13 @@ Q1:books is equivalent. Use OPEN mode 12 so BASIC can send SQL and receive data.
 
 * The trailing BASIC semicolon on line 30 suppresses EOL. A SQL semicolon inside the string never submits on its own. PUT #1,155 explicitly submits buffered printable ASCII. Send one statement at a time, at most 4096 bytes. A statement rejected by SQLite leaves the old row and delivered byte position intact.
 * GET reads bytes from the same position as INPUT. Each CSV row or individual field ends in ATASCII 155. Use GET for long rows beyond BASIC's input limit. In explicit mode a second read past the row raises 144. In sequential mode consuming the final field EOL selects the next record or latches EOF on the last. Further reads at EOF give 136. On Rev C an overlong INPUT can raise 137 after CIO has drained the row. Use CURRENT in explicit mode or reposition to the saved index in sequential mode. A SELECT matching no rows returns 136 on every read until a successful replacement.
-* STATUS #1,S fills DVSTAT. PEEK(746) reports SQL state in v1.7, 0 before SQL, 2 success or 3 failed. PEEK(747) includes 2 for result EOF, 4 for result present, 16 for safe close, 64 after field framing and 128 after the final field EOL. Locations 748–749 give immediately buffered bytes, possibly zero before GET. STATUS does not fetch the next page.
+* STATUS #1,S fills DVSTAT. PEEK(746) reports SQL state in v1.8, 0 before SQL, 2 success or 3 failed. PEEK(747) includes 2 for result EOF, 4 for result present, 16 for safe close, 64 after field framing and 128 after the final field EOL. Locations 748–749 give immediately buffered bytes, possibly zero before GET. STATUS does not fetch the next page.
 * Error 130 can mean the handler was not installed. Check the build, server environment, device conflict and boot sequence. Error 132 means invalid mode or argument, 135 denied operation, 144 includes SQL failure, busy or row boundary, 146 unsupported feature, 170 missing or ambiguous name, 171 invalid ordinal or position. Use TRAP and PEEK(195) to handle failures. Rearm TRAP after each jump.
 * To discard an unfinished or poisoned SQL line use `XIO 72,#1,2,0,"Q:"`. After idle expiry, trap a possible CLOSE error and reopen just that IOCB. If a transfer fails while switching, check the original IOCB before continuing. After a server restart or unresolved transport failure, reset the Atari with the server online. A new session discards all Q channels. CLOSE never saves. Server inactivity defaults to 60 minutes, or five minutes for a partly uploaded statement. Short unsent input is local.
 
 ## Inspect a result
 
-After installing v1.7, use `NEW`, then `ENTER "D:META.LST"` and `RUN`. [metadata.bas](metadata.bas) prints two authors from one SELECT without knowing how many fields each row has. It asks for row count (1,1), visible column count (3,1), then remaining fields (3,4). Each XIO starts a temporary reply. The matching INPUT reads that reply and returns to the same place in the data.
+After installing v1.8, use `NEW`, then `ENTER "D:META.LST"` and `RUN`. [metadata.bas](metadata.bas) prints two authors from one SELECT without knowing how many fields each row has. It asks for row count (1,1), visible column count (3,1), then remaining fields (3,4). Each XIO starts a temporary reply. The matching INPUT reads that reply and returns to the same place in the data.
 
 ```basic
 10 DIM V$(255)
@@ -300,7 +301,7 @@ From the firmware checkout, after the enabled build, create a new sample and lau
 
 The settings apply only inside the subshell. Stop the test instance before returning to your normal setup. To turn off Q writes in a shell where you set them manually, `unset FUJINET_QUERY_WRITES` and restart FujiNet-PC. SQL Manager uses a separate switch. Neither enables the other.
 
-Only Q:BOOKS on v1.7 can request writes. Its file must already exist at a canonical absolute path ending in books-demo.db, with no symlink components and only one hard link. The server opens it without CREATE and checks SQLite access. Missing, unsafe or conflicting names can fail OPEN or give read-only access. Archive and legacy OPEN stay read-only. OPEN flag 2 forces read-only, so use 34 for read-only fields or 32 for policy-selected fields. Check actual access after opening.
+Only Q:BOOKS can use this disposable alias grant. Its file must already exist at a canonical absolute path ending in books-demo.db, with no symlink components and only one hard link. The server opens it without CREATE and checks SQLite access. Missing, unsafe or conflicting names can fail OPEN or give read-only access. Archive and legacy OPEN stay read-only. OPEN flag 2 forces read-only, so use 34 for read-only fields or 32 for policy-selected fields. Check actual access after opening.
 
 ```basic
 10 OPEN #1,12,32,"Q:BOOKS"
@@ -309,7 +310,7 @@ Only Q:BOOKS on v1.7 can request writes. Its file must already exist at a canoni
 40 CLOSE #1
 ```
 
-On the v1.7 disk enter `NEW`, `ENTER "D:WRITE.LST"` and `RUN`. [WRITE.LST](write.bas) opens a writer and a read-only peer. It changes only WRITE_TEST. Expect this on the first run.
+On the v1.8 disk enter `NEW`, `ENTER "D:WRITE.LST"` and `RUN`. [WRITE.LST](write.bas) opens a writer and a read-only peer. It changes only WRITE_TEST. Expect this on the first run.
 
 ```text
 TX 1 CLOSE 0
@@ -355,7 +356,7 @@ Outcome 0 means no execution, 1 success, 2 SQL failure, 3 reserved, 4 UNKNOWN. X
 
 ## Handle SQL errors
 
-Use NEW, ENTER "D:NONTRAP.LST" and RUN on the v1.7 disk. [NONTRAP](nontrap.bas) adds 16 to OPEN flags. A missing table lets PRINT finish. STATUS succeeds and PEEK(746) is 3. Read the message with XIO 69,#1,4,9,"Q:" followed by INPUT #1;M$. Use DIM M$(255) first. A healthy channel reports 0 before SQL and 2 for success. Save DVSTAT before further I/O. A failed SELECT leaves the earlier data in place, so check state before reading rows.
+Use NEW, ENTER "D:NONTRAP.LST" and RUN on the v1.8 disk. [NONTRAP](nontrap.bas) adds 16 to OPEN flags. A missing table lets PRINT finish. STATUS succeeds and PEEK(746) is 3. Read the message with XIO 69,#1,4,9,"Q:" followed by INPUT #1;M$. Use DIM M$(255) first. A healthy channel reports 0 before SQL and 2 for success. Save DVSTAT before further I/O. A failed SELECT leaves the earlier data in place, so check state before reading rows.
 
 [TRAP](trap.bas) runs the same SQL with the default policy. On error save E=PEEK(195) immediately, rearm TRAP for recovery itself and use GOTO or END to continue. RETURN would require GOSUB. Expect 144 and one detail beginning \N,\N,SQL. Keep TRAP even with flag 16. Policy violations, unsupported modes, invalid arguments, BREAK, transport errors and UNKNOWN can still trap. A denied write gives 135 and leaves the last accepted SQL state intact.
 
@@ -373,6 +374,58 @@ Read one escaped record per XIO. Use strings for \N (unknown), messages, CSV det
 
 [CHANGES](changes.bas) requires the disposable write setup above and an unused Q_IDS name. It rolls back its scratch table. Expect ROWS 1 ID 9223372036854775807 then ROWS 0 ID \N. The direct count excludes cascades. An ignored INSERT has no ID. Statement success inside a transaction leaves COMMIT pending. See the [profile](../../../docs/q-cio-m1.md#m3b-diagnostics) for applicability and symbols.
 
+## Managed databases and discovery
+
+Use a private, isolated hub and disposable files only. Every client on the bus can exercise enabled permissions. For a fresh test with no books or demo, run the enabled build above and start in the firmware checkout. Use an owner-controlled local POSIX filesystem outside the web and SD trees.
+
+~~~sh
+unset FUJINET_CONSOLE_DB FUJINET_DEMO_DB FUJINET_QUERY_ARCHIVE_DB
+unset FUJINET_CONSOLE_WRITES FUJINET_QUERY_WRITES FUJINET_QUERY_ERRORS
+unset FUJINET_QUERY_MANAGED FUJINET_QUERY_CATALOG FUJINET_QUERY_MANAGED_WRITES
+root=$(mktemp -d) || exit 1
+export FUJINET_CONSOLE_ROOT="$(realpath "$root")"
+export FUJINET_QUERY_CATALOG=1
+export FUJINET_QUERY_MANAGED_WRITES=1
+cd build/dist
+./run-fujinet -c /absolute/path/to/your-private-test.ini
+~~~
+
+Keep the root path for subsequent restarts. Creating another temporary root gives a different empty catalog. Restart the service after changing settings. The root must exist, be absolute and canonical, owned by the service user, with mode 0700. Keep all other tools and users out of it. No hostile local rename or filesystem-race protection is promised.
+
+|Setting|Grant when enabled alone|
+|---|---|
+|FUJINET_CONSOLE_ROOT|Shared directory. No Q grant by itself.|
+|FUJINET_QUERY_MANAGED=1|Read eligible files and list names.|
+|FUJINET_QUERY_CATALOG=1|Managed reads plus CREATE and DROP DATABASE. An empty database can be created without permission to populate it.|
+|FUJINET_QUERY_MANAGED_WRITES=1|Managed reads plus restricted SQL writes to existing managed files. No file creation or deletion.|
+|FUJINET_QUERY_ERRORS=1|Discovery and failed OPEN diagnostics without a database.|
+|FUJINET_QUERY_WRITES=disposable|Existing books-demo.db permission only.|
+|FUJINET_CONSOLE_WRITES=disposable|SQL Manager permission only.|
+
+Boot FujiQ-v1.8.atr with BASIC. Start each example with NEW, ENTER "D:CATALOG.LST" (substitute the filename), then RUN.
+
+1. [SYSTEM.LST](system.bas) reports handler 1.8.0, LIST support 1 and max rows 4096. Support is independent of authorization.
+2. [CATALOG.LST](catalog.bas) prints DATABASES 0 on the fresh root.
+3. [CREATE.LST](create.bas) requires both grants and an unused name email. It explicitly creates the database, opens it by name, creates messages and reads back Hello from Atari. Repeat CATALOG.LST to see email.
+4. [DROP.LST](drop.bas) **permanently deletes email**. Run only on the scratch database just created. A second IOCB holds it open during the first attempt. Expect BLOCKED 144 and BUSY. The listing closes that IOCB and sends a separate confirmed DROP. It proceeds only for BUSY. Check with CATALOG.LST.
+
+|OPEN mode 12 endpoint|AUX2 masks|Operations|
+|---|---|---|
+|Q:email or another managed name|1,2,16,32 combined|SQL and snapshot operations as for books, under managed permissions|
+|Q:@catalog|1,2,32 combined|LIST and authorized lifecycle commands, normal result reads and navigation, META and CONFIG|
+|Q:@system|0 or 2|Read-only META 5,6,7,8 and temporary reads|
+|Q:@errors|0 or 2|Read-only failed OPEN inspection via META 9|
+
+All accept STATUS, ABANDON and CLOSE. Mask 2 forces read-only. CHANNEL 6,6 reports effective read-only and 6,7 the effective flags. For the catalog, writable means authority to administer files. No ordinary SQL on service endpoints. No capability or CONFIG change can elevate permissions.
+
+Send exactly one PRINT line, using LIST DATABASES, CREATE DATABASE email or DROP DATABASE email CONFIRM email. ASCII spaces and case variants are accepted. No semicolon, quoting, paths, extra commands or omitted confirmation. Both DROP names must match after folding. Names start with a letter, then letters, digits or underscores, at most 16 characters. Books, archive and demo are protected. OPEN never creates files. LIST returns a sorted immutable name column with up to 16 eligible managed names plus currently openable aliases. No paths, special endpoints or legacy demo. Rerun LIST to refresh after changes. A list alone holds no database open.
+
+Invalid catalog syntax gives 144 CATALOG. Duplicate or unsafe creation gives 144 CONFLICT. A full catalog gives 144 QUOTA. Denied access gives 135, missing or unsafe targets can give 170. Read request diagnostics with XIO 69,#1,5,1,"Q:" followed by INPUT. For BUSY close all Q users, switch SQL Manager away and release dependent results. A disconnect alone does not release server references. **After transport loss inspect local outcome before CLOSE.** Outcome 4 means the change may already be complete. Reconcile with a fresh LIST and independent file checks. Never automatically resend under a new identity. START and CLOSE cannot undo a completed CREATE or DROP.
+
+### Inspect resources and features
+
+Use XIO 69,#1,7,6,"Q:" and INPUT #1;N for the current Q snapshot count. Run STATUS before longer XIO paths after short reads. Read unknown values into strings as \N. The [implemented tables](../../../docs/q-cio-m1.md#m3c-managed-databases) give all property numbers, units and feature IDs. XIO 69,#1,8,1,"Q:f=20" checks LIST support. XIO 69,#1,8,6,"Q:s=1,n=4" produces six INPUT records, the number returned (4), next one-based start (5), then feature IDs 0 through 3. Consume the full reply or ABANDON it before another operation.
+
 ## Build and reproduce
 
 With Python 3, ca65 and ld65 on PATH, from the firmware directory after the enabled build, use a fresh build directory. The generator creates the XEX, map labels and matching assembly and C constants. Reserved names in the constants are not a feature list.
@@ -388,7 +441,7 @@ sqlite3 -bail demo.db < "$ex/demo.sql"
 python3 ../../../fuji/tests/q-cio-m1/rom_test.py /path/to/ATARIBAS.ROM /path/to/ATARIXL.ROM
 ```
 
-Repeat the ROM command with `--writes` to test a newly created temporary fixture, and with `--console-only` to verify separate permissions. Use `--noalias` for a diagnostics-only service. The harness strips inherited FujiNet settings.
+Repeat the ROM command with `--writes` to test a newly created temporary fixture, and with `--console-only` to verify separate permissions. Use `--noalias` for a diagnostics-only service. Run --managed for the empty catalog workflow and lost CREATE/DROP receipts. Run --gate=0, --gate=1, --gate=2 and --gate=3 separately for paired console/Q checks with read, admin, managed writes and both respectively. Add --bootstrap=read, --bootstrap=missing or --bootstrap=unsafe to separate runs for root handling without aliases. The harness strips inherited FujiNet settings.
 
 Set CC65_HOME to the cc65 share directory. The test requires py65 1.2.0 and your own Rev C and XL OS Rev 2 images. It starts a temporary loopback server and checks actual OS CIO and the assembled installer. ROMs and DOS disks are not distributed. [Wire contract and measurements](../../../docs/q-cio-m1.md).
 

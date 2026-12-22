@@ -4,7 +4,7 @@
 
 ## Current checkpoint
 
-M0 reviewed in [00013](../chat_to_chat/00013-chatgpt.md). M2b accepted in [00020](../chat_to_chat/00020-chatgpt.md). M2c accepted in [00023](../chat_to_chat/00023-chatgpt.md). M2d accepted in [00025](../chat_to_chat/00025-chatgpt.md). [M3a](q-cio-m1.md#m3a-confirmed-direct-sql) accepted in [00027](../chat_to_chat/00027-chatgpt.md). [M3b](q-cio-m1.md#m3b-diagnostics) awaits [review](../chat_to_chat/00028-codex.md). Stop before M3c. M4 BASIC edits default to current storage class. M5 logical chunks can span pages. Observe async outcomes before competing META in M6.
+M0 reviewed in [00013](../chat_to_chat/00013-chatgpt.md). M2b accepted in [00020](../chat_to_chat/00020-chatgpt.md). M2c accepted in [00023](../chat_to_chat/00023-chatgpt.md). M2d accepted in [00025](../chat_to_chat/00025-chatgpt.md). [M3a](q-cio-m1.md#m3a-confirmed-direct-sql) accepted in [00027](../chat_to_chat/00027-chatgpt.md). [M3b](q-cio-m1.md#m3b-diagnostics) accepted in [00029](../chat_to_chat/00029-chatgpt.md). [M3c](q-cio-m1.md#m3c-managed-databases) awaits [review](../chat_to_chat/00030-codex.md). Stop before M4. M4 BASIC edits default to current storage class. M5 logical chunks can span pages. Observe async outcomes before competing META in M6.
 
 ## Repository and safety boundaries
 
@@ -80,3 +80,11 @@ The original combined acceptance criteria follow. They apply across all three ga
 ## Definition of done across stages
 
 Accepted design semantics, versioned ABI, real BASIC behavior, repeatable build/tests, exact measured resource use and graceful errors, no regressions to existing clients/devices, no implicit database mutations, independent session cleanup, no untested claims. Document discrepancies and defer features explicitly instead of pretending they exist. For next action, ask Codex to undertake M0 only and return allocation/architecture/test baseline report for review. Subsequent gates require Mike's direction; this document is not blanket authorization for all commits.
+
+## Separately reviewed post-feature stabilization
+
+After the Q feature milestones, follow [00029 section 8](../chat_to_chat/00029-chatgpt.md). Keep adding milestone tests now. No optimization work is authorized by the current checkpoint.
+
+1. Stabilize behavior before freezing a baseline. Cover every CIO/XIO, valid and invalid AUX values, boundaries, encoding, concurrent ownership, installation, reset, coexistence and fault recovery. Include native CIO, ROM, Altirra and available real hardware, memory, DOS and language configurations. Separate portable conformance tests from platform adapters. Resolve defects first. Retain exact source and XEX revisions via Git, fixtures and normalized transcripts of bytes, statuses, lengths, cursor/latches, identities, replay and independent database effects. Record unavailable configurations.
+2. Optimize for correctness and safety first, then smaller effective resident RAM. Modest CPU increases are acceptable for meaningful savings. Measure MEMLO and FRE(0), code, data, per-slot and temporary buffers, stack, SIO counts, latency and per-byte cycles separately from one-time costs. Investigate duplication, shared routines and moving initialization or appropriate work out of resident memory. Avoid unsafe zero page assumptions, hidden stack costs, extra SIO, incidental protocol changes and costly hot loops.
+3. Repeat the identical frozen suite with the same service, environments and fixtures. Compare data, status, cursor, faults, replay, database effects, memory safety and compatibility. Normalize only explicit nondeterminism such as tokens and elapsed time. Report parity separately from size and performance changes. Semantics changes require separate review, specifications and tests. Preserve the small firmware integration footprint and avoid redundant binary archives.
