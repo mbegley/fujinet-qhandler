@@ -9,7 +9,7 @@ DCB = $300
 vectors:
     .word open-1, close-1, get-1, put-1, status-1, special-1
     jmp warm
-    .byte "FUJIQ",$18  ; installer signature, independent of wire version
+    .byte "FUJIQ",$19  ; installer signature, independent of wire version
 install:
     stx slot
     lda DOSINI
@@ -282,6 +282,8 @@ special:
     beq :+
     cmp #Q_NOTE
     beq :+
+    cmp #Q_GUARD
+    beq :+
     ldx active
     tya
     sta parked+14,x
@@ -346,7 +348,7 @@ dispatch:
 :   cmp #Q_NOTE
     jeq note
     cmp #Q_CONTROL
-    beq controlcmd
+    jeq controlcmd
     ldx active
     ldy parked,x
     jne busy
@@ -363,7 +365,36 @@ dispatch:
     jcc selection
     cmp #Q_CONFIG+1
     jcc inspect
+    cmp #Q_GUARD
+    beq checkclose
+    cmp #Q_EDIT
+    jcc unsupported
+    cmp #Q_SAVE
+    jcc selection
     jmp unsupported
+checkclose:
+    lda $2a
+    cmp #1
+    jne invalid
+    lda $2b
+    jne invalid
+    lda buffered
+    ora staged
+    ora staged+1
+    ora poison
+    jne busy
+    jsr prefix
+    cmp #155
+    jne invalid
+    ldx #0
+    stx cursor
+    lda #Q_GUARD
+    jsr request
+    ldx active
+    lda #0
+    sta parked+14,x
+    tya
+    rts
 controlcmd:
     lda $2a
     cmp #2
@@ -594,7 +625,7 @@ position:
     ldx #4
     lda #Q_POSITION
     jsr request
-    bmi :+
+    jmi return
     ldx #2
 verify:
     lda reply+36,x
@@ -605,8 +636,17 @@ verify:
     lda reply+39
     jne lost
     jsr publish
-    ldy #1
-:   tya
+    lda $22
+    cmp #Q_NAV
+    beq authorize
+    cmp #Q_POINT
+    bne :+
+authorize:
+    ldx active
+    lda #0
+    sta parked+13,x
+:   ldy #1
+    tya
     rts
 ; META/CONFIG share a 7-byte cursor descriptor. Compact leading zeroes
 ; so even a 255-byte path fits in a single T without selector staging.
@@ -724,7 +764,7 @@ descriptor:
     jeq selectedrow
     jmp ok
 
-; Per IOCB parked state: 0 ordinary, 1/2 list upload, $80 temporary.
+; Per IOCB parked state: 0 ordinary, 1..3 list, 4..19 values, $80 temporary.
 selection:
     lda staged
     ora staged+1
@@ -734,13 +774,35 @@ selection:
     lda $22
     cmp #Q_FIELD
     beq arguments
+    cmp #Q_EDIT
+    beq arguments
     lda $2b
     jne invalid
 arguments:
+    lda $22
+    cmp #Q_SELECT_LIST
+    bne :+
+    lda $2a
+    cmp #3
+    beq requireSelection
+    bne needrow
+:   cmp #Q_EDIT
+    bcc needrow
+    cmp #Q_REVERT
+    bne requireSelection
+    lda $2a
+    cmp #3
+    beq path
+requireSelection:
+    ldx active
+    lda parked+13,x
+    jne range
+needrow:
     lda record
     ora record+1
     ora record+2
     jeq range
+path:
     jsr prefix
     ldx $22
     cpx #Q_SELECT_LIST
@@ -748,8 +810,7 @@ arguments:
     cmp #155
     jne invalid
     lda $2a
-    cmp #3
-    jeq unsupported
+    cmp #4
     jcs invalid
     tax
     jeq invalid
@@ -807,6 +868,15 @@ empty:
     jmp commitlist
 
 endlist:
+    cmp #3
+    bne :+
+    lda #Q_EDITFIELDS
+    sta selector
+    lda #0
+    sta argument
+    sta argument+1
+    beq commitlist
+:
     sec
     sbc #1
     sta argument
@@ -832,15 +902,39 @@ commitlist:
     bpl :-
     lda #0
     sta frame+35
-    lda argument
+    lda selector
+    cmp #Q_REVERT
+    bne :+
+    lda flags
+    and #$82
+    beq :+
+    ldx active
+    lda parked+13,x
+    beq :+
+    lda #0
+    sta frame+32
+    sta frame+33
+    sta frame+34
+:   lda argument
     sta frame+36
     lda argument+1
     sta frame+37
     ldx #6
     lda selector
     jsr request
-    jmi return
+    bpl :++
     lda selector
+    cmp #Q_EDIT
+    bcc :+
+    lda $22
+    cmp #Q_EDIT
+    jcc failed
+:   tya
+    rts
+:
+    lda selector
+    cmp #Q_EDIT
+    jcs editReply
     cmp #Q_FIELD
     beq park
     lda argument
@@ -920,7 +1014,7 @@ putByte:
     jne busy
     lda saved
     cmp #155
-    beq submit
+    jeq submit
     cmp #32
     bcc bad
     cmp #127
@@ -930,8 +1024,15 @@ putByte:
     adc buffered
     lda staged+1
     adc #0
-    cmp #16
+    ldy parked,x
+    cpy #4
+    bcc :+
+    cmp #65
     bcs bad
+    bcc :++
+:   cmp #16
+    bcs bad
+:
     lda #0
     sta cursor
     ldx buffered
@@ -951,6 +1052,11 @@ flush:
     ldy active
     lda parked,y
     beq :+
+    cmp #4
+    bcc listpart
+    lda #Q_VALUE_PART
+    bne :++
+listpart:
     lda #Q_SELECT_LIST
     bne :++
 :   lda #Q_APPEND
@@ -977,7 +1083,55 @@ failed:
 submit:
     ldx active
     lda parked,x
-    jne endlist
+    beq execute
+    cmp #4
+    jcc endlist
+    bne sendValue
+    ; Reject a native PUT block crossing the final edit terminator.
+    lda $22
+    cmp #11
+    bne sendValue
+    lda $29
+    bne bad
+    lda $28
+    cmp #2
+    bcs bad
+sendValue:
+    ldx buffered
+    lda #Q_VALUE
+    jsr request
+    lda #0
+    sta buffered
+    sta staged
+    sta staged+1
+    sta cursor
+    cpy #1
+    jne failed
+    jsr editReply
+    jmp written
+editReply:
+    ldx active
+    lda reply+34
+    cmp #2
+    bcc completed
+    adc #1
+    sta parked,x
+    jmp ok
+completed:
+    lda #0
+    sta parked,x
+    lda flags
+    and #$e7
+    sta flags
+    lda reply+32
+    and #24
+    ora flags
+    sta flags
+    lda reply+34
+    beq :+
+    jsr publish
+:   jmp ok
+execute:
     ldx buffered
     lda #Q_EXECUTE
     jsr request
@@ -1020,7 +1174,7 @@ receipt:
     pla
     tay
     lda reply+32
-    and #32
+    and #40
     bne observed
     lda reply+32
     ora #16
@@ -1048,6 +1202,7 @@ observed:
     jmp sqlerror
 :   lda reply+34
     jeq written
+    jsr authorize
     jsr publish
     jmp written
 confirmLost:
@@ -1078,7 +1233,7 @@ publish:
     bne setflags
 temporary:
     lda flags
-    and #36
+    and #44
 setflags:
     sta flags
     lda reply+24
@@ -1189,7 +1344,7 @@ advanced:
     jmi delivered
     ldy mode
     cpy #32
-    bcs delivered
+    jcs delivered
     cmp #'"'
     bne comma
     lda parked+12,x
@@ -1233,6 +1388,8 @@ ordinary:
     lda mode
     and #1
     beq delivered
+    ldx active
+    sta parked+13,x
     ldx #2
 compare:
     lda record,x
@@ -1400,7 +1557,11 @@ start:
     cmp #255
     jne unsupported
     lda reply+13
-    cmp #>Q_REQUIRED_CAPS
+    cmp #255
+    jne unsupported
+    lda reply+14
+    and #^Q_REQUIRED_CAPS
+    cmp #^Q_REQUIRED_CAPS
     jne unsupported
     lda #Q_VERSION
     sta identity
@@ -1414,14 +1575,8 @@ start:
     dex
     bpl :-
     inc frame+34
-    inc frame+36
-    inc frame+36
-    inc frame+36
-    inc frame+36
-    inc frame+36
-    inc frame+36
-    inc frame+36
-    inc frame+36
+    lda #9
+    sta frame+36
     lda #Q_START
     ldx #8
     jsr request
@@ -1489,9 +1644,12 @@ again:
     bne again
     ldy #138
 transport:
+    ldx active
+    bmi :+
     lda #0
+    sta parked+13,x
     sta valid
-    tya
+:   tya
     rts
 terminal:
     cmp #2

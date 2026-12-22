@@ -261,7 +261,7 @@ Replace `rollback` with `commit` only when you want to keep the transaction. Fin
 
 ## Manage databases
 
-Creating and deleting named databases requires write mode and a [configured private catalog](../examples/atari/console.md#disposable-write-tests). Use lowercase names of 1–16 letters, digits or underscores starting with a letter. There is room for 16 managed databases. The names demo, books and archive are reserved. The service skips case collisions, unsafe links and files used as configured aliases.
+Creating and deleting named databases requires write mode and a [configured private catalog](../examples/atari/console.md#disposable-write-tests). Use lowercase names of 1–16 letters, digits or underscores starting with a letter. There is room for 16 managed databases. CREATE counts every fuji-*.db directory entry ignoring ASCII case, including locked or unusable entries missing from LIST. The names demo, books and archive are reserved. The service skips case collisions, unsafe links and files used as configured aliases.
 
 First run `show databases`. Continue only if `scratch` is unused. If creation fails, stop and check the error before proceeding. Check `sql.database` before writing to ensure the switch succeeded.
 

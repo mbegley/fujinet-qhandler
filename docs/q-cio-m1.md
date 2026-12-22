@@ -1,4 +1,4 @@
-# Q: M1 through M3c • PC profile • wire 2.0
+# Q: M1 through M4a • PC profile • wire 2.0
 
 2026-12-22. This page fixes the implemented subset of the [allocation draft](q-cio-m0-abi.md). [M0 decisions](../chat_to_chat/00013-chatgpt.md) govern future work. [Boot, BASIC example and rebuild](../examples/atari/q/README.md).
 
@@ -8,11 +8,48 @@ The loader reports installation or failure through CIO channel 0 and restores it
 
 ## Host surface
 
-Handler v1.8 maps IOCB n directly to transport slot n. Leave occupied IOCBs alone, including the editor on #0. Q: and Q1: are equivalent. Fold only ASCII A–Z in the logical name, then validate `[a-z][a-z0-9_]{0,15}`. The books alias requires FUJINET_CONSOLE_DB. The optional archive alias requires an additional absolute path in FUJINET_QUERY_ARCHIVE_DB. Preserve path spelling. No default, fallback, host paths in requests or implicit creation. Managed names require explicit operator configuration. A matching managed filename ignoring ASCII case blocks that alias at OPEN. Only mode 12 and flags 0–3, 16–19, 32–35 or 48–51. Mask 32 selects field text. Bit 0 enables sequential reads. Bit 1 forces read-only. Read-only unless confirmed OPEN and the server both permit writes. Commands 3, 5, 7, 9, 11, 12, 13, POINT 37, NOTE 38, NAV 64, selectors 65–68, META 69, CONFIG 70 and SPECIAL 72 with AUX 2,0 and empty Q: or Q1: suffix. Other approved allocations remain reserved.
+Handler v1.9 maps IOCB n directly to transport slot n. Leave occupied IOCBs alone, including the editor on #0. Q: and Q1: are equivalent. Fold only ASCII A–Z in the logical name, then validate `[a-z][a-z0-9_]{0,15}`. The books alias requires FUJINET_CONSOLE_DB. The optional archive alias requires an additional absolute path in FUJINET_QUERY_ARCHIVE_DB. Preserve path spelling. No default, fallback, host paths in requests or implicit creation. Managed names require explicit operator configuration. A matching managed filename ignoring ASCII case blocks that alias at OPEN. Only mode 12 and flags 0–3, 16–19, 32–35 or 48–51. Mask 32 selects field text. Bit 0 enables sequential reads. Bit 1 forces read-only. Read-only unless confirmed OPEN and the server both permit writes. Commands 3, 5, 7, 9, 11, 12, 13, POINT 37, NOTE 38, NAV 64, selectors 65–68, META 69, CONFIG 70 GUARD 71, EDIT 75, EDITFIELDS 76, REVERT 77 and SPECIAL 72 with AUX 2,0 and empty Q: or Q1: suffix. Other approved allocations remain reserved.
 
 The complete materialized result stays on the worker. A nonempty result first selects row 1. Successful SELECT replaces it and resets the delivered position. Failed SQL retains the preceding row and offset. Explicit exhaustion gives boundary 144. Empty result gives sticky EOF 136. No SQL parameters. The tested CSV escaping and numeric formats follow the allocation draft. GET and INPUT share the byte position. ATASCII $9B submits printable SQL and terminates each returned row. Use CONTROL ABANDON to discard a partial or poisoned upload. The handler owns cursor advancement, so a replayed page never consumes anything on the peripheral.
 
 DVSTAT reports SQL state in v1.5 and last terminal request state in earlier versions, local flags and prepared unread bytes. In this subset bits 6 and 7 latch together at row completion. Before the first GET the handler has no prepared bytes. A call to STATUS may report zero without EOF. The final-page bit is distinct from consumption. On SQL failure the old result flags remain usable. The 2.0 channel accepts a new operation after synchronous completion. No async observation contract is advertised.
+
+
+## M4a local edits
+
+[Examples and BASIC command table](../examples/atari/q/README.md#edit-a-snapshot) · [Review](../chat_to_chat/00032-codex.md). Wire 2.0. v1.9 checks all low 21 H bits before START. T10 carries flags OR $C0, NUL, name. Only this form enables the extension. $40 alone is invalid, $80 alone retains v1.8 behavior. Neither marker belongs in CIO AUX2. Service and wire version numbers confer no grants. All three special endpoints reject editing and GUARD. LIST is ineligible even where ordinary result META is available.
+
+|Wire T|Body and effect|
+|---|---|
+|68|Append printable target list bytes at the exact accumulated byte offset. Existing 4096-byte selector limit, up to 16 unique fields.|
+|75|Position u32le then visible ordinal u16le. Zero uses one staged full-result label.|
+|76|Position u32le then zero u16le. Resolve staged list in order against original labels and #ordinals.|
+|11 / 12|Continue / finish **one** escaped value. Offset starts at zero for each value. 0–224 body bytes, no EOL on wire. T12 may be empty.|
+|77|Position u32le and action u16le. 1 uses a staged single label or #ordinal, 2 restores current row, 3 restores all. Zero position for 3 suppresses republication at a deferred boundary or sticky EOF.|
+|71|No body. CHECKCLOSE observes an ordinary open slot without releasing or abandoning work.|
+
+Each T uses the normal generation, session and sequence. U+34 u16le on successful target/value/revert operations means 0 preserve stream, 1 ordinary publication, 2–17 one plus number of outstanding values. Existing exact T replay returns the retained U and publication. Modified duplicates, a stale position or stale session cannot retarget the edit. No K for local changes. Every writable EXECUTE still needs K, even a dirty replacement refusal. After lost terminal observation invalidate that IOCB, retain the native failure and stop sending relative operations. Do not infer SQL UNKNOWN from an edit. A remote owner can survive local CLOSE failure until timeout or fresh START.
+
+**Input.** Between target acceptance and final EOL every PRINT and PUT is data. Native CIO command 11 rejects bytes beyond the last required EOL in the same block before publishing. The XL ROM counted the rejected EOL as transferred. Separate calls after successful completion are ordinary SQL input. No binary tuple autodetection. While pending, STATUS observes flags and CHECKCLOSE refuses locally. Other data reads and competing commands are blocked. Conversion, excess and fragment failures require ABANDON or destructive CLOSE. ABANDON keeps completed edits and the original cursor. On transport failure close the invalid local slot.
+
+Printable ASCII 32–126, maximum 16386 encoded bytes per value, 4096 decoded. TEXT is byte-preserving, including embedded NUL and ill-formed UTF-8 encoded by \xHH. Valid text escapes are \\, \t, \n, \r, \xHH. No trimming or SQL/CSV parsing. Leading \T forces text, \I signed decimal int64, \R finite decimal binary64 with optional exponent, \B even hex bytes, \N alone NULL. Tags are case sensitive. Numeric input accepts optional sign and outside ASCII spaces only. Supply exact large values as strings. Otherwise retain the effective tag. Require a tag for NULL and BLOB. Empty TEXT, empty BLOB, zero and NULL differ. Compare canonical tag and bytes, including the sign of REAL zero. Canonical REAL output may look integral.
+
+**Publication.** The worker validates against the pre-edit row and renders both full and projected output within 8192 bytes before publishing. Only the selected result changes. No change to SQLite, other result objects, BASIC variables, count, row identity or projection. An effective change to the current row restarts it at byte zero. Failure, equal values and reverts affecting only other rows retain offsets and latches. Sequential consumption revokes cursor edit authority through lazy reads, CONFIG and previews. New SELECT or successful explicit NAV/POINT reauthorizes. Explicit-mode exhaustion retains selection. REVERT ALL works without authorization, retaining deferred advancement and sticky EOF.
+
+The SQLite authorizer runs first. A permitted row-producing statement is rejected as DIRTY before stepping when any row has edits. Even empty replacement and nontrapping mode obey this check. Existing authorizer restrictions can reject referenced CTEs earlier with 135. Independently permitted DDL, DML and transaction commands operate on SQLite. They never refresh a captured baseline. REVERT uses that baseline. SAVE, SAVE_ALL, RELOAD, writable eligibility, saved count and binary input remain unavailable.
+
+|Observation|Meaning|
+|---|---|
+|747 masks 8 / 16 / 32|Any dirty row / advisory safe close / SQL transaction. Masks 8 and 32 are independent. 16 clears for either, temporary output, pending or poisoned input and unconfirmed work. Invalid slots fail STATUS.|
+|META 1,5–8|Any dirty, dirty row count, sorted positions, eligible nonempty ordinary result. No result gives false, zero, empty list, false respectively.|
+|1,7 s,n|One-based **list** start and page size (default 16, max 32). Count sent, next start or zero, then one-based **result** positions, each EOL terminated. Discard continuation on change.|
+|2,4–5 / 3,14–15|Dirty and locally editable. Optional r and visible c. Existing absent/current and range rules apply. Effective type, NULL and lengths follow the overlay. 3,17 remains byte offset.|
+|6,5 / 7,13|Safe before temporary output / retained overlay charge, zero when clean and unknown on @system.|
+|132 / 170 / 171|Invalid arguments / missing or ambiguous name / invalid ordinal, position or missing reselection|
+|144|DIRTY (wire 8), BUSY (7), VALUE (17), QUOTA (4), duplicate (9) or storage (16). Local failures can report generic REQUEST. Pending transfers block diagnostic reads. Idle guard failures retain worker detail via 5,1.|
+|146|Unavailable features including 1,9–10, 2,6, 3,16, 4,6 and XIO 78–80|
+
+**Admission.** Reserve 256 KiB per editing or dirty result against the shared Q pool (7,19). Half covers transient input, decoded fields, old and candidate row copies, rendering, replacement and bookkeeping. Half covers retained row images. 7,13 sums saved and pending typed lengths plus sizeof(map value) and 64 bytes per node. It is a logical charge, excluding scratch, SQLite, fixed slot storage, allocator overhead and spool. Replacing a row credits its old retained charge, with the new candidate in scratch. Editing back to baseline removes the node. Last clean completion, cancellation of a clean transfer, CLOSE, expiry, shutdown or START releases the reservation. Dirty idle snapshots follow normal expiry. There is no recovery journal for edits.
 
 ## M3c managed databases
 
@@ -24,7 +61,7 @@ One canonical FUJINET_CONSOLE_ROOT is shared by SQL Manager and Q. The existing 
 
 The root must already be private and canonical, with POSIX ownership checks. Reject unsafe links, hard links, foreign marker, case collisions and protected alias targets. Exact files use fuji-name.db, application_id $46554A49. SQLite read-only validation uses its VFS so other live connections retain locks. Creation uses exclusive file creation, initializes the marker and cleans up failed initialization. Removal requires absence of journal, WAL and SHM sidecars. Owner-controlled local storage only. Never let another process race or replace files. This milestone makes no hostile same-user, native Windows ACL or crash-durability guarantee.
 
-@catalog uses the existing 4096-byte printable EXECUTE stream. Split on ASCII spaces and fold case. Only LIST DATABASES, CREATE DATABASE name and DROP DATABASE name CONFIRM name are valid. The optional final semicolon is unsupported. LIST publishes a typed temporary-file snapshot with column name declared TEXT, including empty lists. Sort eligible canonical names and accessible aliases together. Omit unopenable aliases and invalid files. At most 16 managed names plus books and archive. CREATE and DROP preserve any old list and ordinary cursor. Successful operations publish execution elapsed time, success and outcome. Only LIST has_result. DML count and ID are unknown. Grammar (wire error 15, CATALOG), duplicate/unsafe creation (CONFLICT), quota, result storage (wire 16, STORAGE) and BUSY give native 144. Permission gives 135, missing/unsafe DROP 170. Rejections preserve accepted execution history. The catalog rejects nontrapping mode.
+@catalog uses the existing 4096-byte printable EXECUTE stream. Split on ASCII spaces and fold case. Only LIST DATABASES, CREATE DATABASE name and DROP DATABASE name CONFIRM name are valid. The optional final semicolon is unsupported. LIST publishes a typed temporary-file snapshot with column name declared TEXT, including empty lists. Sort eligible canonical names and accessible aliases together. Omit unopenable aliases and invalid files. At most 16 managed names plus books and archive. CREATE counts every case-folded fuji-*.db directory entry even when locked or unusable. CREATE and DROP preserve any old list and ordinary cursor. Successful operations publish execution elapsed time, success and outcome. Only LIST has_result. DML count and ID are unknown. Grammar (wire error 15, CATALOG), duplicate/unsafe creation (CONFLICT), quota, result storage (wire 16, STORAGE) and BUSY give native 144. Permission gives 135, missing/unsafe DROP 170. Rejections preserve accepted execution history. The catalog rejects nontrapping mode.
 
 Writable @catalog requires K for every terminal EXECUTE including LIST and rejection. The same T/U/K replay and local UNKNOWN rules apply. An uncertain filesystem change uses the storage fence. No automatic retry with a new identity, rollback of completed lifecycle commands or persistent replay guarantee.
 
@@ -38,7 +75,7 @@ Available on v1.8 ordinary, catalog and @system channels using the regular seven
 |5,6|Eight Q snapshots maximum, active published Q snapshots including empty and catalog results|
 |7–11|RAM limit, used, free, storage free and snapshot RAM unknown|
 |12|Current ordinary snapshot payload, lengths and index in bytes, zero without a result, unknown on @system|
-|13|Edit bytes unsupported 146|
+|13|Retained edit charge in v1.9, unsupported 146 in v1.8|
 |14|FILE backing policy for ordinary snapshots, unknown on @system|
 |15,16|4096 bytes SQL and 4096 bytes selector list|
 |17|Bind limit unsupported 146|
@@ -51,17 +88,19 @@ The replacement candidate is limited to 1 MiB with old snapshots still charged. 
 
 ### META 8 CAPABILITY
 
-1 requires f=decimal logical ID including zero. Unknown IDs return 0. Properties 2 and 3 return protocol 2 and 0. Properties 4 and 5 return decimal major.minor.patch from H (1.0.0) and START (1.8.0 for this handler). Property 6 returns the supported IDs in ascending decimal order with one EOL per item. Optional s defaults to one-based start 1, n to 16 (range 1–32). First two records give count sent and next start or 0. At most 25 short IDs fit well within 8192 bytes. No duplicate keys. Bad syntax gives 132, out-of-range start 171.
+1 requires f=decimal logical ID including zero. Unknown IDs return 0. Properties 2 and 3 return protocol 2 and 0. Properties 4 and 5 return decimal major.minor.patch from H (1.0.0) and START (1.9.0 for this handler). Property 6 returns the supported IDs in ascending decimal order with one EOL per item. Optional s defaults to one-based start 1, n to 16 (range 1–32). First two records give count sent and next start or 0. At most 29 short IDs fit well within 8192 bytes. No duplicate keys. Bad syntax gives 132, out-of-range start 171.
 
 |Logical IDs|Supported features in order|
 |---|---|
 |0–7|Named read, whole text, multiple channels, sequential, field text, NAV, NOTE/POINT, decimal absolute|
 |8–12|Temporary fields, persistent fields, streamed lists, META, CONFIG|
+|13|Guarded close (v1.9)|
 |14–18|Nontrapping, failed OPEN, DML, DDL, transactions|
 |20–23|LIST, CREATE, DROP, @system|
+|24–26|Local edit, multi-edit and revert (v1.9)|
 |44,45,47|Indexed diagnostics, resource reporting, block I/O|
 
-Logical IDs are distinct from H bits. Guarded close, RETURNING, editing, bindings, typed/raw streams, async and raw UTF-8 remain unsupported. The discovery endpoints do not expose host configuration or filesystem paths.
+Logical IDs are distinct from H bits. SAVE, RELOAD, RETURNING, bindings, typed/raw streams, async and raw UTF-8 remain unsupported. The discovery endpoints do not expose host configuration or filesystem paths.
 
 ## M3b diagnostics
 
@@ -235,6 +274,11 @@ Atari SIO $79 unit 1, little-endian. No changes to v0/v1. Discovery H reads 32 b
 |$2000|Managed database names|v1.8|
 |$4000|Catalog lifecycle and LIST|v1.8|
 |$8000|System discovery and META 7/8|v1.8|
+|$10000|EDIT with escaped typed text|v1.9|
+|$20000|EDITFIELDS and list target 3|v1.9|
+|$40000|REVERT|v1.9|
+|$80000|GUARD|v1.9|
+|$100000|Dirty and editable metadata|v1.9|
 
 T writes one complete operation per frame, AUX = DBYT = 32..256. Common header offsets follow.
 

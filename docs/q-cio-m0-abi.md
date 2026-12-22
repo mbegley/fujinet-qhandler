@@ -29,7 +29,7 @@ OPEN flags 1 sequential, 2 force read-only, 4 async, 8 typed, 16 nontrapping dat
 |65|FIELD|W ordinal|temporary read|
 |66|FIELDNAME|0 temporary or 1 persistent,0|single label|
 |67|FIELDS|0 temporary, 1 persistent or 2 reset,0|list, empty for reset|
-|68|SELECT_LIST|target,0|next output list through EOL. Targets 1 temporary, 2 persistent, 3 reserved for future EDITFIELDS|
+|68|SELECT_LIST|target,0|next output list through EOL. Targets 1 temporary, 2 persistent, 3 EDITFIELDS (M4a)|
 |69|META|category,property|optional selector below, temporary read|
 |70|CONFIG|1 get or 2 set,flags for set only|get returns decimal effective flags and EOL|
 |71|GUARD|1 CHECKCLOSE,0|fail if unsafe, keep open|
@@ -70,7 +70,7 @@ Properties numbered from 1 **left to right** within each decimal category. Scala
 |---|---|---|---|
 |1|RESULT|count, index, empty, eof, dirty, dirty_count, dirty_rows, editable, writable, reloadable, full_column_count|s,n for dirty_rows|
 |2|RECORD|index, raw_size, serialized_size, dirty, editable, writable, end|r|
-|3|COLUMN|count, names, index, remaining, name, declared_type, actual_type, nullable, null, length, serialized_length, bytes_remaining, end, dirty, editable, writable, write_error, offset|r,c or s,n for names|
+|3|COLUMN|count, names, index, remaining, name, declared_type, actual_type, nullable, null, length, serialized_length, bytes_remaining, end, dirty, editable, writable, offset|r,c or s,n for names|
 |4|EXECUTION|success, affected_rows, last_insert_id, has_result, elapsed_ms, saved_count, outcome, error_code, error_message|—|
 |5|ERRORS|symbol, code, message, sqlite_primary, sqlite_extended, count, available, truncated, validation_complete, detail|d,i|
 |6|CHANNEL|database, state, busy, transaction, can_close, read_only, configuration|—|
@@ -121,6 +121,8 @@ Unit 1. Independent service, handler and wire versions. New low-bit commands che
 |U $55|read 64|slot|nonblocking inspect, no implicit ACK|
 |Y $59|read 256|slot in high 4 bits, page in low 12|immutable page, 224 payload bytes|
 |K $4B|write 32|32|out-of-band control of identified operation|
+
+[M4a](q-cio-m1.md#m4a-local-edits) takes precedence for text editing and staging. H bits 16–20 respectively enable EDIT including explicit text tags, multi-edit, REVERT, GUARD and dirty metadata. Handler v1.9 requires $1FFFFF. Marked T10 sets $C0. T11/12 carry value fragments/final bytes. T75–77 use position plus action. Binary tuples require a future distinct mode. COLUMN 3,17 shipped as offset. Assignment of write_error needs M4b review. No persistence capability is allocated by this change.
 
 M3c adds $2000 managed names, $4000 catalog and $8000 system discovery. Handler v1.8 requires $FFFF and sets $80 only in the wire flags of marked T10. See [M3c](q-cio-m1.md#m3c-managed-databases) for the endpoint, error, resource and version tables. META 8 returns logical IDs 0–12, 14–18, 20–23, 44, 45 and 47. Supported flags convey no permission.
 

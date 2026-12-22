@@ -132,6 +132,8 @@ Stream writes replace (empty staging) or append (original plus chunks); pin targ
 
 ## 7. Editing and persistence (31–39)
 
+[M4a implementation](q-cio-m1.md#m4a-local-edits) covers local escaped-text edits, typed equality, dirty metadata, guarded close and revert on ordinary snapshots including read-only connections. A changed current publication restarts at byte zero. Equal edits preserve the cursor. Sequential final EOL revokes positional edit/revert authority until successful explicit NAV, POINT or a fresh result. REVERT ALL preserves deferred position and EOF. Persistence below is M4b, reload M4c and native binary mode later.
+
 For M4, ordinary BASIC EDIT input defaults to the current actual storage class including staged changes. Numeric-looking text remains text. Existing NULL needs explicit type. Invalid conversion leaves overlay and position intact. Preserve explicit type overrides, BLOB/raw and canonical native tuples. Validate a multi-edit before publishing any field. BIND remains explicitly typed.
 
 EDIT by name/ordinal, EDITFIELDS explicit subset; multi-field values validated together before any overlay publication; typed framing for NULL, text, real, int, binary. Explicit mode return to SQL after successful edit; failure/cancel recovery unambiguous, never reinterpret remaining data as SQL. No whole-record replacement initially. In sequential mode automatic advancement invalidates positional edit authorization: explicitly POINT/NAV/reselect before positional edit or use explicit cursor mode. At EOF require reselection for cursor-based edits/saves; SAVE_ALL allowed for earlier dirty rows. Pin identity on stream/edit start. Direct SQL unaffected.

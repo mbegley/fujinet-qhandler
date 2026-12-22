@@ -23,6 +23,7 @@ discovery = diagnostics and "--v17" not in sys.argv
 managed = "--managed" in sys.argv
 bootstrap = next((arg.split('=')[1] for arg in sys.argv if arg.startswith('--bootstrap=')), None)
 gates = next((int(arg.split('=')[1]) for arg in sys.argv if arg.startswith('--gate=')), None)
+editing = discovery and "--v18" not in sys.argv
 writes = "--writes" in sys.argv
 old_server = "--old-server" in sys.argv
 
@@ -129,6 +130,10 @@ class Handler:
             assert cpu.y == expected, (command, cpu.y, expected)
             return bytes(mem[0x5000:0x5000+cpu.WordAt(base+8)])
 
+        if '--edits' in sys.argv:
+            self.edits(mem,call)
+            print('Edit CIO stack delta',entry-lowest)
+            return
         if bootstrap:
             call(3,b'Q:@system\x9b')
             call(12)
@@ -357,7 +362,8 @@ class Handler:
         assert read(7) == b'zz,DEF\x9b'
         xio(67, 2)
         assert read(7) == b'DEF,zz\x9b'
-        xio(68, 3, error=146)
+        if not editing:
+            xio(68, 3, error=146)
         xio(68, 2)
         call(11, b'Aut')
         xio(67, 1, b'title', ch=2)
@@ -534,6 +540,190 @@ class Handler:
         call(3,b'Q:books\x9b')
         meta(6,6,1)
         call(12)
+
+    def edits(self, mem, call):
+        eol = b'\x9b'
+
+        def xio(op, a=0, suffix=b'', error=1, b=0):
+            mem[0x35a:0x35c] = [a,b]
+            call(op,b'Q:'+suffix+eol,expected=error)
+
+        def meta(a,b,value,suffix=b''):
+            xio(69,a,suffix,b=b)
+            for item in value if isinstance(value,list) else [value]:
+                actual = call(5,length=255)
+                assert actual == str(item).encode()+eol, (a,b,item,actual)
+
+        def put(text,error=1):
+            return call(11,text+eol,expected=error)
+
+        def flags(mask):
+            call(13)
+            assert mem[747] & 56 == mask, mem[746:750]
+
+        call(3,b'Q:books'+eol,mode=18)
+        call(3,b'Q:books'+eol,channel=2,mode=2)
+        call(11,b'SELECT 99'+eol,channel=2)
+        flags(16)
+        meta(1,8,0)
+        for op in (78,79,80):
+            xio(op,error=146)
+        for feature in (13,24,25,26,27,31):
+            meta(8,1,int(feature < 27),f'f={feature}'.encode())
+        put(b"SELECT 1 AS a,2 AS A")
+        xio(75,0,b'a',170)
+        xio(67,1,b'#2')
+        xio(75,1)
+        put(b'123')
+        assert call(5,length=20) == b'123'+eol
+        xio(77,1,b'#2')
+        assert call(5,length=20) == b'2'+eol
+        put(b"SELECT 'ab,cd' AS t,2 AS i UNION ALL SELECT 'xyz',3")
+        meta(1,8,1)
+        meta(3,15,1,b'c=2')
+        assert call(7,length=2) == b'"a'
+        xio(71,1)
+        assert call(7,length=1) == b'b'
+        xio(76,0,b't,#1',144)
+        xio(75,0,b'unknown',170)
+        xio(75,1)
+        put(b'ab,cd')
+        meta(3,17,3)
+        xio(76,0,b't,i')
+        put(b'not applied')
+        flags(0)
+        xio(71,1,error=144)
+        xio(64,2,error=144)
+        call(7,length=1,expected=144)
+        put(b'1.2',144)
+        put(b'SELECT 999',144)
+        xio(72,2)
+        meta(3,17,3)
+        meta(7,13,0)
+        assert call(7,length=6) == b',cd",2'
+        self.drops = list('TU')
+        xio(75,1)
+        assert not self.drops
+        self.drops = list('TUY')
+        put(b'new')
+        assert call(7,length=1) == b'n' and not self.drops
+        flags(8)
+        xio(71,1,error=144)
+        meta(5,1,"DIRTY")
+        meta(1,5,1)
+        meta(6,5,0)
+        meta(3,14,1,b'c=1')
+        meta(2,4,0,b'r=2')
+        put(b'WITH c AS (SELECT 1) SELECT * FROM c',135)
+        put(b'SELECT 1 WHERE 0',144)
+        meta(4,7,1)
+        assert call(7,length=4) == b'ew,2'
+        xio(68,3)
+        call(11,b'#'+b'0'*300+b'1,i'+eol)
+        call(11,b'partial')
+        assert call(7,length=3,channel=2) == b'99'+eol
+        xio(72,2)
+        meta(1,6,1)
+        xio(76,0,b't,i')
+        assert put(b'1984'+eol+b'\\N') == b'1984'+eol+b'\\N'+eol
+        meta(3,7,'TEXT',b'c=1')
+        meta(3,9,1,b'c=2')
+        xio(65,1)
+        assert call(5,length=20) == b'1984'+eol
+        xio(77,1,b'#2')
+        meta(3,14,0,b'c=2')
+        assert call(5,length=20) == b'1984,2'+eol
+        xio(75,2)
+        put(b'3')
+        xio(64,2)
+        xio(75,0,b'T')
+        put(b'other')
+        meta(1,7,[1,2,1],b's=1,n=1')
+        meta(1,7,[1,0,2],b's=2,n=1')
+        self.drops = list('TU')
+        xio(77,2)
+        assert not self.drops
+        assert call(7,length=1) == b'x'
+        xio(77,3)
+        assert call(7,length=2) == b'yz'
+        flags(16)
+        xio(75,1)
+        actual = call(11,b'bad'+eol+b'SELECT 1'+eol,expected=144)
+        assert actual == b'bad'+eol, actual
+        xio(72,2)
+        meta(1,5,0)
+        xio(70,2,b=3)
+        xio(64,1)
+        xio(75,1)
+        put(b'first')
+        assert call(5,length=20) == b'first,2'+eol
+        xio(75,1,error=171)
+        xio(77,2,error=171)
+        xio(77,3)
+        meta(1,2,2)
+        xio(65,1)
+        assert call(5,length=20) == b'xyz'+eol
+        xio(75,1,error=171)
+        xio(70,2,b=2)
+        xio(75,1,error=171)
+        xio(70,2,b=3)
+        xio(64,5)
+        xio(75,1)
+        put(b'last')
+        assert call(5,length=20) == b'last,3'+eol
+        xio(64,3,error=171)
+        xio(75,1,error=171)
+        xio(77,3)
+        call(7,length=1,expected=136)
+        xio(64,4)
+        xio(75,1)
+        put(b'discard')
+        call(12)
+        # Writable SQL and local edits remain independent. CLOSE rolls back.
+        call(3,b'Q:books'+eol)
+        meta(6,6,0)
+        put(b'SELECT id FROM books WHERE id=1')
+        xio(75,1)
+        self.drops = list('TU')
+        call(11,b'0'*224)
+        assert not self.drops
+        put(b'7')
+        put(b'BEGIN')
+        put(b'UPDATE books SET price=0 WHERE id=1')
+        flags(40)
+        meta(4,2,1)
+        xio(71,1,error=144)
+        xio(77,3)
+        flags(32)
+        meta(4,2,1)
+        xio(71,1,error=144)
+        meta(5,1,'BUSY')
+        xio(75,1)
+        put(b'9')
+        xio(75,1)
+        call(11,b'10')
+        call(12)
+        call(3,b'Q:books'+eol,mode=2)
+        put(b'SELECT 1')
+        xio(75,1)
+        self.stale_status = True
+        put(b'lost',144)
+        call(13,expected=144)
+        call(12,expected=144)
+        call(11,b'SELECT 2'+eol,channel=2)
+        assert call(5,length=10,channel=2) == b'2'+eol
+        call(12,channel=2)
+        for ch,loss in [(3,128),(4,138)]:
+            call(3,b'Q:books'+eol,channel=ch)
+            call(11,b'SELECT 1'+eol,channel=ch)
+            mem[0x34a+16*ch:0x34c+16*ch] = [1,0]
+            call(75,b'Q:'+eol,channel=ch)
+            self.loss_status = loss
+            self.drops = ['U'] if loss == 128 else ['U','U']
+            call(11,b'2'+eol,expected=loss,channel=ch)
+            assert not self.drops
+            call(12,expected=144,channel=ch)
+        print('Native staged edits, replay, atomicity, guard and reselection passed')
 
     def mutations(self, mem, call):
         def xio(a,b,suffix=b'',op=69,error=1,ch=1):
@@ -720,7 +910,8 @@ class Handler:
             xio(3,5,bad,132)
         xio(3,5,b'c=4',171)
         xio(3,5,b'c=1',132,length=5)
-        xio(1,5,error=146)
+        if not editing:
+            xio(1,5,error=146)
         meta(3,5,'B',b'c='+b'0'*249+b'2')
         assert get(1) == b'\x9b'
         status(2,85,4)
@@ -1008,7 +1199,11 @@ class Handler:
             'repeat': 'Q: ALREADY INSTALLED',
         }
         if diagnostics:
-            messages = {**dict.fromkeys((4,8,16,32,64,128) if discovery else (4,8,16), messages['incompatible']), **messages}
+            missing = (4,8,16,32,64,128) if discovery else (4,8,16)
+            if editing:
+                missing += (256,512,1024,2048,4096)
+                messages = {'start_loss': messages['offline'], **messages}
+            messages = {**dict.fromkeys(missing, messages['incompatible']), **messages}
         if old_server:
             messages = {'install': messages['incompatible']}
         for attempt, expected in messages.items():
@@ -1045,11 +1240,19 @@ class Handler:
                 elif cpu.pc == 0xe459:
                     if attempt == 'offline':
                         cpu.y = 138
+                    elif attempt == 'start_loss':
+                        if mem[0x302] == ord('H'):
+                            buf = cpu.WordAt(0x304)
+                            mem[buf:buf+32] = loopback.sio(121,ord('H'),0,32)
+                            cpu.y = 1
+                        else:
+                            assert mem[0x302] == ord('T')
+                            cpu.y = 138
                     elif isinstance(attempt, int):
                         assert mem[0x302] == ord('H')
                         buf = cpu.WordAt(0x304)
                         reply = bytearray(loopback.sio(121,ord('H'),0,32))
-                        reply[13] &= ~attempt
+                        reply[13 + (attempt >= 256)] &= ~(attempt >> (8 if attempt >= 256 else 0))
                         mem[buf:buf+32] = reply
                         cpu.y = 1
                     elif attempt == 'incompatible':
@@ -1062,7 +1265,7 @@ class Handler:
                 else:
                     cpu.step()
             assert cpu.pc == 0x1234
-            version = "1.8" if discovery else "1.7" if diagnostics else '1.6' if confirmed else '1.5' if metadata else '1.1' if legacy_xex else ('1.4.1' if field_mode else '1.3' if navigation else '1.2')
+            version = "1.9" if editing else "1.8" if discovery else "1.7" if diagnostics else '1.6' if confirmed else '1.5' if metadata else '1.1' if legacy_xex else ('1.4.1' if field_mode else '1.3' if navigation else '1.2')
             assert screen == [f'FUJI Q: HANDLER V{version}', expected], (attempt, screen)
             assert mem[0x340:0x350] == editor
             if old_server:
@@ -1095,6 +1298,15 @@ class NavigationHandler(NativeHandler):
 
 
 def exercise(catalog):
+    if '--edits' in sys.argv:
+        for name, expected in [('edit', ('A new title', '12.5', 'Da Vinci')), ('typed', ('1984', r'\N')), ('guard', ('DIRTY','GUARD 144','SAFE CLOSE'))]:
+            program = (root/f'examples/atari/q/{name}.bas').read_text()
+            handler = Handler()
+            text,_,_ = probe.run(program+'RUN',handler=handler)
+            print(text, ''.join(handler.calls))
+            assert all(item in text for item in expected) and 'ERROR-' not in text
+        probe.run('',handler=NativeHandler())
+        return
     if gates is not None or bootstrap:
         probe.run('',handler=NativeHandler())
         assert not list(catalog.iterdir())
@@ -1105,7 +1317,7 @@ def exercise(catalog):
     if diagnostics:
         cases = [('failed', ('OPEN ERROR 170', 'Database unavailable'))]
         if discovery:
-            cases.append(('system', ('HANDLER 1.8.0', 'LIST SUPPORT 1', 'MAX ROWS 4096')))
+            cases.append(('system', ('HANDLER 1.9.0' if editing else 'HANDLER 1.8.0', 'LIST SUPPORT 1', 'MAX ROWS 4096')))
         if managed:
             cases.extend([('catalog', ('DATABASES 0',)), ('create', ('Hello from Atari',)),
                           ('catalog', ('DATABASES 1', 'email')), ('drop', ('BLOCKED 144', 'BUSY', 'DROPPED EMAIL'))])
@@ -1296,7 +1508,7 @@ def main():
         if managed:
             env = {k:v for k,v in env.items() if not k.startswith('FUJINET_')}
             env.update(FUJINET_CONSOLE_ROOT=str(catalog), FUJINET_QUERY_CATALOG='1', FUJINET_QUERY_MANAGED_WRITES='1')
-        if writes:
+        if writes or '--edits' in sys.argv:
             env['FUJINET_QUERY_WRITES'] = 'disposable'
         if bootstrap:
             assert bootstrap in ('missing','unsafe','read')

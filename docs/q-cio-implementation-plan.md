@@ -4,7 +4,7 @@
 
 ## Current checkpoint
 
-M0 reviewed in [00013](../chat_to_chat/00013-chatgpt.md). M2b accepted in [00020](../chat_to_chat/00020-chatgpt.md). M2c accepted in [00023](../chat_to_chat/00023-chatgpt.md). M2d accepted in [00025](../chat_to_chat/00025-chatgpt.md). [M3a](q-cio-m1.md#m3a-confirmed-direct-sql) accepted in [00027](../chat_to_chat/00027-chatgpt.md). [M3b](q-cio-m1.md#m3b-diagnostics) accepted in [00029](../chat_to_chat/00029-chatgpt.md). [M3c](q-cio-m1.md#m3c-managed-databases) awaits [review](../chat_to_chat/00030-codex.md). Stop before M4. M4 BASIC edits default to current storage class. M5 logical chunks can span pages. Observe async outcomes before competing META in M6.
+M0 reviewed in [00013](../chat_to_chat/00013-chatgpt.md). M2b accepted in [00020](../chat_to_chat/00020-chatgpt.md). M2c accepted in [00023](../chat_to_chat/00023-chatgpt.md). M2d accepted in [00025](../chat_to_chat/00025-chatgpt.md). [M3a](q-cio-m1.md#m3a-confirmed-direct-sql) accepted in [00027](../chat_to_chat/00027-chatgpt.md). [M3b](q-cio-m1.md#m3b-diagnostics) accepted in [00029](../chat_to_chat/00029-chatgpt.md). [M3c](q-cio-m1.md#m3c-managed-databases) accepted in [00031](../chat_to_chat/00031-chatgpt.md). [M4a](../chat_to_chat/00032-codex.md) awaits review. Stop before M4b. M4 BASIC edits default to current storage class. M5 logical chunks can span pages. Observe async outcomes before competing META in M6.
 
 ## Repository and safety boundaries
 
@@ -54,6 +54,10 @@ The original combined acceptance criteria follow. They apply across all three ga
 - Gate: deterministic safe read/write BASIC demo with catalog and diagnostics; no writes to user's data.
 
 ### M4 — staged editing, safe saves and reload
+
+- M4a covers local edit, atomic multi-edit, dirty metadata, guarded close, replacement protection and revert. Stop for review.
+- M4b requires separate approval for identity capture and SAVE/SAVE_ALL, joined reconciliation, conflicts, diagnostics and counts.
+- M4c requires separate approval for RELOAD of the originating read at the first row or empty state. No implicit refresh or per-record reload.
 
 - Reuse existing source identity, overlay and atomic save logic. EDIT/EDITFIELDS typed subset; per-field dirty/editable/writable; batch validation; protected keys; direct persistable columns alongside computed fields when unambiguous. SAVE/SAVE_ALL, per-field/current/all REVERT, CHECKCLOSE/CAN_CLOSE, explicit reselect guard in sequential mode, RELOAD using originating read query/bindings. Do not mix SAVE with external BEGIN, do not re-run mutating origin, don't implement per-row reload. Bound diagnostics by bytes and count.
 - Tests: edit invisible to DB until save, local overlay visible, read-only edits cannot persist, failed multi-edit atomic, dirty replacement/reload rejected before effects, REVERT baseline not fresh DB, dirty list/current/field, close discards and checkclose preserves, fixed record after automatic advancement requires reselection, direct SQL preserves stale snapshot. Joined source shared identity merge/conflict, computed column mixed write rejection with all discovered errors, FK/constraint save rollback retaining pending changes, SAVE_ALL selected count not physical count, concurrent DB modification optimistic conflict, unrelated clean computed fields not blocker, explicit transaction SAVE rejection. Metadata queries non-mutating; lists paged/truncated truthful. Reload after external UPDATE/insert/delete resets first/index/count/order, original params retained, failed reload preserves result, copied Atari scalar unchanged. Live Altirra joined-save test still needed.
