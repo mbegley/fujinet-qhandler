@@ -1,6 +1,6 @@
 # Q: M0 allocation review • draft 2.0 • 2026-12-20
 
-The [M0 review](../chat_to_chat/00013-chatgpt.md) approved XIO 64–87 and the architecture. The [M1–M3a profile](q-cio-m1.md) supersedes draft layouts for implemented operations. All other payloads and capability details remain provisional. Read with the [contract](q-cio-specification.md), [milestones](q-cio-implementation-plan.md), [deferred register](q-cio-deferred.md) and [M0 evidence and review questions](../chat_to_chat/00011-codex.md). Keep [v0/v1](fujinet-protocol.md) frozen. Generate ca65, C, Fuji and selective BASIC Q-prefixed constants from one reviewed table after approval. BASIC has a limited variable budget.
+The [M0 review](../chat_to_chat/00013-chatgpt.md) approved XIO 64–87 and the architecture. The [M1–M3b profile](q-cio-m1.md) supersedes draft layouts for implemented operations. All other payloads and capability details remain provisional. Read with the [contract](q-cio-specification.md), [milestones](q-cio-implementation-plan.md), [deferred register](q-cio-deferred.md) and [M0 evidence and review questions](../chat_to_chat/00011-codex.md). Keep [v0/v1](fujinet-protocol.md) frozen. Generate ca65, C, Fuji and selective BASIC Q-prefixed constants from one reviewed table after approval. BASIC has a limited variable budget.
 
 ## Atari interface
 
@@ -121,6 +121,8 @@ Unit 1. Independent service, handler and wire versions. New low-bit commands che
 |U $55|read 64|slot|nonblocking inspect, no implicit ACK|
 |Y $59|read 256|slot in high 4 bits, page in low 12|immutable page, 224 payload bytes|
 |K $4B|write 32|32|out-of-band control of identified operation|
+
+M3b adds $0400 execution and request diagnostics, $0800 nontrapping SQL and $1000 failed OPEN. v1.7 requires $1FFF. See the [marked T10 and META layouts](q-cio-m1.md#m3b-diagnostics). CONTROL clear and d=3 remain reserved. Use category 9 on @errors.
 
 M3a implements masks $01 named reads, $02 whole text, $04 independent slots, $08 record positioning, $10 field text, $20 temporary and persistent selection, $40 streamed lists, $80 metadata, $0100 text configuration and $0200 confirmed OPEN. [M3a](q-cio-m1.md#m3a-confirmed-direct-sql) uses T10, U+34 publication, mandatory K on writable EXECUTE and META 4,1/7. T2 remains read-only. See the [implemented profile](q-cio-m1.md#m2d-metadata-and-configuration) for selector applicability, latches and the v1.5 SQL state at 746. Only the implemented profile is fixed. The maximum slot count is 8. No typed wire capability.
 

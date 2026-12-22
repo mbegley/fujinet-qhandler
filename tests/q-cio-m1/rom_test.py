@@ -18,6 +18,7 @@ navigation = not legacy_xex and "--v12" not in sys.argv
 field_mode = navigation and "--v13" not in sys.argv
 metadata = field_mode and "--v141" not in sys.argv
 confirmed = metadata and "--v15" not in sys.argv
+diagnostics = confirmed and "--v16" not in sys.argv
 writes = "--writes" in sys.argv
 old_server = "--old-server" in sys.argv
 
@@ -31,6 +32,7 @@ class Handler:
         self.stack = 255
         self.geometry = False
         self.drops = []
+        self.loss_status = 138
         self.stale = None
         self.stale_status = False
 
@@ -47,8 +49,8 @@ class Handler:
         assert reply is not None and reply is not False, (chr(cmd), aux, payload)
         if self.drops and chr(cmd) == self.drops[0]:
             self.drops.pop(0)
-            mem[771] = 138
-            return 138
+            mem[771] = self.loss_status
+            return self.loss_status
         if self.stale_status and cmd == ord('U'):
             reply = bytearray(reply)
             reply[16] ^= 1
@@ -426,7 +428,7 @@ class Handler:
         xio(2,0,op=70,ch=2)
         meta(6,7,2,2)
         sql("DELETE FROM write_test",135,2)
-        meta(4,7,2,2)
+        meta(4,7,0 if diagnostics else 2,2)
         sql("CREATE TABLE counter(v INTEGER)")
         call(13)
         assert mem[746:748] == [2,16]
@@ -444,7 +446,7 @@ class Handler:
         xio(2,33,op=70)
         sql('UPDATE counter SET v=v+1')
         sql('INSERT INTO counter VALUES(?)',144)
-        meta(4,1,0)
+        meta(4,1,int(diagnostics))
         meta(3,17,1)
         assert call(5,length=16) == b'bc\x9b'
         self.drops = list('UK')
@@ -468,7 +470,7 @@ class Handler:
         meta(6,4,0)
         call(12)
         for ch,loss in [(3,'UU'),(4,'KK'),(5,'TT'),(6,'stale')]:
-            call(3,b'Q:BOOKS\x9b',channel=ch)
+            call(3,b'Q:BOOKS\x9b',channel=ch,mode=16 if diagnostics else 0)
             sql('BEGIN',ch=ch)
             sql('UPDATE counter SET v=v+1',ch=ch)
             if loss == 'stale':
@@ -507,6 +509,57 @@ class Handler:
 
         call(3, b'Q:books\x9b')
         status(0,16)
+        if diagnostics:
+            call(11,b"SELECT 'abcdef'\x9b")
+            assert get(2) == b'ab'
+            xio(2,18,op=70)
+            meta(6,7,18)
+            call(11,b'SELEC 1\x9b')
+            call(13)
+            assert mem[746] == 3
+            meta(4,4,0)
+            meta(4,8,144)
+            meta(5,4,1,b'd=2')
+            call(11,b'DELETE FROM books\x9b',expected=135)
+            xio(5,10,b'd=2,i=2',171)
+            call(13)
+            assert mem[746] == 3
+            meta(5,2,135)
+            meta(5,1,'SQL',b'd=2')
+            xio(2,2,op=70)
+            meta(5,6,0)
+            call(11,b'SELEC 1\x9b',expected=144)
+            meta(5,2,144,b'd=2')
+            call(3,b'Q:absent\x9b',channel=2,expected=170)
+            call(3,b'Q:books\x9b',channel=3,mode=4,expected=146)
+            call(3,b'Q:@Errors\x9b',channel=4)
+            self.drops = ['Y']
+            meta(9,1,'MISSING_DB',b'2',4)
+            assert not self.drops
+            meta(9,2,146,b'3',4)
+            xio(9,1,b'8',171,ch=4)
+            xio(9,1,error=132,ch=4)
+            xio(4,1,error=146,ch=4)
+            call(11,b'SELECT 1\x9b',expected=146,channel=4)
+            call(3,b'Q:books\x9b',channel=2)
+            meta(9,6,0,b'2',4)
+            call(12,channel=2)
+            self.drops = ['U','U']
+            call(3,b'Q:absent\x9b',channel=3,expected=138)
+            meta(9,2,138,b'3',4)
+            call(12,channel=4)
+            assert get(5) == b'cdef\x9b'
+            for ch,code in [(6,128),(7,143)]:
+                call(3,b'Q:books\x9b',channel=ch,mode=16)
+                self.loss_status = code
+                self.drops = ['U'] if code == 128 else ['U','U']
+                call(11,b"SELECT 1\x9b",expected=code,channel=ch)
+                assert not self.drops
+                meta(4,7,4,ch=ch)
+                call(12,channel=ch,expected=144)
+            self.loss_status = 138
+            call(12)
+            call(3,b'Q:books\x9b')
         meta(1,1,'\\N')
         meta(6,1,'books')
         xio(1,op=70)
@@ -823,6 +876,8 @@ class Handler:
             'install': 'Q: INSTALLED',
             'repeat': 'Q: ALREADY INSTALLED',
         }
+        if diagnostics:
+            messages = {**dict.fromkeys((4,8,16), messages['incompatible']), **messages}
         if old_server:
             messages = {'install': messages['incompatible']}
         for attempt, expected in messages.items():
@@ -859,6 +914,13 @@ class Handler:
                 elif cpu.pc == 0xe459:
                     if attempt == 'offline':
                         cpu.y = 138
+                    elif isinstance(attempt, int):
+                        assert mem[0x302] == ord('H')
+                        buf = cpu.WordAt(0x304)
+                        reply = bytearray(loopback.sio(121,ord('H'),0,32))
+                        reply[13] &= ~attempt
+                        mem[buf:buf+32] = reply
+                        cpu.y = 1
                     elif attempt == 'incompatible':
                         buf = cpu.WordAt(0x304)
                         mem[buf:buf+32] = [0]*32
@@ -869,7 +931,7 @@ class Handler:
                 else:
                     cpu.step()
             assert cpu.pc == 0x1234
-            version = '1.6' if confirmed else '1.5' if metadata else '1.1' if legacy_xex else ('1.4.1' if field_mode else '1.3' if navigation else '1.2')
+            version = "1.7" if diagnostics else '1.6' if confirmed else '1.5' if metadata else '1.1' if legacy_xex else ('1.4.1' if field_mode else '1.3' if navigation else '1.2')
             assert screen == [f'FUJI Q: HANDLER V{version}', expected], (attempt, screen)
             assert mem[0x340:0x350] == editor
             if old_server:
@@ -905,10 +967,25 @@ def exercise(catalog):
     if old_server:
         probe.run('', handler=Handler())
         return
+    if diagnostics:
+        cases = [('failed', ('OPEN ERROR 170', 'Database unavailable'))]
+        if '--noalias' not in sys.argv:
+            cases.extend([('trap', ('TRAPPED 144', 'SQL,Table not found')),
+                          ('nontrap', ('STATE 3', 'Table not found'))])
+            if writes:
+                cases.append(('changes', ('ROWS 1 ID 9223372036854775807', 'ROWS 0 ID \\N')))
+        for name, expected in cases:
+            program = (root/f'examples/atari/q/{name}.bas').read_text()
+            handler = Handler()
+            text,_,_ = probe.run(program+'RUN',handler=handler)
+            print(text, ''.join(handler.calls))
+            assert all(item in text for item in expected) and 'ERROR-' not in text
+        if '--noalias' in sys.argv:
+            return
     probe.run('', handler=NativeHandler())
     if writes and confirmed:
         for name,expected in [('write',('TX 1 CLOSE 0','SNAPSHOT 5','OWN 10','PEER BEFORE 5','OUTCOME 1','PEER AFTER 10')),
-                              ('rollback',('ROLLBACK 7','CLOSE 7','DENIED 135','OUTCOME 2'))]:
+                              ('rollback',('ROLLBACK 7','CLOSE 7','DENIED 135',"OUTCOME 0" if diagnostics else "OUTCOME 2"))]:
             handler = Handler()
             program = (root/f'examples/atari/q/{name}.bas').read_text()
             text,_,_ = probe.run(program+'RUN',handler=handler)
@@ -923,7 +1000,7 @@ def exercise(catalog):
 40 PRINT "TRANSPORT ";PEEK(195)
 50 XIO 69,#1,4,7,"Q:":INPUT #1;O:PRINT "OUTCOME ";O
 60 END
-RUN''',handler=handler)
+RUN'''.replace(",12,32,",",12,48," if diagnostics else ",12,32,"),handler=handler)
         print(text,''.join(handler.calls))
         assert 'TRANSPORT 138' in text and 'OUTCOME 4' in text and not handler.drops
         return
@@ -1061,6 +1138,9 @@ def main():
         env = {k:v for k,v in os.environ.items() if not k.startswith('FUJINET_')}
         env.update(FUJINET_QUERY_ARCHIVE_DB=str(archive), FUJINET_CONSOLE_DB=str(books),
                    FUJINET_CONSOLE_ROOT=str(catalog), FUJINET_DEMO_DB=str(Path('demo.db').resolve()))
+        if '--noalias' in sys.argv:
+            env = {k:v for k,v in env.items() if not k.startswith('FUJINET_')}
+            env['FUJINET_QUERY_ERRORS'] = '1'
         if writes:
             env['FUJINET_QUERY_WRITES'] = 'disposable'
         if '--console-only' in sys.argv:

@@ -4,7 +4,7 @@
 
 ## Current checkpoint
 
-M0 reviewed in [00013](../chat_to_chat/00013-chatgpt.md). M2b accepted in [00020](../chat_to_chat/00020-chatgpt.md). M2c accepted in [00023](../chat_to_chat/00023-chatgpt.md). M2d accepted in [00025](../chat_to_chat/00025-chatgpt.md). [M3a](q-cio-m1.md#m3a-confirmed-direct-sql) implemented for [review](../chat_to_chat/00026-codex.md). Stop before M3b. M4 BASIC edits default to current storage class. M5 logical chunks can span pages. Observe async outcomes before competing META in M6.
+M0 reviewed in [00013](../chat_to_chat/00013-chatgpt.md). M2b accepted in [00020](../chat_to_chat/00020-chatgpt.md). M2c accepted in [00023](../chat_to_chat/00023-chatgpt.md). M2d accepted in [00025](../chat_to_chat/00025-chatgpt.md). [M3a](q-cio-m1.md#m3a-confirmed-direct-sql) accepted in [00027](../chat_to_chat/00027-chatgpt.md). [M3b](q-cio-m1.md#m3b-diagnostics) awaits [review](../chat_to_chat/00028-codex.md). Stop before M3c. M4 BASIC edits default to current storage class. M5 logical chunks can span pages. Observe async outcomes before competing META in M6.
 
 ## Repository and safety boundaries
 

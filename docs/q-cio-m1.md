@@ -1,6 +1,6 @@
-# Q: M1 through M3a • PC profile • wire 2.0
+# Q: M1 through M3b • PC profile • wire 2.0
 
-2026-12-21. This page fixes the implemented subset of the [allocation draft](q-cio-m0-abi.md). [M0 decisions](../chat_to_chat/00013-chatgpt.md) govern future work. [Boot, BASIC example and rebuild](../examples/atari/q/README.md).
+2026-12-22. This page fixes the implemented subset of the [allocation draft](q-cio-m0-abi.md). [M0 decisions](../chat_to_chat/00013-chatgpt.md) govern future work. [Boot, BASIC example and rebuild](../examples/atari/q/README.md).
 
 ## Handler v1.1 compatibility update
 
@@ -8,11 +8,44 @@ The loader reports installation or failure through CIO channel 0 and restores it
 
 ## Host surface
 
-Handler v1.6 maps IOCB n directly to transport slot n. Leave occupied IOCBs alone, including the editor on #0. Q: and Q1: are equivalent. Fold only ASCII A–Z in the logical name, then validate `[a-z][a-z0-9_]{0,15}`. The books alias requires FUJINET_CONSOLE_DB. The optional archive alias requires an additional absolute path in FUJINET_QUERY_ARCHIVE_DB. Preserve path spelling. No default, fallback, host paths in requests, implicit creation, manager or managed-name selection. A matching managed filename ignoring ASCII case blocks that alias at OPEN. Only mode 12 and flags 0–3 or 32–35. Mask 32 selects field text. Bit 0 enables sequential reads. Bit 1 forces read-only. Read-only unless confirmed OPEN and the server both permit writes. Commands 3, 5, 7, 9, 11, 12, 13, POINT 37, NOTE 38, NAV 64, selectors 65–68, META 69, CONFIG 70 and SPECIAL 72 with AUX 2,0 and empty Q: or Q1: suffix. Other approved allocations remain reserved.
+Handler v1.7 maps IOCB n directly to transport slot n. Leave occupied IOCBs alone, including the editor on #0. Q: and Q1: are equivalent. Fold only ASCII A–Z in the logical name, then validate `[a-z][a-z0-9_]{0,15}`. The books alias requires FUJINET_CONSOLE_DB. The optional archive alias requires an additional absolute path in FUJINET_QUERY_ARCHIVE_DB. Preserve path spelling. No default, fallback, host paths in requests, implicit creation, manager or managed-name selection. A matching managed filename ignoring ASCII case blocks that alias at OPEN. Only mode 12 and flags 0–3, 16–19, 32–35 or 48–51. Mask 32 selects field text. Bit 0 enables sequential reads. Bit 1 forces read-only. Read-only unless confirmed OPEN and the server both permit writes. Commands 3, 5, 7, 9, 11, 12, 13, POINT 37, NOTE 38, NAV 64, selectors 65–68, META 69, CONFIG 70 and SPECIAL 72 with AUX 2,0 and empty Q: or Q1: suffix. Other approved allocations remain reserved.
 
 The complete materialized result stays on the worker. A nonempty result first selects row 1. Successful SELECT replaces it and resets the delivered position. Failed SQL retains the preceding row and offset. Explicit exhaustion gives boundary 144. Empty result gives sticky EOF 136. No SQL parameters. The tested CSV escaping and numeric formats follow the allocation draft. GET and INPUT share the byte position. ATASCII $9B submits printable SQL and terminates each returned row. Use CONTROL ABANDON to discard a partial or poisoned upload. The handler owns cursor advancement, so a replayed page never consumes anything on the peripheral.
 
 DVSTAT reports SQL state in v1.5 and last terminal request state in earlier versions, local flags and prepared unread bytes. In this subset bits 6 and 7 latch together at row completion. Before the first GET the handler has no prepared bytes. A call to STATUS may report zero without EOF. The final-page bit is distinct from consumption. On SQL failure the old result flags remain usable. The 2.0 channel accepts a new operation after synchronous completion. No async observation contract is advertised.
+
+## M3b diagnostics
+
+This section takes precedence over the historical profiles below. See [BASIC examples and property numbers](../examples/atari/q/README.md#handle-sql-errors). v1.7 requires all $1FFF and eight slots before START. H reports facilities independently of permission. T2 and unmarked T10 retain their existing behavior including classification of denied writes. Marked T10 carries flags, a zero byte, then the alias. The marker is unambiguous because a valid alias cannot begin with NUL. Only marked clients get the new semantics.
+
+|Operation|v1.7 behavior|
+|---|---|
+|OPEN and CONFIG SET|Flags 1,2,16,32 in combination. Permission stays fixed. Changing only 16 leaves rendering and cursor untouched. CONFIG GET and META 6,7 include effective 16.|
+|EXECUTE|U+30 terminal 2 or 3. U+60 is 1 success, 2 definite SQL failure, 0 request rejected before acceptance, or 4 uncertain. K still required on writable channels including rejection. DVSTAT 746 and META 4,7 track accepted SQL independently.|
+|META 4|Seven-byte descriptor only. Properties 1–5 and 7–9. Saved count 6 returns 146.|
+|META 5|Descriptor, one observation byte, optional lowercase d=1 or d=2 and required i=1 for property 10 only. Separate keys with comma.|
+|META 9|Descriptor, observation byte, bare decimal slot digit and optional ,i=1 for detail. Only on @errors. Use this instead of d=3.|
+|CONTROL 72|2,0 ABANDON unchanged. Clear 3,0 unavailable (146).|
+
+Observation byte 0 uses worker state. 1 indicates local success and suppresses stale evidence. 128–255 give the handler's native observation, with no invented engine code. Values 2–127 are invalid. Byte +14 in the existing parking area holds the ordinary status and +15 the latest OPEN status. No per-byte SIO. The worker owns the last request and accepted SQL on each connection. A handler-only failure can supply only a native summary. Errors raised wholly within BASIC or CIO before reaching Q cannot update those records. Inspection including bad META and STATUS preserves the evidence. Successful ordinary operations clear request errors. A rejected EXECUTE preserves the previous SQL and reports its own request error. A definite engine failure replaces SQL history, leaves old data intact and clears request diagnostics. CLOSE releases the connection stores.
+
+OPEN #2,12,0,"Q:@ERRORS" accepts ASCII case variants and also allows forced read-only. It consumes a slot without a SQLite connection. Only STATUS, META 9, reply reads, ABANDON and CLOSE apply. Each attempted Q OPEN replaces the target IOCB's history, including local validation failures. Closing a different endpoint leaves that record available. Fresh START clears the worker records and warm reset clears local observations. With no configured alias, FUJINET_QUERY_ERRORS=1 explicitly enables the service on an available $79. Without a reachable service no online diagnostic is possible.
+
+Execution success and has_result are unknown before SQL. On a definite failure both are 0. Successful non-row SQL has success 1 and has_result 0. Empty SELECT has both 1. Direct changes apply only to successful DML, including zero. The insert hook records the signed rowid of an actual insert in that execution, including repeated numeric values. Ignored inserts and WITHOUT ROWID have no ID. Counts exclude cascades. DDL, SELECT and transaction control have neither value. Milliseconds are elapsed worker microseconds rounded down, excluding transport. Error code and message are unknown except on definite failure. Unknown scalars use \N. Transaction effects can still roll back. On lost execution observation only 4,7 (4) and 4,1 (\N) remain available locally. Never replay under a new identity.
+
+Mask 16 suppresses a definite observed SQL failure only after the required confirmation. Authorization including SQLite authorizer denial, unsupported SQL forms, parameters, quota admission and transport failures remain trapping. Genuine engine failures such as syntax errors, missing tables, lock contention and constraints are eligible. Writable storage uncertainty retains the M3a fence. SQLite primary and extended codes come from the failure site when available. Synthetic denials have neither.
+
+|Symbol|Native status and meaning|
+|---|---|
+|SQL, CONSTRAINT, BUSY, INTERRUPTED, STORAGE|144 engine failure, constraint, lock or pending operation, interrupted SQL, storage failure|
+|REQUEST, POLICY, QUOTA|144 local request, restricted statement, size limit|
+|ARGUMENT, PERMISSION, UNSUPPORTED|132 invalid argument, 135 denied, 146 unavailable|
+|EOF, TRUNCATED|136 exhausted, 137 short buffer if observed|
+|FULL|162 storage full|
+|MISSING, MISSING_DB, RANGE|170 missing selection or database, 171 invalid position|
+|TRANSPORT|Other observed native link status retained|
+
+Text is sanitized to fixed summaries. SQL, paths and identifiers are withheld. A source message of at least 128 bytes sets truncated. The validator stops on the first error. One detail is rendered on demand from the summary with unknown row and column, below both 32 records and 8192 encoded bytes. Validation complete is 0 on failure, unknown without error. Count and available are 0 or 1. Detail index outside available records gives 171. Scalars and CSV detail use normal escaped text and one $9B. [Review measurements](../chat_to_chat/00028-codex.md).
 
 ## M3a confirmed direct SQL
 
@@ -133,7 +166,7 @@ On eviction retain the successful sequence, page, absolute page offset, delivere
 
 ## Fixed wire exchanges
 
-Atari SIO $79 unit 1, little-endian. No changes to v0/v1. Discovery H reads 32 bytes, AUX zero. Bytes 0..1 QD, 2..3 major/minor 2,0, 4..11 challenge, 12..19 capabilities $03FF (table below), 20 eight slots, 21 zero, 22..23 max frame 256, 24..29 service 1.0.0 as u16 triples, 30..31 minimum minor 0. v1.1 accepts the original $03 subset and always uses slot zero. v1.2 requires $07 and eight slots. v1.3 requires $0F and eight slots before START. v1.4 requires $7F and eight slots before START. v1.5 requires $01FF and eight slots before START. v1.6 requires $03FF and eight slots. No support inferred from version alone.
+Atari SIO $79 unit 1, little-endian. No changes to v0/v1. Discovery H reads 32 bytes, AUX zero. Bytes 0..1 QD, 2..3 major/minor 2,0, 4..11 challenge, 12..19 capabilities $1FFF (table below), 20 eight slots, 21 zero, 22..23 max frame 256, 24..29 service 1.0.0 as u16 triples, 30..31 minimum minor 0. v1.1 accepts the original $03 subset and always uses slot zero. v1.2 requires $07 and eight slots. v1.3 requires $0F and eight slots before START. v1.4 requires $7F and eight slots before START. v1.5 requires $01FF and eight slots before START. v1.6 requires $03FF and eight slots. No support inferred from version alone.
 
 |H mask|Feature|First handler|
 |---|---|---|
@@ -147,6 +180,9 @@ Atari SIO $79 unit 1, little-endian. No changes to v0/v1. Discovery H reads 32 b
 |$80|Read-only META subset|v1.5|
 |$0100|Text CONFIG|v1.5|
 |$0200|Confirmed OPEN and direct SQL contract|v1.6|
+|$0400|Execution and request diagnostics|v1.7|
+|$0800|Optional nontrapping SQL|v1.7|
+|$1000|Failed OPEN inspection|v1.7|
 
 T writes one complete operation per frame, AUX = DBYT = 32..256. Common header offsets follow.
 
@@ -166,7 +202,7 @@ T writes one complete operation per frame, AUX = DBYT = 32..256. Common header o
 * POSITION 7 carries exactly one u32le record, header offset zero. No suffix, relative action, EOL or descriptor on the wire. The Atari adapter resolves all moves to absolute targets, including sequential advancement. The worker checks range and reads the typed row by stored offset. It renders into a bounded candidate before swapping publication. A range error returns service class 11. Failed selection retains the prior successful stream and snapshot. Versions remain wire 2.0 and service 1.0.0. Legacy clients send no POSITION.
 * T68 is selector-only APPEND, 1–224 printable bytes per handler transfer at the current staged offset. An inline nonempty suffix uses the same path. Never mix with SQL APPEND 8 or EXECUTE 4. XIO 68 initially arms local state only. Its final EOL flushes and commits as T67 with target minus one. XIO 65–67 commit as T65–67. The body is the logical record u32le followed by AUX1 and AUX2, offset zero. No EOL or identifier text in the commit. Empty suffixes omit staging. Validate and render before swapping. A completed rejected list is discarded. Invalid bytes or overflow during collection poison input until ABANDON or CLOSE. Uncertain transport invalidates its slot.
 * U reads a 64-byte status with AUX slot. Header identity as above. Byte 30 is 1 busy, 2 success, 3 failed. Ignore other body fields while busy. At terminal, offsets 20/24/28 contain staged length, published row length including EOL and 32. Byte 31 uses draft service classes. Offsets 32 flags, 33 effective flags (mask 2 read-only, mask 1 sequential, mask 32 field text), 34..35 result publication for T10 clients, otherwise zero, 36/40 u32 position/count, 44/46 u16 column/count, 48..55 START echo or zero, 56 SQLite code u32, 60 outcome, 61 minor, 62 u16 effective idle minutes. For a selection, U reports publication position, full row count, starting column 1 and visible column count. These are publication values, not byte-delivery progress. Inspect does not consume data.
-* Y reads 256 bytes, AUX = slot × 4096 + zero-based page + 2048 for temporary output only. Header identifies the **successful EXECUTE, POSITION, selector, META or CONFIG operation that published this row**, even after a later failure. Offset 20 absolute byte offset, 24 total row bytes, 28 actual payload length, 30 final flag. Up to 224 bytes from byte 32, zero padded. No descriptor prefix or FETCH/CONSUME through M3a. The row is immutable until replacement, expiry, CLOSE or START. Preserve the successful identity independently from U. The host retries the same SIO transfer once on transport failure except BREAK.
+* Y reads 256 bytes, AUX = slot × 4096 + zero-based page + 2048 for temporary output only. Header identifies the **successful EXECUTE, POSITION, selector, META or CONFIG operation that published this row**, even after a later failure. Offset 20 absolute byte offset, 24 total row bytes, 28 actual payload length, 30 final flag. Up to 224 bytes from byte 32, zero padded. No descriptor prefix or FETCH/CONSUME through M3b. The row is immutable until replacement, expiry, CLOSE or START. Preserve the successful identity independently from U. The host retries the same SIO transfer once on transport failure except BREAK.
 * K accepts a 32-byte confirmation for the last completed request with matching first 20 bytes, 20..29 zero, 30 action 1, 31 zero. Required for writable EXECUTE, optional otherwise. No cancellation or asynchronous capabilities. Last exact T bytes and terminal outcome persist until superseded. Reject stale identities and modified duplicates. See the M3a replay rules above.
 
 ## Typed storage and budgets

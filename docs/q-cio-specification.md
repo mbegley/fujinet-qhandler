@@ -1,8 +1,8 @@
 # Q: Atari CIO database handler — implementation specification
 
-2026-12-20 | Agreed design with [M0 review decisions](../chat_to_chat/00013-chatgpt.md). Only the [M1 through M3a subset](q-cio-m1.md) has been implemented.
+2026-12-20 | Agreed design with [M0 review decisions](../chat_to_chat/00013-chatgpt.md). Only the [M1 through M3b subset](q-cio-m1.md) has been implemented.
 
-The [M3a profile](q-cio-m1.md#m3a-confirmed-direct-sql) adds separately authorized disposable writes and transactions with confirmed execution and local UNKNOWN recovery. RETURNING and full diagnostics remain deferred. Permission is fixed at OPEN.
+The [M3a profile](q-cio-m1.md#m3a-confirmed-direct-sql) adds separately authorized disposable writes and transactions with confirmed execution and local UNKNOWN recovery. [M3b](q-cio-m1.md#m3b-diagnostics) adds execution and request diagnostics, optional nontrapping SQL and failed OPEN inspection on @errors. RETURNING remains deferred. Permission is fixed at OPEN.
 
 The [M2d profile](q-cio-m1.md#m2d-metadata-and-configuration) defines the accepted read-only subset. A partially delivered ordinary row can be reformatted between completed CIO calls. Pending input, active temporary streams and unresolved transfers block changes. See the profile for last SQL state versus terminal wire status.
 

@@ -9,7 +9,7 @@ DCB = $300
 vectors:
     .word open-1, close-1, get-1, put-1, status-1, special-1
     jmp warm
-    .byte "FUJIQ",$16  ; installer signature, independent of wire version
+    .byte "FUJIQ",$17  ; installer signature, independent of wire version
 install:
     stx slot
     lda DOSINI
@@ -43,6 +43,10 @@ chain:
     lda #0
     sta ready
     sta owner
+    ldx #127
+:   sta parked,x
+    dex
+    bpl :-
     lda MEMLO+1
     cmp #>(endcode+255)
     bcc checkbase
@@ -89,7 +93,9 @@ existing:
 ; A zero owner denotes a free channel. CIO gives X as an IOCB offset.
 open:
     jsr tryopen
+    ldx $2e
     tya
+    sta parked+15,x
     bpl :+
     ; Rev C can leave a failed OPEN assigned to the IOCB.
     ldx $2e
@@ -126,7 +132,7 @@ tryopen:
     cmp #12
     jne invalid
     lda $2b
-    and #$dc
+    and #$cc
     jne unsupported
     jsr pathlimit
     cmp #4
@@ -181,6 +187,7 @@ named:
     sta parked,x
     sta parked+11,x
     sta parked+13,x
+    sta parked+14,x
     sta parked+12,x
     sta identity+16
     sta identity+17
@@ -198,21 +205,29 @@ named:
     sta offset
     sta offset+1
     sta skip
+    sta frame+33       ; diagnostic OPEN marker
     lda mode
     sta frame+32
     ldx namelen
 :   lda dbname-1,x
-    sta frame+32,x
+    sta frame+33,x
     dex
     bne :-
     ldx namelen
+    inx
     inx
     lda #Q_OPEN_CONFIRMED
     jsr request
     jmi return
     lda reply+33
     sta mode
-    lda $2e
+    lda dbname
+    cmp #'@'
+    bne :+
+    ldx active
+    lda #$80
+    sta parked+12,x
+:   lda $2e
     ora #1
     sta owner
     lda #16
@@ -257,7 +272,15 @@ special:
     cmp owner
     jne notopen
     jsr dispatch
-    lda #12
+    lda $22
+    cmp #Q_META
+    beq :+
+    cmp #Q_NOTE
+    beq :+
+    ldx active
+    tya
+    sta parked+14,x
+:   lda #12
     sta $2a
     lda mode
     sta $2b
@@ -308,7 +331,14 @@ dispatch:
     lda valid
     beq localOutcome
     lda $22
-    cmp #Q_NOTE
+    ldx active
+    ldy parked+12,x
+    bpl :+
+    cmp #Q_META
+    beq :+
+    cmp #Q_CONTROL
+    jne unsupported
+:   cmp #Q_NOTE
     jeq note
     cmp #Q_CONTROL
     beq controlcmd
@@ -584,6 +614,33 @@ inspect:
     sta cursor
     jsr prefix
     ldx #7
+    pha
+    lda $22
+    cmp #Q_META
+    bne noHint
+    lda $2a
+    cmp #Q_DIAGNOSTIC
+    beq requestHint
+    cmp #Q_FAILED_OPEN
+    bne noHint
+    pla
+    pha
+    and #7
+    asl
+    asl
+    asl
+    asl
+    tax
+    lda parked+15,x
+    jmp hint
+requestHint:
+    ldx active
+    lda parked+14,x
+hint:
+    sta frame+39
+    ldx #8
+noHint:
+    pla
 suffix:
     cmp #155
     beq descriptor
@@ -650,10 +707,12 @@ descriptor:
     cmp #1
     jeq park
     lda mode
-    cmp reply+33
+    eor reply+33
+    and #33
+    ldx reply+33
+    stx mode
+    cmp #0
     jeq ok
-    lda reply+33
-    sta mode
     lda flags
     and #6
     cmp #4
@@ -831,9 +890,22 @@ unsupported:
 
 ; Direct BASIC PRINT can bypass CIOV and leave ICIDNO pointing elsewhere.
 put:
+    cmp #155
+    beq putByte
+    jsr putByte
+    pha
+    ldx active
+    tya
+    sta parked+14,x
+    pla
+    rts
+putByte:
     sta saved
     txa
     jsr choose
+    ldx active
+    lda parked+12,x
+    jmi unsupported
     lda valid
     jeq lost
     ldx active
@@ -910,12 +982,18 @@ submit:
     sta staged+1
     sta cursor
     lda valid
-    beq uncertain
+    jeq uncertain
     lda reply+60
-    clc
+    bne :+
+    lda reply+30
+    cmp #3
+    jne badOutcome
+    beq receipt
+:   clc
     adc #1
     cmp reply+30
-    bne badOutcome
+    jne badOutcome
+receipt:
     lda mode
     and #2
     bne observed
@@ -944,6 +1022,10 @@ submit:
     sta reply+32
 observed:
     ldx active
+    lda #0
+    sta parked+14,x
+    lda reply+60
+    jeq sqlerror
     lda reply+30
     sta parked+11,x
     lda flags
@@ -954,8 +1036,12 @@ observed:
     ora flags
     sta flags
     cpy #1
-    jne sqlerror
-    lda reply+34
+    beq :+
+    lda mode
+    and #Q_NONTRAP
+    jne written
+    jmp sqlerror
+:   lda reply+34
     jeq written
     jsr publish
     jmp written
@@ -1016,6 +1102,16 @@ get:
     ldx active
     lda valid
     jeq localRead
+    lda parked,x
+    jmi getByte
+    jsr getByte
+    pha
+    ldx active
+    tya
+    sta parked+14,x
+    pla
+    rts
+getByte:
     lda parked,x
     cmp #64
     bne :+
@@ -1299,8 +1395,8 @@ start:
     cmp #255
     jne unsupported
     lda reply+13
-    and #3
-    cmp #3
+    and #>Q_REQUIRED_CAPS
+    cmp #>Q_REQUIRED_CAPS
     jne unsupported
     lda #Q_VERSION
     sta identity
@@ -1314,6 +1410,7 @@ start:
     dex
     bpl :-
     inc frame+34
+    inc frame+36
     inc frame+36
     inc frame+36
     inc frame+36
@@ -1403,6 +1500,10 @@ terminal:
     cpx #Q_FIELD
     jcs invalid
     lda #1
+:   cmp #14
+    bne :+
+    ldy #162
+    rts
 :   cmp #12
     jeq unsupported
     cmp #3
