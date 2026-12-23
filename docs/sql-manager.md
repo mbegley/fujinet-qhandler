@@ -257,7 +257,7 @@ sql.rows_affected
 rollback
 ```
 
-Replace `rollback` with `commit` only when you want to keep the transaction. A Q: SAVE on another connection does not refresh SQL Manager results. Requery to see committed changes and resolve any stale-value conflicts before retrying a save. Finish a transaction before using `.save`, `.save_all` or switching databases. SQL rollback does not discard pending in-memory edits. Rerun a SELECT to see changes from direct SQL.
+Replace `rollback` with `commit` only when you want to keep the transaction. A Q: SAVE on another connection leaves SQL Manager results unchanged. [Q: RELOAD](../examples/atari/q/README.md#reload-a-query) refreshes only its own CIO channel. In SQL Manager, keep any edits you need before replacing a result. Requery to see committed changes and resolve any stale-value conflicts before retrying a save. Finish a transaction before using `.save`, `.save_all` or switching databases. SQL rollback does not discard pending in-memory edits. Rerun a SELECT to see changes from direct SQL.
 
 ## Manage databases
 

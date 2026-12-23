@@ -1,6 +1,6 @@
 # Q: Atari CIO database handler — implementation specification
 
-2026-12-20 | Agreed design with [M0 review decisions](../chat_to_chat/00013-chatgpt.md). Only the [M1 through M3c subset](q-cio-m1.md) has been implemented.
+2026-12-20 | Agreed design with [M0 review decisions](../chat_to_chat/00013-chatgpt.md). Only the [M1 through M4c PC subset](q-cio-m1.md) has been implemented.
 
 The [M3a profile](q-cio-m1.md#m3a-confirmed-direct-sql) adds separately authorized disposable writes and transactions with confirmed execution and local UNKNOWN recovery. [M3b](q-cio-m1.md#m3b-diagnostics) adds execution and request diagnostics, optional nontrapping SQL and failed OPEN inspection on @errors. [M3c](q-cio-m1.md#m3c-managed-databases) implements managed names, catalog lifecycle with cross-interface ownership, and system discovery on the PC. RETURNING remains deferred. Permission is fixed at OPEN.
 
@@ -66,7 +66,7 @@ Result is a materialized ordered snapshot, including staged edits. External writ
 
 Successful row-producing query replaces clean snapshot (even zero rows); failed/non-result statement preserves old snapshot and all cursors. Reject replacement/RELOAD while any dirty rows; preflight before mutating RETURNING can step. Retain previous result if construction/quota/SQL failure. No silent eviction, save or discard. On success reset selection/projection/streams: nonempty row 1 column 1 byte 0; zero rows index/column 0, EOF true; zero-row result still has labels/count. Empty is not no result.
 
-RELOAD re-executes the statement that created the active snapshot, with its original binding values, not the last SQL command. Reject busy/dirty/unfinished stream, preserve existing config and snapshot on failure, replace atomically and reset to first row (or empty state) on success. Only replay safe read queries: never reexecute mutating RETURNING as a reload; expose reload eligibility and reject unsafe origin. This safety guard is an implementation interpretation to review at ABI gate. No individual row reload in initial scope. Application restores meaningful selection from stable key itself; ordinal after reload may mean another record.
+RELOAD re-executes the statement that created the active snapshot, with its original binding values, not the last SQL command. Reject busy/dirty/unfinished stream, preserve existing config and snapshot on failure, replace atomically and reset to first row (or empty state) on success. Only replay safe read queries: never reexecute mutating RETURNING as a reload; expose reload eligibility and reject unsafe origin. The PC profile retains the original read text. Parameters remain unsupported. META exposes compact SQL with comments removed and quoted text intact. No individual row reload in initial scope. Application restores meaningful selection from stable key itself; ordinal after reload may mean another record.
 
 Record, projected column and bind indices are one-based. Byte positions are zero-based. The Atari NOTE/POINT ABI approved for M2 is uniform across languages. R occupies AUX3 and the low seven bits of AUX4. Reject AUX4 bit 7. B occupies AUX5. N=R+B*32768. Validate an integer 1..8388607 in the caller before packing because BASIC silently truncates B=256 to zero. Use variables, never negative low words or literal POINT operands. One million uses R=16960 and B=30.
 
@@ -132,7 +132,7 @@ Stream writes replace (empty staging) or append (original plus chunks); pin targ
 
 ## 7. Editing and persistence (31–39)
 
-[M4a implementation](q-cio-m1.md#m4a-local-edits) covers local escaped-text edits, typed equality, dirty metadata, guarded close and revert on ordinary snapshots including read-only connections. A changed current publication restarts at byte zero. Equal edits preserve the cursor. Sequential final EOL revokes positional edit/revert authority until successful explicit NAV, POINT or a fresh result. REVERT ALL preserves deferred position and EOF. [M4b persistence](q-cio-m1.md#m4b-confirmed-saves) uses single-execution identity capture, confirmed saves and a replacement baseline spool. RESULT and RECORD writable mean at least one eligible field anywhere in the full nonempty scope. COLUMN 3,17 remains offset and 3,18 reports a structural reason. Static validation reports full-result column numbers. A successful save reconciles actual stored values across shared occurrences without refreshing computed values or membership. RELOAD remains gated at M4c and native binary mode comes later.
+[M4a implementation](q-cio-m1.md#m4a-local-edits) covers local escaped-text edits, typed equality, dirty metadata, guarded close and revert on ordinary snapshots including read-only connections. A changed current publication restarts at byte zero. Equal edits preserve the cursor. Sequential final EOL revokes positional edit/revert authority until successful explicit NAV, POINT or a fresh result. REVERT ALL preserves deferred position and EOF. [M4b persistence](q-cio-m1.md#m4b-confirmed-saves) uses single-execution identity capture, confirmed saves and a replacement baseline spool. RESULT and RECORD writable mean at least one eligible field anywhere in the full nonempty scope. COLUMN 3,17 remains offset and 3,18 reports a structural reason. Static validation reports full-result column numbers. A successful save reconciles actual stored values across shared occurrences without refreshing computed values or membership. [M4c](q-cio-m1.md#m4c-reload-and-sql-history) adds explicit whole-result RELOAD and channel-local SQL history. Native binary mode comes later.
 
 For M4, ordinary BASIC EDIT input defaults to the current actual storage class including staged changes. Numeric-looking text remains text. Existing NULL needs explicit type. Invalid conversion leaves overlay and position intact. Preserve explicit type overrides, BLOB/raw and canonical native tuples. Validate a multi-edit before publishing any field. BIND remains explicitly typed.
 
@@ -147,10 +147,10 @@ REVERT_FIELD/REVERT current/REVERT_ALL restore last saved snapshot baseline, not
 Single META XIO, AUX1 category, AUX2 property, optional Q: suffix selector; returns temporary response via INPUT/GET, consumes no normal stream; preserve execution diagnostics and prior cursors. Boolean 1/0, unknown distinct. Symbolic predicate names with ? are conceptual, not BASIC identifiers. Use bounded temporary response and pagination for large lists.
 | Category | Required properties (symbolic) |
 |---|---|
-| RESULT | count, index, empty, eof, dirty, dirty_count, dirty_rows, editable, writable, reload eligibility |
+| RESULT | count, index, empty, eof, dirty, dirty_count, dirty_rows, editable, writable, reload eligibility, full column count, result SQL |
 | RECORD | index, size/raw vs serialized, dirty, editable, writable, end |
 | COLUMN | count, names, index, remaining, name, declared_type, actual_type, nullable, null, length, serialized_length, bytes_remaining, end, dirty, editable, writable, write_error |
-| EXECUTION | success, affected_rows, applicable last_insert_id, has_result, elapsed time, saved_count, outcome, error metadata |
+| EXECUTION | success, affected_rows, applicable last_insert_id, has_result, elapsed time, saved_count, outcome, error metadata, execution SQL |
 | ERRORS | symbol/code, message, SQLite primary/extended code, diagnostics count/available/truncated/validation_complete, indexed detail; request vs execution vs failed OPEN |
 | CHANNEL | database, state, busy, transaction, can_close, read_only, configuration |
 | RESOURCE | max_rows/columns/field_bytes/row_bytes/snapshots, active snapshots, memory_limit/used/free, storage_free; snapshot memory/storage/edit bytes and storage type |

@@ -9,7 +9,7 @@ DCB = $300
 vectors:
     .word open-1, close-1, get-1, put-1, status-1, special-1
     jmp warm
-    .byte "FUJIQ",$1a  ; installer signature, independent of wire version
+    .byte "FUJIQ",$1b  ; installer signature, independent of wire version
 install:
     stx slot
     lda DOSINI
@@ -217,7 +217,7 @@ named:
     ldx namelen
     inx
     inx
-    lda #Q_OPEN_SAVE
+    lda #Q_OPEN_RELOAD
     jsr request
     jmi return
     lda reply+33
@@ -287,6 +287,8 @@ special:
     cmp #Q_SAVE
     beq :+
     cmp #Q_SAVE_ALL
+    beq :+
+    cmp #Q_RELOAD
     beq :+
     ldx active
     tya
@@ -373,7 +375,7 @@ dispatch:
     beq checkclose
     cmp #Q_EDIT
     jcc unsupported
-    cmp #Q_RELOAD
+    cmp #Q_RELOAD+1
     jcc selection
     jmp unsupported
 checkclose:
@@ -793,7 +795,7 @@ arguments:
 :   cmp #Q_EDIT
     bcc needrow
     cmp #Q_SAVE_ALL
-    beq path
+    bcs path
     cmp #Q_REVERT
     bne requireSelection
     lda $2a
@@ -817,7 +819,11 @@ path:
     jne invalid
     lda $2a
     jne invalid
-    jmp empty
+    cpx #Q_RELOAD
+    jne empty
+    ldx #0
+    lda #Q_RELOAD
+    jmp mutation
 :   cpx #Q_SELECT_LIST
     bne inline
     cmp #155
@@ -1175,7 +1181,7 @@ receipt:
     lda mode
     and #2
     bne observed
-    ; K confirms this exact terminal mutation, including failures.
+    ; K confirms this exact terminal request, including failures.
     tya
     pha
     lda #0
@@ -1230,7 +1236,10 @@ mutationDone:
     jeq written
     lda identity+3
     cmp #Q_EXECUTE
+    beq refresh
+    cmp #Q_RELOAD
     bne :+
+refresh:
     jsr authorize
 :
     jsr publish
@@ -1593,8 +1602,8 @@ start:
     cmp #255
     jne unsupported
     lda reply+15
-    and #1
-    cmp #1
+    and #3
+    cmp #3
     jne unsupported
     lda #Q_VERSION
     sta identity
@@ -1608,7 +1617,7 @@ start:
     dex
     bpl :-
     inc frame+34
-    lda #10
+    lda #11
     sta frame+36
     lda #Q_START
     ldx #8

@@ -1,4 +1,4 @@
-# Q: M1 through M4b • PC profile • wire 2.0
+# Q: M1 through M4c • PC profile • wire 2.0
 
 2026-12-23. This page fixes the implemented subset of the [allocation draft](q-cio-m0-abi.md). [M0 decisions](../chat_to_chat/00013-chatgpt.md) govern future work. [Boot, BASIC example and rebuild](../examples/atari/q/README.md).
 
@@ -8,12 +8,50 @@ The loader reports installation or failure through CIO channel 0 and restores it
 
 ## Host surface
 
-Handler v1.10 maps IOCB n directly to transport slot n. Leave occupied IOCBs alone, including the editor on #0. Q: and Q1: are equivalent. Fold only ASCII A–Z in the logical name, then validate `[a-z][a-z0-9_]{0,15}`. The books alias requires FUJINET_CONSOLE_DB. The optional archive alias requires an additional absolute path in FUJINET_QUERY_ARCHIVE_DB. Preserve path spelling. No default, fallback, host paths in requests or implicit creation. Managed names require explicit operator configuration. A matching managed filename ignoring ASCII case blocks that alias at OPEN. Only mode 12 and flags 0–3, 16–19, 32–35 or 48–51. Mask 32 selects field text. Bit 0 enables sequential reads. Bit 1 forces read-only. Read-only unless confirmed OPEN and the server both permit writes. Commands 3, 5, 7, 9, 11, 12, 13, POINT 37, NOTE 38, NAV 64, selectors 65–68, META 69, CONFIG 70, GUARD 71, EDIT 75, EDITFIELDS 76, REVERT 77, SAVE 78, SAVE_ALL 79 and SPECIAL 72 with AUX 2,0 and empty Q: or Q1: suffix. Other approved allocations remain reserved.
+Handler v1.11 maps IOCB n directly to transport slot n. Leave occupied IOCBs alone, including the editor on #0. Q: and Q1: are equivalent. Fold only ASCII A–Z in the logical name, then validate `[a-z][a-z0-9_]{0,15}`. The books alias requires FUJINET_CONSOLE_DB. The optional archive alias requires an additional absolute path in FUJINET_QUERY_ARCHIVE_DB. Preserve path spelling. No default, fallback, host paths in requests or implicit creation. Managed names require explicit operator configuration. A matching managed filename ignoring ASCII case blocks that alias at OPEN. Only mode 12 and flags 0–3, 16–19, 32–35 or 48–51. Mask 32 selects field text. Bit 0 enables sequential reads. Bit 1 forces read-only. Read-only unless confirmed OPEN and the server both permit writes. Commands 3, 5, 7, 9, 11, 12, 13, POINT 37, NOTE 38, NAV 64, selectors 65–68, META 69, CONFIG 70, GUARD 71, EDIT 75, EDITFIELDS 76, REVERT 77, SAVE 78, SAVE_ALL 79, RELOAD 80 and SPECIAL 72 with AUX 2,0 and empty Q: or Q1: suffix. Other approved allocations remain reserved.
 
 The complete materialized result stays on the worker. A nonempty result first selects row 1. Successful SELECT replaces it and resets the delivered position. Failed SQL retains the preceding row and offset. Explicit exhaustion gives boundary 144. Empty result gives sticky EOF 136. No SQL parameters. The tested CSV escaping and numeric formats follow the allocation draft. GET and INPUT share the byte position. ATASCII $9B completes SQL or a staged list or value and terminates each returned row. Use CONTROL ABANDON to discard a partial or poisoned upload. The handler owns cursor advancement, so a replayed page never consumes anything on the peripheral.
 
 DVSTAT reports SQL state in v1.5 and last terminal request state in earlier versions, local flags and prepared unread bytes. In this subset bits 6 and 7 latch together at row completion. Before the first GET the handler has no prepared bytes. A call to STATUS may report zero without EOF. The final-page bit is distinct from consumption. On SQL failure the old result flags remain usable. The 2.0 channel accepts a new operation after synchronous completion. No async observation contract is advertised.
 
+
+## M4c reload and SQL history
+
+[Read-only BASIC listing](../examples/atari/q/reload.bas) · [Usage and recovery](../examples/atari/q/README.md#reload-a-query) · [Review](../chat_to_chat/00036-codex.md). This section extends the earlier profiles. Wire 2.0, service 1.0.0, handler 1.11.0.
+
+### Negotiation and publication
+
+* H bit 25 ($02000000) covers explicit RELOAD and all three new properties. Before START the installer requires H bytes 12–14 = FF and byte 15 masked by 03 = 03, plus the existing geometry checks. START carries 00 00 01 00 0B 00 00 00. No new SIO command.
+* T14 OPEN carries one byte of user flags OR $C0, NUL and the logical name. It requires both marker bits and inherits T13 permissions, edits, saves and diagnostics. T2, T10 and T13 retain prior behavior, including no logical feature 31. T14 META 8,1 with f=31 returns 1 and 8,6 lists 31 even on a read-only connection. Permission and current eligibility are separate.
+* XIO 80,#1,0,0,"Q:" accepts Q1: too. The handler checks both AUX bytes, prefix, immediate EOL and transfer state. T80 uses the standard 32-byte header with the active slot/session/generation and next sequence, flags 3, offset, total and length zero, no payload. Never send SQL on T80. Temporary reply consumption belongs to CIO, as Y reads are replayable and cannot prove consumption to the worker.
+* U+60 is 0 for rejection, 1 for success and 2 for accepted engine failure. U+34 marks ordinary replacement only on success. Writable channels require the existing matching K even for a rejection. Retry only identical bytes at the same identity. A lost or stale terminal or failed confirmation invalidates local access with unknown outcome 4. No durable replay beyond session lifetime. Y returns the new publication under T80 identity on success. Old Y identity and offsets survive definite failure.
+* Busy, poisoned, partial or parked operations block reload. Finish or abandon the transfer first. Invalid AUX or suffix gives 132, no ordinary result 171, special endpoints 146, dirty data anywhere 144 DIRTY. Dirty eligibility stays true. Revert deliberately or save and check the outcome before retrying. The handler traps rejections even with flag 16. Confirmed SQL failures can use flag 16 and STATUS state 3. Always inspect state before treating old rows as fresh.
+
+### History and lexical rules
+
+All three META selectors take an empty suffix. The normal per-endpoint restrictions apply. No cross-channel lookup through @errors or @system.
+
+|Selector|Meaning|
+|---|---|
+|1,10|Structural reload eligibility. False before an ordinary result and for synthetic LIST. True for ordinary materialized reads even with zero rows, edits, EOF, no key or a computed projection.|
+|1,12|Compact original SELECT or other eligible read for the current result. Replaced only on successful ordinary publication.|
+|4,10|Compact most recently accepted user SQL including engine failures and accepted reloads. Rejected requests leave it alone. Accepted saves and catalog operations have no submitted SQLite text. STATUS, META, configuration, navigation and local edits leave history intact.|
+
+Missing SQL is the scalar `\N`. No generated key projection, persistence statements or host paths are added. SQL can contain user-entered private literals, so treat this metadata as channel data. For example, SELECT price FROM books followed by UPDATE books SET price=10 leaves the SELECT at 1,12 and the UPDATE at 4,10. A successful RELOAD puts the SELECT in both, with no affected-row count. A failing accepted SELECT changes only 4,10.
+
+Store at most 4096 printable input bytes. Emit ordinary escaped field text with each backslash doubled and one $9B terminator. The negotiated SQL scalar limit is 8193 encoded bytes including EOL, at most 37 Y pages of 224 payload bytes. Use successive GETs or native counted reads through EOL. Page numbers start at zero and offsets count encoded bytes. ABANDON discards the temporary response without consuming ordinary data. Other META and row limits remain 8192.
+
+The worker preserves the raw read for replay. SQLite prepares that raw input first under the normal authorizer, parameter and single-statement checks. Outside quoted tokens the metadata spelling strips leading/trailing whitespace, collapses space, HT, LF, FF and CR, and separates tokens across removed comments. Vertical tab is not SQL whitespace here. Double delimiters survive in single, double and backtick quotes. Brackets end at the first closing bracket. Backslash has no special SQL quoting role. Line comments run through LF or EOF, block comments through the first closing delimiter or EOF per SQLite, with a bare final `/*` left for SQLite to reject. Unclosed quotes retain the remaining bytes. SQLite decides validity. PRINT remains printable ASCII with ATASCII EOL submission, so a line comment normally consumes the rest of that statement.
+
+Compact spelling supports verb classification. A separate same-length mask blanks comments, whitespace and quoted string contents for source analysis. Original byte positions let the key rewrite insert columns into the validated user statement. If hidden keys alone would push a padded query past 4096 bytes, compact the generated query before preparing it under the same limit. The mask is never executed. Existing conservative grammar and authorization still apply. No changes to SQL Manager parsing.
+
+### Replacement and admission
+
+Reload copies the origin before replacement, uses the same connection and current transaction view, then repeats ordinary validation, source proof, rendering, spool flush and budget checks. No transaction is ended implicitly. A transaction can see its own changes and may retain an older view. It still disables save identity capture. SAVE and REVERT use captured baselines independently of RELOAD.
+
+The entire old snapshot remains charged until the candidate succeeds. An incompatible named column, engine failure, oversized row or exhausted budget leaves the old snapshot, projection, cursor and latches usable. A wildcard read can change width, labels, keys and eligibility. Success resets full projection, position and column to 1, offset and boundary state to zero, and clears deferred navigation. An empty result retains labels with index and column 0 and EOF. Preserve the channel configuration. No saved key selection, implicit refresh or rewriting BASIC variables.
+
+Charge raw origin bytes to each active and candidate result. Reserve 40 KiB from the existing Q and combined pools per T14 channel for previous/current execution text, replay copy, proof and normalization scratch and overlapping escaped temporary responses. This is a conservative admission charge including special endpoints. The result SQL is derived from the raw origin on demand. Keep the existing one MiB candidate cap, two MiB Q pool and six MiB combined cap. Resource 7,19 includes reservations. Fixed channel structures and SQLite internals are separate.
 
 ## M4b confirmed saves
 
@@ -141,9 +179,10 @@ The replacement candidate is limited to 1 MiB with old snapshots still charged. 
 |20–23|LIST, CREATE, DROP, @system|
 |24–26|Local edit, multi-edit and revert (v1.9)|
 |27–30|SAVE, SAVE_ALL, joined save and mixed projections (v1.10)|
+|31|RELOAD and SQL provenance (v1.11)|
 |44,45,47|Indexed diagnostics, resource reporting, block I/O|
 
-Logical IDs are distinct from H bits. RELOAD, RETURNING, bindings, typed/raw streams, async and raw UTF-8 remain unsupported. The discovery endpoints do not expose host configuration or filesystem paths.
+Logical IDs are distinct from H bits. RETURNING, bindings, typed/raw streams, async and raw UTF-8 remain unsupported. The discovery endpoints do not expose host configuration or filesystem paths.
 
 ## M3b diagnostics
 
@@ -326,6 +365,7 @@ Atari SIO $79 unit 1, little-endian. No changes to v0/v1. Discovery H reads 32 b
 |$400000|Joined save|v1.10|
 |$800000|Mixed projection save|v1.10|
 |$1000000|Persistability and expanded diagnostics|v1.10|
+|$2000000|RELOAD and SQL provenance|v1.11|
 
 T writes one complete operation per frame, AUX = DBYT = 32..256. Common header offsets follow.
 

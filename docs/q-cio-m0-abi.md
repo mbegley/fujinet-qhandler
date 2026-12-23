@@ -1,6 +1,6 @@
 # Q: M0 allocation review • draft 2.0 • 2026-12-20
 
-The [M0 review](../chat_to_chat/00013-chatgpt.md) approved XIO 64–87 and the architecture. The [M1–M3c profile](q-cio-m1.md) supersedes draft layouts for implemented operations. All other payloads and capability details remain provisional. Read with the [contract](q-cio-specification.md), [milestones](q-cio-implementation-plan.md), [deferred register](q-cio-deferred.md) and [M0 evidence and review questions](../chat_to_chat/00011-codex.md). Keep [v0/v1](fujinet-protocol.md) frozen. Generate ca65, C, Fuji and selective BASIC Q-prefixed constants from one reviewed table after approval. BASIC has a limited variable budget.
+The [M0 review](../chat_to_chat/00013-chatgpt.md) approved XIO 64–87 and the architecture. The [M1–M4c profile](q-cio-m1.md) supersedes draft layouts for implemented operations. All other payloads and capability details remain provisional. Read with the [contract](q-cio-specification.md), [milestones](q-cio-implementation-plan.md), [deferred register](q-cio-deferred.md) and [M0 evidence and review questions](../chat_to_chat/00011-codex.md). Keep [v0/v1](fujinet-protocol.md) frozen. Generate ca65, C, Fuji and selective BASIC Q-prefixed constants from one reviewed table after approval. BASIC has a limited variable budget.
 
 ## Atari interface
 
@@ -68,10 +68,10 @@ Properties numbered from 1 **left to right** within each decimal category. Scala
 
 |A|Category|B in order|Selectors|
 |---|---|---|---|
-|1|RESULT|count, index, empty, eof, dirty, dirty_count, dirty_rows, editable, writable, reloadable, full_column_count|s,n for dirty_rows|
+|1|RESULT|count, index, empty, eof, dirty, dirty_count, dirty_rows, editable, writable, reloadable, full_column_count, sql|s,n for dirty_rows|
 |2|RECORD|index, raw_size, serialized_size, dirty, editable, writable, end|r|
 |3|COLUMN|count, names, index, remaining, name, declared_type, actual_type, nullable, null, length, serialized_length, bytes_remaining, end, dirty, editable, writable, offset, write_error|r,c or s,n for names|
-|4|EXECUTION|success, affected_rows, last_insert_id, has_result, elapsed_ms, saved_count, outcome, error_code, error_message|—|
+|4|EXECUTION|success, affected_rows, last_insert_id, has_result, elapsed_ms, saved_count, outcome, error_code, error_message, sql|—|
 |5|ERRORS|symbol, code, message, sqlite_primary, sqlite_extended, count, available, truncated, validation_complete, detail|d,i|
 |6|CHANNEL|database, state, busy, transaction, can_close, read_only, configuration|—|
 |7|RESOURCE|max_rows, max_columns, max_field_bytes, max_row_bytes, max_snapshots, active_snapshots, memory_limit, memory_used, memory_free, storage_free, snapshot_memory, snapshot_storage, edit_bytes, storage_type, max_sql, max_list, max_binds, spool_limit, spool_used, max_channels, max_diagnostics, max_diagnostic_bytes, idle_ms|—|
@@ -125,6 +125,8 @@ Unit 1. Independent service, handler and wire versions. New low-bit commands che
 [M4a](q-cio-m1.md#m4a-local-edits) takes precedence for text editing and staging. H bits 16–20 respectively enable EDIT including explicit text tags, multi-edit, REVERT, GUARD and dirty metadata. Handler v1.9 requires $1FFFFF. Marked T10 sets $C0. T11/12 carry value fragments/final bytes. T75–77 use position plus action. Binary tuples require a future distinct mode. COLUMN 3,17 shipped as offset. M4b allocates 3,18 for write_error.
 
 [M4b](q-cio-m1.md#m4b-confirmed-saves) adds T13 OPEN using the marked $C0 envelope. H bits 21–24 respectively indicate confirmed saves, joins, mixed expressions and persistability with indexed save diagnostics. v1.10 requires $01FFFFFF. T78 and T79 use four little-endian bytes of explicit publication position, zero permitted only for T79. Their XIO AUX1 and AUX2 are zero and the suffix empty. Same T/U/K fence as writable T4. Feature IDs 27–30, no 31. META 4,6 counts selected dirty result positions. META 5,10 d=2 uses one-based result row and full SELECT ordinal.
+
+[M4c](q-cio-m1.md#m4c-reload-and-sql-history) adds H bit 25 and T14 with the same marked OPEN body. Logical feature 31 covers XIO 80 with zero AUX and empty suffix, T80 with zero offset and empty body, and suffix-free META 1,10 reloadable, 1,12 result SQL and 4,10 execution SQL. Use ordinary U and writable K. Both SQL scalars allow 8193 bytes including EOL over existing Y pages. All other text limits stand.
 
 M3c adds $2000 managed names, $4000 catalog and $8000 system discovery. Handler v1.8 requires $FFFF and sets $80 only in the wire flags of marked T10. See [M3c](q-cio-m1.md#m3c-managed-databases) for the endpoint, error, resource and version tables. META 8 returns logical IDs 0–12, 14–18, 20–23, 44, 45 and 47. Supported flags convey no permission.
 
