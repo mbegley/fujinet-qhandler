@@ -1,4 +1,4 @@
-# Q: M1 through M4c • PC profile • wire 2.0
+# Q: M1 through M5a • PC profile • wire 2.0
 
 2026-12-23. This page fixes the implemented subset of the [allocation draft](q-cio-m0-abi.md). [M0 decisions](../chat_to_chat/00013-chatgpt.md) govern future work. [Boot, BASIC example and rebuild](../examples/atari/q/README.md).
 
@@ -8,12 +8,48 @@ The loader reports installation or failure through CIO channel 0 and restores it
 
 ## Host surface
 
-Handler v1.11 maps IOCB n directly to transport slot n. Leave occupied IOCBs alone, including the editor on #0. Q: and Q1: are equivalent. Fold only ASCII A–Z in the logical name, then validate `[a-z][a-z0-9_]{0,15}`. The books alias requires FUJINET_CONSOLE_DB. The optional archive alias requires an additional absolute path in FUJINET_QUERY_ARCHIVE_DB. Preserve path spelling. No default, fallback, host paths in requests or implicit creation. Managed names require explicit operator configuration. A matching managed filename ignoring ASCII case blocks that alias at OPEN. Only mode 12 and flags 0–3, 16–19, 32–35 or 48–51. Mask 32 selects field text. Bit 0 enables sequential reads. Bit 1 forces read-only. Read-only unless confirmed OPEN and the server both permit writes. Commands 3, 5, 7, 9, 11, 12, 13, POINT 37, NOTE 38, NAV 64, selectors 65–68, META 69, CONFIG 70, GUARD 71, EDIT 75, EDITFIELDS 76, REVERT 77, SAVE 78, SAVE_ALL 79, RELOAD 80 and SPECIAL 72 with AUX 2,0 and empty Q: or Q1: suffix. Other approved allocations remain reserved.
+Handler v1.12 maps IOCB n directly to transport slot n. Leave occupied IOCBs alone, including the editor on #0. Q: and Q1: are equivalent. Fold only ASCII A–Z in the logical name, then validate `[a-z][a-z0-9_]{0,15}`. The books alias requires FUJINET_CONSOLE_DB. The optional archive alias requires an additional absolute path in FUJINET_QUERY_ARCHIVE_DB. Preserve path spelling. No default, fallback, host paths in requests or implicit creation. Managed names require explicit operator configuration. A matching managed filename ignoring ASCII case blocks that alias at OPEN. Only mode 12 and flags 0–3, 16–19, 32–35 or 48–51. Mask 32 selects field text. Bit 0 enables sequential reads. Bit 1 forces read-only. Read-only unless confirmed OPEN and the server both permit writes. Commands 3, 5, 7, 9, 11, 12, 13, POINT 37, NOTE 38, NAV 64, selectors 65–68, META 69, CONFIG 70, GUARD 71, BIND 74, EDIT 75, EDITFIELDS 76, REVERT 77, SAVE 78, SAVE_ALL 79, RELOAD 80 and SPECIAL 72 with AUX 2,0 or 4,0 and empty Q: or Q1: suffix. Other approved allocations remain reserved.
 
-The complete materialized result stays on the worker. A nonempty result first selects row 1. Successful SELECT replaces it and resets the delivered position. Failed SQL retains the preceding row and offset. Explicit exhaustion gives boundary 144. Empty result gives sticky EOF 136. No SQL parameters. The tested CSV escaping and numeric formats follow the allocation draft. GET and INPUT share the byte position. ATASCII $9B completes SQL or a staged list or value and terminates each returned row. Use CONTROL ABANDON to discard a partial or poisoned upload. The handler owns cursor advancement, so a replayed page never consumes anything on the peripheral.
+The complete materialized result stays on the worker. A nonempty result first selects row 1. Successful SELECT replaces it and resets the delivered position. Failed SQL retains the preceding row and offset. Explicit exhaustion gives boundary 144. Empty result gives sticky EOF 136. T15 supports SQL parameters. The tested CSV escaping and numeric formats follow the allocation draft. GET and INPUT share the byte position. ATASCII $9B completes SQL or a staged list or value and terminates each returned row. Use CONTROL ABANDON to discard a partial or poisoned upload. The handler owns cursor advancement, so a replayed page never consumes anything on the peripheral.
 
 DVSTAT reports SQL state in v1.5 and last terminal request state in earlier versions, local flags and prepared unread bytes. In this subset bits 6 and 7 latch together at row completion. Before the first GET the handler has no prepared bytes. A call to STATUS may report zero without EOF. The final-page bit is distinct from consumption. On SQL failure the old result flags remain usable. The 2.0 channel accepts a new operation after synchronous completion. No async observation contract is advertised.
 
+
+## M5a SQL parameters
+
+[Examples and recovery](../examples/atari/q/README.md#bind-sql-parameters) · [Review](../chat_to_chat/00038-codex.md). This section supersedes earlier no-parameter restrictions for T15 clients only. Handler 1.12.0, service 1.0.0, wire 2.0. No new SIO command.
+
+### Negotiation and framing
+
+H bits 26, 27 and 28 respectively cover ordinal binding, named SQL markers and binary BLOB input. The installer requires all low 29 bits ($1FFFFFFF) before START. H bytes 12–14 are FF and byte 15 masked by $1F must equal $1F. START body 00 00 01 00 0C 00 00 00. META 8,1 and 8,6 advertise logical features 32, 33 and 34. META 7,17 reports 16. Prior OPEN profiles keep their own feature lists, reject the new operations and retain SQLite variable limit zero for user SQL.
+
+|T operation|Body and effect|
+|---|---|
+|15 OPEN|T14 envelope with user flags OR $C0, NUL, logical name. Unchanged access rules.|
+|74 BIND|Two bytes, slot 1–16 and type 0–4. Offset zero. NULL completes here. Others begin private staging on this channel.|
+|16 BIND_PART|1–224 encoded bytes at exact cumulative byte offset. BLOB offsets include the four-byte header.|
+|17 BIND_FINAL|0–224 bytes at exact offset. Validate the whole value before replacing a completed slot. An exact text page can end with an empty final packet.|
+|18 CLEAR_BINDS|Empty body, offset zero. Discard completed next-statement parameters only. CIO CONTROL 72 AUX 4,0.|
+|9 ABANDON|Empty body. Cancel partial or poisoned input, keep completed values. CIO CONTROL 72 AUX 2,0.|
+
+Use the same 32-byte T header, fragment total equal to body size, flags 3, slot, session, generation and sequence. U acknowledges each operation. The last byte-identical request replays its response without appending twice. A changed duplicate or stale identity is refused. BIND has no SQLite effects or K. T4 EXECUTE and T80 RELOAD keep the writable K fence, including rejection. On lost confirmation or mismatched identity, stop using the invalid channel. Never retry uncertain writes under a new identity.
+
+XIO 74 uses both AUX bytes and immediate EOL after Q: or Q1:. No result or write permission required. Invalid slot gives 171, type or suffix 132, special endpoint 146. The handler reuses the parked transfer byte with 20 for text, 21–24 for BLOB header and 25 for payload. Two existing parked bytes hold the remaining length. Send full pages, flush before switching channels and finish on the exact final byte. Block PUT command 11 cannot cross the final EOL or binary endpoint. On overrun the final byte can count toward ROM ICBLL/H even though the handler refuses publication. Check status, abandon and resend the complete intended value. Separate calls after completion return to SQL mode.
+
+### Values, SQL and lifetime
+
+* Type 0 is immediate NULL. Type 1 accepts signed decimal int64 and type 2 finite binary64 decimal, with surrounding ASCII spaces allowed. Use strings for large integers. The shared EDIT decoder converts numeric input to round-trippable text internally. Persistence binds SQLite integers and doubles using the exact types.
+* Type 3 is escaped text. Preserve quotes and literal words such as null. Decode `\\`, `\t`, `\r`, `\n` and `\xHH` to bytes. Preserve UTF-8 and embedded NUL using explicit byte counts. No EDIT type overrides or NULL sentinel. Types 1–3 take printable input terminated by $9B on Atari. T16/T17 omit the terminator.
+* Type 4 is a literal u32le length and exactly that many bytes. Zero completes an empty BLOB as soon as the header finishes. All byte values are data. No EOL. Native callers use block PUT. Partial input and malformed data never publish a partial value.
+* Bind in any order. For SQL use anonymous ? (next highest index), ?NNN (explicit decimal 1–16), or case-sensitive :name with ASCII letter or underscore then letters, digits or underscores. Repeated references share their slot. Mixed forms use SQLite numbering. Require every slot from one through the highest actually referenced, no unused completed values, no holes. @name, $name, Tcl-style suffixes and other forms are unsupported. XIO always specifies a number. Values cannot substitute identifiers.
+* Ignore quoted tokens and comments during marker scanning. Cross-check names, indices and highest slot with SQLite. Verify the hidden-key rewrite independently against the original layout and bind only the chosen statement before its first step. The generated statement adds columns without introducing markers. Use explicit lengths and SQLITE_TRANSIENT for text and BLOB. Save operations still restore the previous variable limit after internal prepares. Original permission, tail, authorizer, transaction, VM and result checks apply.
+* The next accepted T4 consumes the complete set once, including accepted syntax, missing-table and constraint failures. A rejected request (U+60 zero) preserves it and the previous execution history. This includes invalid parameter sets (144 PARAM, wire 19), policy, dirty replacement and admission failures. Malformed input (144 BIND, wire 20 for worker validation) requires ABANDON or CLOSE. Nontrapping mode never suppresses validation or transport errors.
+* Completed values do not dirty the snapshot. STATUS, META, CONFIG, navigation, EDIT, REVERT, SAVE and SAVE_ALL preserve them. CHECKCLOSE permits their loss when otherwise safe. Partial staging clears safe-close, blocks competing work and uses the upload timeout. CLEAR is idempotent and refuses partial input or an active temporary reply. Close, expiry and session replacement discard channel state.
+* A published read owns a deep typed copy even when empty or unkeyed. SAVE swaps only the spool. RELOAD rejects pending binds with PARAM and keeps them. After CLEAR or accepted SQL it repeats the original values in the existing transaction view. Failure preserves the original read and values. Both SQL metadata properties show compact templates with placeholders. No substituted values enter SQL history.
+
+### Admission
+
+At most 16 slots, 4096 decoded bytes per value, 16384 encoded text bytes or 4100 binary bytes including header. Maximum decoded payload 65536 bytes. Charge 4608 bytes per slot through the highest staged or completed index, including gaps, plus 32 KiB during transfer for the encoded input, decode and replacement scratch. Allocate payloads on demand. Admission precedes replacing an old binding. Release partial charge on completion or abandonment and completed charge on consumption or CLEAR. Budget another 4608 per slot for SQLite execution and another per retained origin or candidate. Old and candidate results coexist during admission. The M4c 40 KiB reservation remains separate. Keep the one MiB candidate, two MiB Q pool and six MiB combined caps. These are admission charges, not process RSS. META 7,19 reports shared Q usage. No general binary output or large-field streaming in this profile.
 
 ## M4c reload and SQL history
 
@@ -158,7 +194,7 @@ Available on v1.8 ordinary, catalog and @system channels using the regular seven
 |13|Retained edit charge in v1.9, unsupported 146 in v1.8|
 |14|FILE backing policy for ordinary snapshots, unknown on @system|
 |15,16|4096 bytes SQL and 4096 bytes selector list|
-|17|Bind limit unsupported 146|
+|17|16 with T15, otherwise unsupported 146|
 |18,19|2097152 Q admission bytes and current Q charge including metadata, offsets and payload|
 |20|Eight channels including special endpoints|
 |21,22|One diagnostic per domain, 128 bytes of engine message storage including terminator. Fixed summaries and encoded CSV are separate.|
@@ -180,9 +216,10 @@ The replacement candidate is limited to 1 MiB with old snapshots still charged. 
 |24–26|Local edit, multi-edit and revert (v1.9)|
 |27–30|SAVE, SAVE_ALL, joined save and mixed projections (v1.10)|
 |31|RELOAD and SQL provenance (v1.11)|
+|32–34|Ordinal BIND, named SQL parameters and BLOB input (v1.12)|
 |44,45,47|Indexed diagnostics, resource reporting, block I/O|
 
-Logical IDs are distinct from H bits. RETURNING, bindings, typed/raw streams, async and raw UTF-8 remain unsupported. The discovery endpoints do not expose host configuration or filesystem paths.
+Logical IDs are distinct from H bits. RETURNING, typed/raw streams, async and raw UTF-8 remain unsupported. The discovery endpoints do not expose host configuration or filesystem paths.
 
 ## M3b diagnostics
 
@@ -203,7 +240,7 @@ OPEN #2,12,0,"Q:@ERRORS" accepts ASCII case variants and also allows forced read
 
 Execution success and has_result are unknown before SQL. On a definite failure both are 0. Successful non-row SQL has success 1 and has_result 0. Empty SELECT has both 1. Direct changes apply only to successful DML, including zero. The insert hook records the signed rowid of an actual insert in that execution, including repeated numeric values. Ignored inserts and WITHOUT ROWID have no ID. Counts exclude cascades. DDL, SELECT and transaction control have neither value. Milliseconds are elapsed worker microseconds rounded down, excluding transport. Error code and message are unknown except on definite failure. Unknown scalars use \N. Transaction effects can still roll back. On lost execution observation only 4,7 (4) and 4,1 (\N) remain available locally. Never replay under a new identity.
 
-Mask 16 suppresses a definite observed SQL failure only after the required confirmation. Authorization including SQLite authorizer denial, unsupported SQL forms, parameters, quota admission and transport failures remain trapping. Genuine engine failures such as syntax errors, missing tables, lock contention and constraints are eligible. Writable storage uncertainty retains the M3a fence. SQLite primary and extended codes come from the failure site when available. Synthetic denials have neither.
+Mask 16 suppresses a definite observed SQL failure only after the required confirmation. Authorization including SQLite authorizer denial, unsupported SQL forms, parameter validation, quota admission and transport failures remain trapping. Genuine engine failures such as syntax errors, missing tables, lock contention and constraints are eligible. Writable storage uncertainty retains the M3a fence. SQLite primary and extended codes come from the failure site when available. Synthetic denials have neither.
 
 |Symbol|Native status and meaning|
 |---|---|
@@ -233,7 +270,7 @@ Effective writes require every condition below.
 
 ### Execution and visibility
 
-The worker prepares exactly one statement under SQLITE_PREPARE_NO_VTAB and an authorizer retained across schema reprepare. Check tail and parameters before stepping. A leading verb restriction supplements the authorizer. Direct INSERT with VALUES, UPDATE, DELETE, CREATE/ALTER/DROP TABLE, ordinary CREATE/DROP INDEX and BEGIN/COMMIT/ROLLBACK are supported. No promise of every SQLite spelling. The INSERT authorizer denies SELECT callbacks, which can also rule out compound VALUES forms. Explicit OR ABORT, IGNORE and ROLLBACK are allowed. OR FAIL and OR REPLACE are rejected. Existing schema conflict policies can still cause partial effects. Deny WITH writes, REPLACE, parameters, mutation with output columns (including zero-row RETURNING), batches, savepoints, views, trigger-sourced operations, virtual tables, extension/file functions, PRAGMA, ATTACH/DETACH and VACUUM. DDL inside the authorized file is separate from database lifecycle administration.
+The worker prepares exactly one statement under SQLITE_PREPARE_NO_VTAB and an authorizer retained across schema reprepare. Check tail and parameters before stepping. A leading verb restriction supplements the authorizer. Direct INSERT with VALUES, UPDATE, DELETE, CREATE/ALTER/DROP TABLE, ordinary CREATE/DROP INDEX and BEGIN/COMMIT/ROLLBACK are supported. No promise of every SQLite spelling. The INSERT authorizer denies SELECT callbacks, which can also rule out compound VALUES forms. Explicit OR ABORT, IGNORE and ROLLBACK are allowed. OR FAIL and OR REPLACE are rejected. Existing schema conflict policies can still cause partial effects. Deny WITH writes, REPLACE, parameters before T15, mutation with output columns (including zero-row RETURNING), batches, savepoints, views, trigger-sourced operations, virtual tables, extension/file functions, PRAGMA, ATTACH/DETACH and VACUUM. DDL inside the authorized file is separate from database lifecycle administration.
 
 T10 clients inspect U+34 (u16le 0/1) after EXECUTE. Only 1 publishes a new SELECT snapshot, including an empty SELECT. Successful non-row SQL and failed SQL retain the preceding ordinary sequence, projection, cursor, pending next row, EOF, quote state and latches. Visible data stays stale across writes, commits and rollbacks until another SELECT. The statement runs in the slot's SQLite connection. Another channel sees only committed values on fresh SELECT subject to SQLite locks and its own transaction view. There is one worker. A contending statement can return SQLITE_BUSY and native 144. The existing two-second and VM progress limits are cooperative.
 
@@ -366,6 +403,9 @@ Atari SIO $79 unit 1, little-endian. No changes to v0/v1. Discovery H reads 32 b
 |$800000|Mixed projection save|v1.10|
 |$1000000|Persistability and expanded diagnostics|v1.10|
 |$2000000|RELOAD and SQL provenance|v1.11|
+|$4000000|Ordinal BIND|v1.12|
+|$8000000|Named SQL slots|v1.12|
+|$10000000|BLOB binding|v1.12|
 
 T writes one complete operation per frame, AUX = DBYT = 32..256. Common header offsets follow.
 

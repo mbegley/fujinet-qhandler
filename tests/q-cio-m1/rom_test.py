@@ -26,6 +26,7 @@ gates = next((int(arg.split('=')[1]) for arg in sys.argv if arg.startswith('--ga
 editing = discovery and "--v18" not in sys.argv
 saving = editing and "--v19" not in sys.argv
 reloading = saving and "--v110" not in sys.argv
+binding = reloading and "--v111" not in sys.argv
 writes = "--writes" in sys.argv
 old_server = "--old-server" in sys.argv
 
@@ -46,7 +47,7 @@ class Handler:
     def sio(self, mem):
         dev, unit, cmd, direction, addr, timeout, size, aux = struct.unpack('<BBBBHHHH', bytes(mem[768:780]))
         assert dev == 121 and unit == 1
-        if self.interleave and cmd == ord("T") and mem[addr+3] in (2,10,13,14):
+        if self.interleave and cmd == ord("T") and mem[addr+3] in (2,10,13,14,15):
             assert loopback.sio(121, ord('I'), 0, 32)[4:12] == self.nonce
         self.calls.append(chr(cmd))
         payload = bytes(mem[addr:addr+size]) if direction == 128 else None
@@ -132,9 +133,9 @@ class Handler:
             assert cpu.y == expected, (command, cpu.y, expected)
             return bytes(mem[0x5000:0x5000+cpu.WordAt(base+8)])
 
-        if '--saves' in sys.argv or '--reload' in sys.argv:
+        if '--bind' in sys.argv or '--saves' in sys.argv or '--reload' in sys.argv:
             self.saves(mem,call)
-            print('Save/reload stack delta excluding SIOV',entry-lowest)
+            print('Native write stack delta excluding SIOV',entry-lowest)
             return
         if '--edits' in sys.argv:
             self.edits(mem,call)
@@ -588,6 +589,114 @@ class Handler:
             call(12,channel=2)
             call(12)
             print('Lost T/U/K and stale reply',self.loss_op)
+            return
+
+        if '--bind' in sys.argv:
+            def bind(index,kind,value=None,ch=1):
+                xio(74,index,kind,ch=ch)
+                if value is not None:
+                    put(value,ch)
+            meta(7,17,16)
+            for f in range(32,36):
+                meta(8,1,int(f<35),f'f={f}'.encode())
+            xio(74,0,3,error=171)
+            xio(74,17,1,error=171)
+            xio(74,1,5,error=132)
+            xio(74,1,3,b'x',132)
+            bind(1,3,"O'Connor")
+            bind(1,1,'42',2)
+            put('SELECT ?1',2)
+            assert call(5,length=255,channel=2) == b'42'+end
+            xio(71,1)
+            call(11,b'SELECT ?2'+end,expected=144)
+            meta(5,1,'PARAM',b'd=1')
+            put('SELECT ?1')
+            assert call(5,length=255) == b"O'Connor"+end
+            meta(1,12,'SELECT ?1')
+            meta(4,10,'SELECT ?1')
+            bind(1,3,'pending')
+            xio(80,error=144)
+            xio(72,4)
+            xio(72,4)
+            xio(80)
+            assert call(5,length=255) == b"O'Connor"+end
+            bind(1,1,'7')
+            bind(1,3)
+            call(11,b'bad\\q'+end,expected=144)
+            xio(72,2)
+            put('SELECT ?')
+            assert call(5,length=255) == b'7'+end
+            put('CREATE TABLE bound(n INTEGER PRIMARY KEY,b BLOB,t TEXT)')
+            for size in (0,1,220,224,256,448,512,4096):
+                data = bytes(range(256))*16
+                payload = struct.pack('<I',size)+data[:size]
+                bind(1,4)
+                before = len(self.calls)
+                if size == 256:
+                    for part in (payload[:1],payload[1:3],payload[3:4],payload[4:]):
+                        call(11,part)
+                        assert int.from_bytes(mem[856:858],'little') == len(part)
+                else:
+                    call(11,payload)
+                    assert int.from_bytes(mem[856:858],'little') == len(payload)
+                print('BLOB',size,len(self.calls)-before)
+                assert len(self.calls)-before < 50
+                put('SELECT typeof(?1),length(?1),hex(substr(?1,1,8))')
+                expected = f'blob,{size},'.encode()+(data[:min(8,size)].hex().upper().encode() or b'""')+end
+                actual = call(5,length=255)
+                assert actual == expected, (size,actual,expected)
+            bind(1,4)
+            self.drops = list('TUTU')
+            call(11,struct.pack('<I',256)+bytes(range(256)))
+            assert not self.drops
+            bind(2,3,"O'Connor'); DELETE FROM books; -- /* */")
+            put('INSERT INTO bound VALUES(1,?1,?2)')
+            bind(1,4)
+            call(11,bytes(4)+b'X',expected=144)
+            assert mem[856:858] == [4,0], mem[856:858]
+            xio(72,2)
+            bind(1,4)
+            call(11,struct.pack('<I',4097),expected=144)
+            assert mem[856:858] == [2,0], mem[856:858]
+            xio(72,2)
+            bind(1,4)
+            call(11,b'\x03\x00')
+            assert mem[856:858] == [2,0]
+            call(13)
+            assert not mem[747] & 16
+            xio(71,1,error=144)
+            xio(72,4,error=144)
+            xio(72,2)
+            bind(1,1,'1')
+            put('SELECT price FROM books WHERE id=?1')
+            meta(1,9,1)
+            edit('15')
+            xio(80,error=144)
+            bind(1,1,'16')
+            xio(78)
+            self.drops = list('TUK')
+            put('UPDATE books SET price=? WHERE id=1')
+            assert not self.drops
+            for _ in range(2):
+                xio(80)
+                assert call(5,length=255) == b'16.0'+end
+            for ch,loss in [(3,'TT'),(4,'UU'),(5,'KK'),(6,'stale')]:
+                call(3,b'Q:books'+end,mode=16,channel=ch)
+                bind(1,1,'1',ch)
+                self.stale_status = loss == 'stale'
+                self.drops = [] if self.stale_status else list(loss)
+                call(11,b'UPDATE bound SET n=n+?'+end,expected=144 if self.stale_status else 138,channel=ch)
+                assert not self.drops
+                meta(4,7,4,ch=ch)
+                call(12,expected=144,channel=ch)
+            call(3,b'Q:archive'+end,mode=2,channel=7)
+            bind(1,3,ch=7)
+            self.drops = list('UU')
+            call(11,b'lost'+end,expected=138,channel=7)
+            call(12,expected=144,channel=7)
+            meta(6,6,1,ch=2)
+            call(12,channel=2)
+            call(12)
             return
 
         if '--reload' in sys.argv:
@@ -1447,6 +1556,8 @@ class Handler:
                     missing += (8192,16384,32768,65536)
                     if reloading:
                         missing += (131072,)
+                        if binding:
+                            missing += (262144,524288,1048576)
                 messages = {'start_loss': messages['offline'], **messages}
             messages = {**dict.fromkeys(missing, messages['incompatible']), **messages}
         if old_server:
@@ -1511,7 +1622,7 @@ class Handler:
                 else:
                     cpu.step()
             assert cpu.pc == 0x1234
-            version = "1.11" if reloading else "1.10" if saving else "1.9" if editing else "1.8" if discovery else "1.7" if diagnostics else '1.6' if confirmed else '1.5' if metadata else '1.1' if legacy_xex else ('1.4.1' if field_mode else '1.3' if navigation else '1.2')
+            version = "1.12" if binding else "1.11" if reloading else "1.10" if saving else "1.9" if editing else "1.8" if discovery else "1.7" if diagnostics else '1.6' if confirmed else '1.5' if metadata else '1.1' if legacy_xex else ('1.4.1' if field_mode else '1.3' if navigation else '1.2')
             assert screen == [f'FUJI Q: HANDLER V{version}', expected], (attempt, screen)
             assert mem[0x340:0x350] == editor
             if old_server:
@@ -1544,6 +1655,18 @@ class NavigationHandler(NativeHandler):
 
 
 def exercise(catalog):
+    if '--bind' in sys.argv:
+        for name,expected in [('bind',("O'Connor text",'BOOK ')),('bindblob',('009BFF',)),
+                              ('bindchk',('null AND text','REJECT 144','1984 text'))]:
+            program = (root/f'examples/atari/q/{name}.bas').read_text()
+            handler = Handler()
+            text,_,_ = probe.run(program+'RUN',handler=handler)
+            print(text, ''.join(handler.calls))
+            assert all(item in text for item in expected) and 'ERROR-' not in text
+        handler = NativeHandler()
+        handler.loss_op = 0
+        probe.run('',handler=handler)
+        return
     if '--reload' in sys.argv:
         program = (root/'examples/atari/q/reload.bas').read_text()
         handler = Handler()
@@ -1596,7 +1719,7 @@ def exercise(catalog):
     if diagnostics:
         cases = [('failed', ('OPEN ERROR 170', 'Database unavailable'))]
         if discovery:
-            cases.append(('system', ('HANDLER 1.11.0' if reloading else 'HANDLER 1.10.0' if saving else 'HANDLER 1.9.0' if editing else 'HANDLER 1.8.0', 'LIST SUPPORT 1', 'MAX ROWS 4096')))
+            cases.append(('system', ('HANDLER 1.12.0' if binding else 'HANDLER 1.11.0' if reloading else 'HANDLER 1.10.0' if saving else 'HANDLER 1.9.0' if editing else 'HANDLER 1.8.0', 'LIST SUPPORT 1', 'MAX ROWS 4096')))
         if managed:
             cases.extend([('catalog', ('DATABASES 0',)), ('create', ('Hello from Atari',)),
                           ('catalog', ('DATABASES 1', 'email')), ('drop', ('BLOCKED 144', 'BUSY', 'DROPPED EMAIL'))])
@@ -1787,7 +1910,7 @@ def main():
         if managed:
             env = {k:v for k,v in env.items() if not k.startswith('FUJINET_')}
             env.update(FUJINET_CONSOLE_ROOT=str(catalog), FUJINET_QUERY_CATALOG='1', FUJINET_QUERY_MANAGED_WRITES='1')
-        if writes or '--edits' in sys.argv or '--reload' in sys.argv or '--saves' in sys.argv:
+        if writes or '--bind' in sys.argv or '--edits' in sys.argv or '--reload' in sys.argv or '--saves' in sys.argv:
             env['FUJINET_QUERY_WRITES'] = 'disposable'
         if bootstrap:
             assert bootstrap in ('missing','unsafe','read')
@@ -1818,7 +1941,12 @@ def main():
             finally:
                 proc.terminate()
                 proc.wait(5)
-        if '--reload' in sys.argv:
+        if '--bind' in sys.argv:
+            with sqlite3.connect(books) as conn:
+                assert conn.execute("SELECT price FROM books WHERE id=1").fetchone() == (16,)
+                assert conn.execute("SELECT n,b,t FROM bound").fetchall() == [
+                    (5,bytes(range(256)),"O'Connor'); DELETE FROM books; -- /* */")]
+        elif '--reload' in sys.argv:
             with sqlite3.connect(books) as conn:
                 assert conn.execute("SELECT price FROM books WHERE id=1").fetchone() == (14,)
         elif '--saves' in sys.argv:

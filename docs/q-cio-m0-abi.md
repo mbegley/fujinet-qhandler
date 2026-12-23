@@ -1,6 +1,6 @@
 # Q: M0 allocation review • draft 2.0 • 2026-12-20
 
-The [M0 review](../chat_to_chat/00013-chatgpt.md) approved XIO 64–87 and the architecture. The [M1–M4c profile](q-cio-m1.md) supersedes draft layouts for implemented operations. All other payloads and capability details remain provisional. Read with the [contract](q-cio-specification.md), [milestones](q-cio-implementation-plan.md), [deferred register](q-cio-deferred.md) and [M0 evidence and review questions](../chat_to_chat/00011-codex.md). Keep [v0/v1](fujinet-protocol.md) frozen. Generate ca65, C, Fuji and selective BASIC Q-prefixed constants from one reviewed table after approval. BASIC has a limited variable budget.
+The [M0 review](../chat_to_chat/00013-chatgpt.md) approved XIO 64–87 and the architecture. The [M1–M5a profile](q-cio-m1.md) supersedes draft layouts for implemented operations. All other payloads and capability details remain provisional. Read with the [contract](q-cio-specification.md), [milestones](q-cio-implementation-plan.md), [deferred register](q-cio-deferred.md) and [M0 evidence and review questions](../chat_to_chat/00011-codex.md). Keep [v0/v1](fujinet-protocol.md) frozen. Generate ca65, C, Fuji and selective BASIC Q-prefixed constants from one reviewed table after approval. BASIC has a limited variable budget.
 
 ## Atari interface
 
@@ -35,7 +35,7 @@ OPEN flags 1 sequential, 2 force read-only, 4 async, 8 typed, 16 nontrapping dat
 |71|GUARD|1 CHECKCLOSE,0|fail if unsafe, keep open|
 |72|CONTROL|1 cancel SQL, 2 abandon transfer, 3 clear diagnostics, 4 clear binds,0|3 accepts failed slot on @errors. 2 restores parked cursor, discards partial input or staging|
 |73|WAIT|W milliseconds|0 indefinite, BREAK/timeout leaves operation pending|
-|74|BIND|parameter 1..255,type|next value below|
+|74|BIND|parameter 1..255 (PC 1..16),type|next value below|
 |75|EDIT|W ordinal or 0|single label suffix if 0, then one typed value|
 |76|EDITFIELDS|0,0|list then typed values in order|
 |77|REVERT|1 field, 2 row, 3 all,0|field uses single selector suffix|
@@ -127,6 +127,8 @@ Unit 1. Independent service, handler and wire versions. New low-bit commands che
 [M4b](q-cio-m1.md#m4b-confirmed-saves) adds T13 OPEN using the marked $C0 envelope. H bits 21–24 respectively indicate confirmed saves, joins, mixed expressions and persistability with indexed save diagnostics. v1.10 requires $01FFFFFF. T78 and T79 use four little-endian bytes of explicit publication position, zero permitted only for T79. Their XIO AUX1 and AUX2 are zero and the suffix empty. Same T/U/K fence as writable T4. Feature IDs 27–30, no 31. META 4,6 counts selected dirty result positions. META 5,10 d=2 uses one-based result row and full SELECT ordinal.
 
 [M4c](q-cio-m1.md#m4c-reload-and-sql-history) adds H bit 25 and T14 with the same marked OPEN body. Logical feature 31 covers XIO 80 with zero AUX and empty suffix, T80 with zero offset and empty body, and suffix-free META 1,10 reloadable, 1,12 result SQL and 4,10 execution SQL. Use ordinary U and writable K. Both SQL scalars allow 8193 bytes including EOL over existing Y pages. All other text limits stand.
+
+[M5a](q-cio-m1.md#m5a-sql-parameters) adds H bits 26–28 for logical features 32–34, T15 marked OPEN, T74 slot/type, T16 fragments, T17 final and T18 clear (CONTROL 4,0). RESOURCE 7,17 returns 16. Only T15 accepts SQL parameters. RELOAD retains the read's own typed copy and rejects outstanding future bindings.
 
 M3c adds $2000 managed names, $4000 catalog and $8000 system discovery. Handler v1.8 requires $FFFF and sets $80 only in the wire flags of marked T10. See [M3c](q-cio-m1.md#m3c-managed-databases) for the endpoint, error, resource and version tables. META 8 returns logical IDs 0–12, 14–18, 20–23, 44, 45 and 47. Supported flags convey no permission.
 

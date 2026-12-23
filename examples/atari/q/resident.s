@@ -9,7 +9,7 @@ DCB = $300
 vectors:
     .word open-1, close-1, get-1, put-1, status-1, special-1
     jmp warm
-    .byte "FUJIQ",$1b  ; installer signature, independent of wire version
+    .byte "FUJIQ",$1c  ; installer signature, independent of wire version
 install:
     stx slot
     lda DOSINI
@@ -217,7 +217,7 @@ named:
     ldx namelen
     inx
     inx
-    lda #Q_OPEN_RELOAD
+    lda #Q_OPEN_BIND
     jsr request
     jmi return
     lda reply+33
@@ -373,7 +373,8 @@ dispatch:
     jcc inspect
     cmp #Q_GUARD
     beq checkclose
-    cmp #Q_EDIT
+    cmp #Q_BIND
+    jeq bind
     jcc unsupported
     cmp #Q_RELOAD+1
     jcc selection
@@ -401,8 +402,59 @@ checkclose:
     sta parked+14,x
     tya
     rts
+; Parked 20 is text, 21..24 length header, 25 binary payload.
+bind:
+    lda $2a
+    beq badslot
+    cmp #17
+    bcs badslot
+    lda $2b
+    cmp #5
+    jcs invalid
+    jmp bindpath
+badslot:
+    jmp range
+clearbinds:
+    lda $2b
+    jne invalid
+    lda parked,x
+    jne busy
+bindpath:
+    lda buffered
+    ora staged
+    ora staged+1
+    ora poison
+    jne busy
+    sta cursor
+    jsr prefix
+    cmp #155
+    jne invalid
+    lda $22
+    cmp #Q_BIND
+    beq :+
+    ldx #0
+    lda #Q_CLEAR_BINDS
+    jmp request
+:   lda $2a
+    sta frame+32
+    lda $2b
+    sta frame+33
+    ldx #2
+    lda #Q_BIND
+    jsr request
+    jmi return
+    lda $2b
+    jeq ok
+    cmp #4
+    lda #20
+    adc #0
+    ldx active
+    sta parked,x
+    jmp ok
 controlcmd:
     lda $2a
+    cmp #4
+    beq clearbinds
     cmp #2
     jne unsupported
     lda $2b
@@ -1036,13 +1088,16 @@ putByte:
     jmi busy
     lda poison
     jne busy
+    lda parked,x
+    cmp #21
+    jcs binary
     lda saved
     cmp #155
     jeq submit
     cmp #32
-    bcc bad
+    jcc bad
     cmp #127
-    bcs bad
+    jcs bad
     clc
     lda staged
     adc buffered
@@ -1057,6 +1112,16 @@ putByte:
 :   cmp #16
     bcs bad
 :
+    jsr bufferByte
+    cpx #Q_PAGE
+    bcc written
+    jsr flush
+    jmi failed
+written:
+    lda saved
+    ldy #1
+    rts
+bufferByte:
     lda #0
     sta cursor
     ldx buffered
@@ -1064,27 +1129,25 @@ putByte:
     sta frame+32,x
     inx
     stx buffered
-    cpx #Q_PAGE
-    bcc written
-    jsr flush
-    bmi failed
-written:
-    lda saved
-    ldy #1
     rts
 flush:
     ldy active
     lda parked,y
-    beq :+
-    cmp #4
+    beq sqlpart
+    cmp #20
+    bcc :+
+    lda #Q_BIND_PART
+    bne sendPart
+:   cmp #4
     bcc listpart
     lda #Q_VALUE_PART
-    bne :++
+    bne sendPart
 listpart:
     lda #Q_SELECT_LIST
-    bne :++
-:   lda #Q_APPEND
-:
+    bne sendPart
+sqlpart:
+    lda #Q_APPEND
+sendPart:
     jsr request
     bmi failed
     clc
@@ -1104,25 +1167,77 @@ failed:
     sta poison
     tya
     rts
+binary:
+    cmp #25
+    beq payload
+    inc parked,x
+    cmp #21
+    bne :+
+    lda saved
+    sta parked+1,x
+    jmp moreBinary
+:   cmp #22
+    bne upper
+    lda saved
+    sta parked+2,x
+    cmp #16
+    bcc moreBinary
+    jne bad
+    lda parked+1,x
+    jne bad
+    jmp moreBinary
+upper:
+    ldy saved
+    jne bad
+    cmp #24
+    bne moreBinary
+    beq checkEnd
+payload:
+    lda parked+1,x
+    bne :+
+    dec parked+2,x
+:   dec parked+1,x
+checkEnd:
+    lda parked+1,x
+    ora parked+2,x
+    beq lastBinary
+moreBinary:
+    jsr bufferByte
+    cpx #Q_PAGE
+    jcc written
+    jsr flush
+    jmi failed
+    jmp written
+lastBinary:
+    jsr bufferByte
+    jmp checkBlock
 submit:
     ldx active
     lda parked,x
-    beq execute
+    jeq execute
+    cmp #20
+    bcs checkBlock
     cmp #4
     jcc endlist
     bne sendValue
-    ; Reject a native PUT block crossing the final edit terminator.
+checkBlock:
+    ; Do not publish when this CIO block extends beyond the final byte.
     lda $22
     cmp #11
     bne sendValue
     lda $29
-    bne bad
+    jne bad
     lda $28
     cmp #2
-    bcs bad
+    jcs bad
 sendValue:
-    ldx buffered
+    ldx active
+    lda parked,x
+    cmp #20
     lda #Q_VALUE
+    bcc :+
+    lda #Q_BIND_FINAL
+:   ldx buffered
     jsr request
     lda #0
     sta buffered
@@ -1602,8 +1717,8 @@ start:
     cmp #255
     jne unsupported
     lda reply+15
-    and #3
-    cmp #3
+    and #31
+    cmp #31
     jne unsupported
     lda #Q_VERSION
     sta identity
@@ -1617,7 +1732,7 @@ start:
     dex
     bpl :-
     inc frame+34
-    lda #11
+    lda #12
     sta frame+36
     lda #Q_START
     ldx #8
