@@ -9,7 +9,7 @@ DCB = $300
 vectors:
     .word open-1, close-1, get-1, put-1, status-1, special-1
     jmp warm
-    .byte "FUJIQ",$1d  ; installer signature, independent of wire version
+    .byte "FUJIQ",$1e  ; installer signature, independent of wire version
 install:
     stx slot
     lda DOSINI
@@ -429,6 +429,8 @@ rawCommand:
     beq seek
     cmp #Q_TELL
     beq tell
+    cmp #Q_FINISH
+    jne busy
 release:
     jsr prefix
     cmp #155
@@ -1995,6 +1997,7 @@ start:
     inc frame+34
     lda #13
     sta frame+36
+    inc frame+38
     lda #Q_START
     ldx #8
     jsr request

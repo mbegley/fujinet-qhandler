@@ -134,7 +134,7 @@ class Handler:
             assert cpu.y == expected, (command, cpu.y, expected)
             return bytes(mem[0x5000:0x5000+cpu.WordAt(base+8)])
 
-        if "--raw" in sys.argv or '--bind' in sys.argv or '--saves' in sys.argv or '--reload' in sys.argv:
+        if "--raw-save" in sys.argv or "--raw" in sys.argv or '--bind' in sys.argv or '--saves' in sys.argv or '--reload' in sys.argv:
             self.saves(mem,call)
             print('Native write stack delta excluding SIOV',entry-lowest)
             return
@@ -617,6 +617,29 @@ class Handler:
             assert call(7,length=1)==data[:1]
             xio(82,0,1)
             status(256,0)
+            assert call(7,length=2)==data[1:3]
+            status(254,0)
+            xio(84)
+            assert call(5,length=10)==b'3'+end
+            meta(4,7,1)
+            call(38)
+            assert mem[860:863]==[1,0,0]
+            for path in (b'Q:', b'Q1:'):
+                before = len(self.calls)
+                for op in (78,79,80,64,65,67,68,70,71,73,74,75,76,77,81,85,86,88):
+                    mem[858:860] = [0,0]
+                    call(op,path+end,expected=144)
+                assert len(self.calls)==before
+                status(254,0)
+                xio(84)
+                assert call(5,length=10)==b'3'+end
+                meta(4,7,1)
+            xio(87,1,error=144)
+            xio(87,0,1,error=132)
+            xio(87,suffix=b'x',error=132)
+            assert call(7,length=1)==data[3:4]
+            xio(83,suffix=b'1')
+            xio(82,0,1)
             xio(82,1,error=144)
             for bad in (b'',b'-1',b'1 ',b'4294967296',b'1x',b'+1'):
                 xio(83,suffix=bad,error=132)
@@ -698,6 +721,7 @@ class Handler:
             put('future')
             xio(81,1)
             meta(1,2,2)
+            xio(80,error=144)
             assert call(7,length=1)==b'b'
             xio(87)
             xio(75,1,error=171)
@@ -708,6 +732,16 @@ class Handler:
             xio(74,1,3)
             xio(81,1,error=144)
             xio(72,2)
+            xio(81,1,error=171)
+            put("SELECT 'parked'")
+            assert call(7,length=2)==b'pa'
+            xio(81,1)
+            xio(84)
+            xio(78,error=144)
+            xio(72,2)
+            assert call(7,length=1)==b'p'
+            xio(72,2)
+            assert call(7,length=2)==b'rk'
             # Lose both Y replies after a partial transfer, then resume by count.
             put('SELECT data FROM raw_test')
             xio(81,1)
@@ -728,6 +762,42 @@ class Handler:
             meta(3,13,1,ch=2)
             call(12,channel=2)
             call(12,expected=144)
+            return
+        if '--raw-save' in sys.argv:
+            def price():
+                with sqlite3.connect(self.fixture) as db:
+                    return db.execute('SELECT price FROM books WHERE id=1').fetchone()[0]
+            put('SELECT 1',2)
+            # Pin a text column beside a dirty numeric field.
+            xio(70,2,48)
+            sql = 'SELECT title,price FROM books WHERE id=1'
+            put(sql)
+            edit('12.5',2)
+            first = call(7,length=1)
+            xio(81,1)
+            assert call(7,length=1)==first
+            for op in (78,79,80):
+                before = len(self.calls)
+                xio(op,error=144)
+                assert len(self.calls)==before
+                meta(1,5,1)
+                meta(1,12,sql)
+                meta(4,10,sql)
+                meta(3,17,1)
+                call(13)
+                assert mem[747]&8 and price()==7.99
+            assert call(5,length=8,channel=2)==b'1'+end
+            second = call(7,length=1)
+            xio(87)
+            assert call(7,length=1)==second
+            meta(1,5,1)
+            xio(78)
+            assert price()==12.5
+            meta(1,5,0)
+            xio(80)
+            meta(1,12,sql)
+            call(12,channel=2)
+            call(12)
             return
         if '--bind' in sys.argv:
             def bind(index,kind,value=None,ch=1):
@@ -1762,7 +1832,7 @@ class Handler:
                 else:
                     cpu.step()
             assert cpu.pc == 0x1234
-            version = "1.13" if raw else "1.12" if binding else "1.11" if reloading else "1.10" if saving else "1.9" if editing else "1.8" if discovery else "1.7" if diagnostics else '1.6' if confirmed else '1.5' if metadata else '1.1' if legacy_xex else ('1.4.1' if field_mode else '1.3' if navigation else '1.2')
+            version = "1.13.1" if raw else "1.12" if binding else "1.11" if reloading else "1.10" if saving else "1.9" if editing else "1.8" if discovery else "1.7" if diagnostics else '1.6' if confirmed else '1.5' if metadata else '1.1' if legacy_xex else ('1.4.1' if field_mode else '1.3' if navigation else '1.2')
             assert screen == [f'FUJI Q: HANDLER V{version}', expected], (attempt, screen)
             assert mem[0x340:0x350] == editor
             if old_server:
@@ -1795,11 +1865,17 @@ class NavigationHandler(NativeHandler):
 
 
 def exercise(catalog):
+    if '--raw-save' in sys.argv:
+        handler = NativeHandler()
+        handler.loss_op = 0
+        handler.fixture = catalog.parent/'books-demo.db'
+        probe.run('',handler=handler)
+        return
     if '--raw' in sys.argv:
         handler = NativeHandler()
         handler.loss_op = 0
         probe.run('',handler=handler)
-        for name, expected in [('rawsize',('SIZES OK',)),('raw',('513 BYTES VERIFIED',)),('rawget',('BYTE 155','BYTE 255','STOP 136')),
+        for name, expected in [('rawguard',('SAVE ERROR 144','NEXT 155','TEXT 92')), ('rawsize',('SIZES OK',)),('raw',('513 BYTES VERIFIED',)),('rawget',('BYTE 155','BYTE 255','STOP 136')),
                                ('rawseek',('BYTE 69','OFFSET 5','REST BCDEF'))]:
             program = (root/f'examples/atari/q/{name}.bas').read_text()
             handler = Handler()
@@ -1871,7 +1947,7 @@ def exercise(catalog):
     if diagnostics:
         cases = [('failed', ('OPEN ERROR 170', 'Database unavailable'))]
         if discovery:
-            cases.append(('system', ('HANDLER 1.13.0' if raw else 'HANDLER 1.12.0' if binding else 'HANDLER 1.11.0' if reloading else 'HANDLER 1.10.0' if saving else 'HANDLER 1.9.0' if editing else 'HANDLER 1.8.0', 'LIST SUPPORT 1', 'MAX ROWS 4096')))
+            cases.append(('system', ('HANDLER 1.13.1' if raw else 'HANDLER 1.12.0' if binding else 'HANDLER 1.11.0' if reloading else 'HANDLER 1.10.0' if saving else 'HANDLER 1.9.0' if editing else 'HANDLER 1.8.0', 'LIST SUPPORT 1', 'MAX ROWS 4096')))
         if managed:
             cases.extend([('catalog', ('DATABASES 0',)), ('create', ('Hello from Atari',)),
                           ('catalog', ('DATABASES 1', 'email')), ('drop', ('BLOCKED 144', 'BUSY', 'DROPPED EMAIL'))])
@@ -2065,7 +2141,7 @@ def main():
         if managed:
             env = {k:v for k,v in env.items() if not k.startswith('FUJINET_')}
             env.update(FUJINET_CONSOLE_ROOT=str(catalog), FUJINET_QUERY_CATALOG='1', FUJINET_QUERY_MANAGED_WRITES='1')
-        if writes or '--bind' in sys.argv or '--edits' in sys.argv or '--reload' in sys.argv or '--saves' in sys.argv:
+        if writes or '--raw-save' in sys.argv or '--bind' in sys.argv or '--edits' in sys.argv or '--reload' in sys.argv or '--saves' in sys.argv:
             env['FUJINET_QUERY_WRITES'] = 'disposable'
         if bootstrap:
             assert bootstrap in ('missing','unsafe','read')
@@ -2096,7 +2172,10 @@ def main():
             finally:
                 proc.terminate()
                 proc.wait(5)
-        if '--bind' in sys.argv:
+        if '--raw-save' in sys.argv:
+            with sqlite3.connect(books) as conn:
+                assert conn.execute('SELECT price FROM books WHERE id=1').fetchone()==(12.5,)
+        elif '--bind' in sys.argv:
             with sqlite3.connect(books) as conn:
                 assert conn.execute("SELECT price FROM books WHERE id=1").fetchone() == (16,)
                 assert conn.execute("SELECT n,b,t FROM bound").fetchall() == [
