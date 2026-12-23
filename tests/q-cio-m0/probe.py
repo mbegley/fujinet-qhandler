@@ -13,7 +13,7 @@ def rom(path, length, crc):
     return data
 
 
-def run(program, note=None, memlo=0x2000, handler=None):
+def run(program, note=None, memlo=0x2000, handler=None, limit=2000000):
     cpu = MPU()
     m = cpu.memory
     m[0xa000:0xc000] = basic
@@ -57,7 +57,7 @@ def run(program, note=None, memlo=0x2000, handler=None):
     source = iter(b'Dan, Brown\x9bBook\x9b12.34\x9b1234567890\x9bNEXT\x9b')
     screen, output, calls = bytearray(), bytearray(), []
     point = [0]*3
-    for _ in range(2000000):
+    for _ in range(limit):
         pc = cpu.pc
         if handler and pc == 0xe459:
             back(handler.sio(m))

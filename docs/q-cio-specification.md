@@ -1,6 +1,8 @@
 # Q: Atari CIO database handler — implementation specification
 
-2026-12-20 | Agreed design with [M0 review decisions](../chat_to_chat/00013-chatgpt.md). Only the [M1 through M5a PC subset](q-cio-m1.md) has been implemented.
+2026-12-20 | Agreed design with [M0 review decisions](../chat_to_chat/00013-chatgpt.md). Only the [M1 through M5b PC subset](q-cio-m1.md) has been implemented.
+
+The [M5b profile](q-cio-m1.md#m5b-pinned-raw-reads) implements read-only raw TEXT, BLOB and NULL, local logical windows and one nested inspection. Streamed writes and typed binary rows remain future work.
 
 The [M3a profile](q-cio-m1.md#m3a-confirmed-direct-sql) adds separately authorized disposable writes and transactions with confirmed execution and local UNKNOWN recovery. [M3b](q-cio-m1.md#m3b-diagnostics) adds execution and request diagnostics, optional nontrapping SQL and failed OPEN inspection on @errors. [M3c](q-cio-m1.md#m3c-managed-databases) implements managed names, catalog lifecycle with cross-interface ownership, and system discovery on the PC. RETURNING remains deferred. Permission is fixed at OPEN.
 
@@ -106,29 +108,9 @@ When two AUX bytes represent one integer, AUX1 low, AUX2 high. Separate independ
 
 ## 6. Large values (20,22)
 
-Stream large fields independently of record size. Raw SELECT stream pins target record/field and uses raw bytes, no EOL interpretation. Expose length, offset, bytes remaining, EOF, seek/tell (zero-based; seek exact end allowed, beyond fails); wide offsets may require extended framing. Finish/abandon restores ordinary positions. Null vs empty distinguish by metadata. READCHUNK up to N bytes (u16 low/high e.g. 0,1=256), bound to practical buffer, actual available count via STATUS, short successful reads allowed, zero on exhausted chunk request. Final-chunk flag can be set before last bytes consumed; end-of-field only after consumption. Repeated ordinary raw reads beyond EOF return standard EOF, not fabricated empty field. Stock BASIC GET per byte, use handler buffering so no SIO per byte; native CIO GET CHARACTERS $07 / PUT CHARACTERS $0B block transfers supported. No mandatory USR helper.
+The PC read profile pins one effective projected TEXT, BLOB or NULL value. See [working BASIC listings and status](../examples/atari/q/README.md#read-raw-fields) and the [wire profile](q-cio-m1.md#m5b-pinned-raw-reads). XIO 81 selects, 82 prepares an optional window, 83 seeks, 84 reports delivered offset and 87 finishes. GET and counted CIO 7 share that offset. There is no terminator. A final window can be prepared before the field ends. Explicit windows may span several pages. Current limits remain 4096 decoded bytes and an 8192-byte serialized row. Independent streaming beyond those limits requires future capacity review.
 
-    10 DIM BUF$(256)
-    20 OPEN #1,12,0,"Q:email"
-    30 PRINT #1;"SELECT body FROM messages WHERE id=42"
-    40 XIO QRAW,#1,1,0,"Q:"
-    100 XIO QCHUNK,#1,0,1,"Q:"
-    110 STATUS #1,S
-    120 N=PEEK(748)+256*PEEK(749)
-    130 F=PEEK(747):LAST=F-2*INT(F/2)
-    140 IF N=0 THEN GOTO 500
-    150 BUF$=""
-    160 FOR I=1 TO N
-    170 GET #1,B
-    180 BUF$(LEN(BUF$)+1)=CHR$(B)
-    190 NEXT I
-    200 REM PROCESS N RAW BYTES
-    210 IF LAST=0 THEN GOTO 100
-    500 CLOSE #1
-
-Symbols need final definitions; explicitly finish raw selection if continuing on channel. No arbitrary-size claim before backend quotas/storage are raised.
-
-Stream writes replace (empty staging) or append (original plus chunks); pin target, stage all bytes, FINISH validates and atomically publishes dirty field; separate SAVE for persistence. CANCEL/interruption discards staging not original. Length-framed arbitrary bytes, bounded chunk transfers, no random-access write initially.
+Proposed M5c stream writes replace (empty staging) or append (original plus chunks); pin target, stage all bytes, FINISH validates and atomically publishes dirty field; separate SAVE for persistence. CANCEL/interruption discards staging not original. Length-framed arbitrary bytes, bounded chunk transfers, no random-access write initially.
 
 ## 7. Editing and persistence (31–39)
 

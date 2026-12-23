@@ -27,6 +27,7 @@ editing = discovery and "--v18" not in sys.argv
 saving = editing and "--v19" not in sys.argv
 reloading = saving and "--v110" not in sys.argv
 binding = reloading and "--v111" not in sys.argv
+raw = binding and "--v112" not in sys.argv
 writes = "--writes" in sys.argv
 old_server = "--old-server" in sys.argv
 
@@ -47,7 +48,7 @@ class Handler:
     def sio(self, mem):
         dev, unit, cmd, direction, addr, timeout, size, aux = struct.unpack('<BBBBHHHH', bytes(mem[768:780]))
         assert dev == 121 and unit == 1
-        if self.interleave and cmd == ord("T") and mem[addr+3] in (2,10,13,14,15):
+        if self.interleave and cmd == ord("T") and mem[addr+3] in (2,10,13,14,15,19):
             assert loopback.sio(121, ord('I'), 0, 32)[4:12] == self.nonce
         self.calls.append(chr(cmd))
         payload = bytes(mem[addr:addr+size]) if direction == 128 else None
@@ -133,7 +134,7 @@ class Handler:
             assert cpu.y == expected, (command, cpu.y, expected)
             return bytes(mem[0x5000:0x5000+cpu.WordAt(base+8)])
 
-        if '--bind' in sys.argv or '--saves' in sys.argv or '--reload' in sys.argv:
+        if "--raw" in sys.argv or '--bind' in sys.argv or '--saves' in sys.argv or '--reload' in sys.argv:
             self.saves(mem,call)
             print('Native write stack delta excluding SIOV',entry-lowest)
             return
@@ -591,6 +592,143 @@ class Handler:
             print('Lost T/U/K and stale reply',self.loss_op)
             return
 
+        if '--raw' in sys.argv:
+            def status(n, flags):
+                call(13)
+                assert mem[746:750] == [2, flags+4, n%256, n//256], mem[746:750]
+
+            put("SELECT 'a,\"b',data,NULL,'',X'',7,1.25 FROM raw_test")
+            assert call(7,length=4)==b'"a,"'
+            for i,err in [(0,171),(8,171),(6,146),(7,146)]:
+                xio(81,i,error=err)
+            self.drops = list('TU')
+            xio(81,2)
+            assert not self.drops
+            call(5,length=10,expected=146)
+            status(0,0)
+            for a,b,v in [(3,3,2),(3,7,'BLOB'),(3,9,0),(3,10,512),(3,12,512),(3,17,0),(6,5,0)]:
+                meta(a,b,v)
+            for op in (64,71,74,75,78,80,81):
+                xio(op,1,error=144)
+            call(11,b'SELECT 1'+end,expected=144)
+            data = bytes(range(256))*2
+            xio(82,error=132)
+            self.drops = ['Y']
+            assert call(7,length=1)==data[:1]
+            xio(82,0,1)
+            status(256,0)
+            xio(82,1,error=144)
+            for bad in (b'',b'-1',b'1 ',b'4294967296',b'1x',b'+1'):
+                xio(83,suffix=bad,error=132)
+            xio(83,suffix=b'513',error=171)
+            xio(84)
+            xio(87,error=144)
+            assert call(7,length=8,expected=144)==b'1'+end
+            status(256,0)
+            assert call(7,length=257,expected=144)==data[1:257]
+            meta(3,12,255)
+            meta(3,17,257)
+            xio(82,0,1)
+            status(255,1)
+            assert call(7,length=256,expected=136)==data[257:]
+            status(0,65)
+            for _ in range(2):
+                xio(82,1)
+                status(0,65)
+                call(7,length=1,expected=136)
+            for n in (1,224,225,256,448,512,65535):
+                xio(83,suffix=b'0')
+                xio(82,n%256,n//256)
+                status(min(n,512),int(n>=512))
+                assert call(7,length=min(n,512))==data[:n]
+                status(0,65 if n>=512 else 0)
+            for n in (512,224,223,225,511):
+                xio(83,suffix=str(n).encode())
+                meta(3,13,int(n==512))
+                assert call(7,length=513,expected=136)==data[n:]
+            xio(87)
+            assert call(7,length=4)==b'"b",'
+            for i,t in [(3,'NULL'),(4,'TEXT'),(5,'BLOB')]:
+                xio(81,i)
+                status(0,65)
+                meta(3,7,t)
+                meta(3,9,int(i==3))
+                xio(82,1)
+                status(0,65)
+                xio(87)
+            put('SELECT big FROM raw_test')
+            xio(81,1)
+            xio(82,0,16)
+            status(4096,1)
+            assert call(7,length=1)==b'A'
+            status(4095,1)
+            xio(74,1,4,ch=2)
+            call(11,struct.pack('<I',8)+bytes.fromhex('00C29BFF0D0A095C'),channel=2)
+            put("SELECT CAST(? AS TEXT)",2)
+            xio(81,1,ch=2)
+            assert call(7,length=8,channel=2)==bytes.fromhex('00C29BFF0D0A095C')
+            xio(84)
+            xio(72,2)
+            status(4095,1)
+            before = len(self.calls)
+            assert call(7,length=4095)==b'A'*4095
+            print('4095 bytes', ''.join(self.calls[before:]))
+            xio(72,2)
+            assert call(7,length=3)==b'AAA'
+            for feature in (35,36,37,38,46):
+                meta(8,1,int(feature!=35),f'f={feature}'.encode())
+            # Project, partially consume a field, then read its edited value.
+            xio(70,2,34)
+            put("SELECT 'other' AS x,'first' AS y")
+            xio(67,1,suffix=b'#2,#1')
+            edit('changed')
+            assert call(7,length=2)==b'ch'
+            xio(81,1)
+            meta(3,5,'y')
+            meta(3,10,5,b'c=2')
+            assert call(7,length=7)==b'changed'
+            xio(87)
+            assert call(5,length=16)==b'anged'+end
+            xio(77,3)
+            xio(67,2)
+            xio(70,2,3)
+            put("SELECT 'a' UNION ALL SELECT 'b'")
+            assert call(5,length=4)==b'a'+end
+            xio(74,1,3)
+            put('future')
+            xio(81,1)
+            meta(1,2,2)
+            assert call(7,length=1)==b'b'
+            xio(87)
+            xio(75,1,error=171)
+            assert call(5,length=4)==b'b'+end
+            xio(81,1,error=171)
+            put('SELECT ?')
+            assert call(5,length=16)==b'future'+end
+            xio(74,1,3)
+            xio(81,1,error=144)
+            xio(72,2)
+            # Lose both Y replies after a partial transfer, then resume by count.
+            put('SELECT data FROM raw_test')
+            xio(81,1)
+            assert call(7,length=2)==data[:2]
+            self.drops = list('YY')
+            assert call(7,length=300,expected=138)==data[2:224]
+            assert call(7,length=2)==data[224:226]
+            self.loss_status = 128
+            self.drops = ['Y']
+            assert call(7,length=260,expected=128)==data[226:448]
+            self.loss_status = 138
+            meta(3,17,448)
+            assert call(7,length=1)==data[448:449]
+            self.stale = self.last_page
+            xio(83,suffix=b'0')
+            call(7,length=1,expected=144)
+            call(7,length=1,expected=144)
+            meta(3,13,1,ch=2)
+            call(12,channel=2)
+            call(12,expected=144)
+            return
         if '--bind' in sys.argv:
             def bind(index,kind,value=None,ch=1):
                 xio(74,index,kind,ch=ch)
@@ -1558,6 +1696,8 @@ class Handler:
                         missing += (131072,)
                         if binding:
                             missing += (262144,524288,1048576)
+                            if raw:
+                                missing += (2097152,4194304,8388608)
                 messages = {'start_loss': messages['offline'], **messages}
             messages = {**dict.fromkeys(missing, messages['incompatible']), **messages}
         if old_server:
@@ -1622,7 +1762,7 @@ class Handler:
                 else:
                     cpu.step()
             assert cpu.pc == 0x1234
-            version = "1.12" if binding else "1.11" if reloading else "1.10" if saving else "1.9" if editing else "1.8" if discovery else "1.7" if diagnostics else '1.6' if confirmed else '1.5' if metadata else '1.1' if legacy_xex else ('1.4.1' if field_mode else '1.3' if navigation else '1.2')
+            version = "1.13" if raw else "1.12" if binding else "1.11" if reloading else "1.10" if saving else "1.9" if editing else "1.8" if discovery else "1.7" if diagnostics else '1.6' if confirmed else '1.5' if metadata else '1.1' if legacy_xex else ('1.4.1' if field_mode else '1.3' if navigation else '1.2')
             assert screen == [f'FUJI Q: HANDLER V{version}', expected], (attempt, screen)
             assert mem[0x340:0x350] == editor
             if old_server:
@@ -1655,6 +1795,18 @@ class NavigationHandler(NativeHandler):
 
 
 def exercise(catalog):
+    if '--raw' in sys.argv:
+        handler = NativeHandler()
+        handler.loss_op = 0
+        probe.run('',handler=handler)
+        for name, expected in [('rawsize',('SIZES OK',)),('raw',('513 BYTES VERIFIED',)),('rawget',('BYTE 155','BYTE 255','STOP 136')),
+                               ('rawseek',('BYTE 69','OFFSET 5','REST BCDEF'))]:
+            program = (root/f'examples/atari/q/{name}.bas').read_text()
+            handler = Handler()
+            text,_,_ = probe.run(program+'RUN',handler=handler,limit=12000000)
+            print(text, ''.join(handler.calls))
+            assert all(item in text for item in expected) and 'ERROR-' not in text
+        return
     if '--bind' in sys.argv:
         for name,expected in [('bind',("O'Connor text",'BOOK ')),('bindblob',('009BFF',)),
                               ('bindchk',('null AND text','REJECT 144','1984 text'))]:
@@ -1719,7 +1871,7 @@ def exercise(catalog):
     if diagnostics:
         cases = [('failed', ('OPEN ERROR 170', 'Database unavailable'))]
         if discovery:
-            cases.append(('system', ('HANDLER 1.12.0' if binding else 'HANDLER 1.11.0' if reloading else 'HANDLER 1.10.0' if saving else 'HANDLER 1.9.0' if editing else 'HANDLER 1.8.0', 'LIST SUPPORT 1', 'MAX ROWS 4096')))
+            cases.append(('system', ('HANDLER 1.13.0' if raw else 'HANDLER 1.12.0' if binding else 'HANDLER 1.11.0' if reloading else 'HANDLER 1.10.0' if saving else 'HANDLER 1.9.0' if editing else 'HANDLER 1.8.0', 'LIST SUPPORT 1', 'MAX ROWS 4096')))
         if managed:
             cases.extend([('catalog', ('DATABASES 0',)), ('create', ('Hello from Atari',)),
                           ('catalog', ('DATABASES 1', 'email')), ('drop', ('BLOCKED 144', 'BUSY', 'DROPPED EMAIL'))])
@@ -1888,6 +2040,9 @@ def main():
         books = Path(folder)/'books-demo.db'
         with sqlite3.connect(books) as conn:
             conn.executescript((root/'examples/atari/books.sql').read_text().replace('.bail on',''))
+            if '--raw' in sys.argv:
+                conn.execute('CREATE TABLE raw_test(data,big)')
+                conn.execute('INSERT INTO raw_test VALUES(?,?)',(bytes(range(256))*2,'A'*4096))
             if writes and confirmed:
                 conn.executescript('CREATE TABLE write_test(id INTEGER PRIMARY KEY,price INTEGER);'
                                    'INSERT INTO write_test VALUES(1,5);')

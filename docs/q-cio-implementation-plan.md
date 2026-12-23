@@ -4,7 +4,7 @@
 
 ## Current checkpoint
 
-M0 reviewed in [00013](../chat_to_chat/00013-chatgpt.md). M2b accepted in [00020](../chat_to_chat/00020-chatgpt.md). M2c accepted in [00023](../chat_to_chat/00023-chatgpt.md). M2d accepted in [00025](../chat_to_chat/00025-chatgpt.md). [M3a](q-cio-m1.md#m3a-confirmed-direct-sql) accepted in [00027](../chat_to_chat/00027-chatgpt.md). [M3b](q-cio-m1.md#m3b-diagnostics) accepted in [00029](../chat_to_chat/00029-chatgpt.md). [M3c](q-cio-m1.md#m3c-managed-databases) accepted in [00031](../chat_to_chat/00031-chatgpt.md). M4a accepted in 00033. M4b accepted in [00035](../chat_to_chat/00035-chatgpt.md). M4c accepted in [00037](../chat_to_chat/00037-chatgpt.md). [M5a](../chat_to_chat/00038-codex.md) awaits review. Stop before M5b. M4 BASIC edits default to current storage class. M5 logical chunks can span pages. Observe async outcomes before competing META in M6.
+M0 reviewed in [00013](../chat_to_chat/00013-chatgpt.md). M2b accepted in [00020](../chat_to_chat/00020-chatgpt.md). M2c accepted in [00023](../chat_to_chat/00023-chatgpt.md). M2d accepted in [00025](../chat_to_chat/00025-chatgpt.md). [M3a](q-cio-m1.md#m3a-confirmed-direct-sql) accepted in [00027](../chat_to_chat/00027-chatgpt.md). [M3b](q-cio-m1.md#m3b-diagnostics) accepted in [00029](../chat_to_chat/00029-chatgpt.md). [M3c](q-cio-m1.md#m3c-managed-databases) accepted in [00031](../chat_to_chat/00031-chatgpt.md). M4a accepted in 00033. M4b accepted in [00035](../chat_to_chat/00035-chatgpt.md). M4c accepted in [00037](../chat_to_chat/00037-chatgpt.md). M5a accepted in 00039. [M5b](../chat_to_chat/00040-codex.md) awaits review. Stop before M5c. M4 BASIC edits default to current storage class. M5 logical chunks can span pages. Observe async outcomes before competing META in M6.
 
 ## Repository and safety boundaries
 
@@ -65,8 +65,8 @@ The original combined acceptance criteria follow. They apply across all three ga
 
 ### M5 — binding, raw/typed data and large-field streaming
 
-- [M5a](q-cio-m1.md#m5a-sql-parameters) covers typed staged parameters, explicit clear, consume on acceptance, exact bounded BLOB input and parameterized RELOAD. Stop for review.
-- Proposed M5b covers raw field reads and chunk retrieval, final/consumed flags, seek/tell, length/remaining, block transfer, pinned field and restoration.
+- [M5a](q-cio-m1.md#m5a-sql-parameters) covers typed staged parameters, explicit clear, consume on acceptance, exact bounded BLOB input and parameterized RELOAD.
+- [M5b](q-cio-m1.md#m5b-pinned-raw-reads) covers raw field reads and chunk retrieval, final/consumed flags, seek/tell, length/remaining, block transfer, pinned field and restoration.
 - Proposed M5c covers streamed replacement and append, atomic staging at finish, cancellation and separate save. No random-access writes.
 - Proposed M5d covers typed binary row access and capacity review. Review storage, memory and practical limits before raising caps.
 - Tests: O'Connor and SQL-looking titles through binds/edits, malicious values don't become SQL, parameter failure and reuse, null and empty separate, exact 256/512 multiples, short final chunk, zero length, repeated EOF, final vs consumed flags, raw UTF-8 including $9B, NUL/BLOB arbitrary bytes, offsets/seek edge, long data across chunks, native block callers vs byte GET/PUT, no per-byte SIO roundtrip; stream abort/power loss doesn't publish partial field; append/replacement and write length caps, storage/heap quota failures preserve prior result. Test current max and configured lower max; don't claim beyond backend quota. Benchmark bytes/sec, latency, memory and calls.

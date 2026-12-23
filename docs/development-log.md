@@ -198,3 +198,9 @@ Private Fuji main 479b603536f937d49875eb329f20757a004fe7a8 and personal firmware
 - Enabled 62/62 including 38 database cases and 8672 assertions, disabled 61/61. D1/N1, lost READ, 265 SQL Manager commands, 82 guide commands, M0 and native ROM suites, v1.1–1.11 and old service refusal passed. A v1.2 run and --writes needed UDP retries. Independent SQLite checks verified binary and literal values and exactly-once mutations during lost-reply tests.
 - Altirra 4.40 with stock BASIC Rev C and Altirra BASIC ran BIND, BINDCHK and BINDBLOB. XEX 7785, linked 5504, effective 5780 (+256), FRE(0) 26629. Reused the 48-byte slots and 256-byte frame. The ignored FujiQ-v1.12.atr includes all listings.
 - Stopped before M5b for review. No live deployment or hardware testing. The earlier hardware and durability limitations still apply.
+
+## 2026-12-23 — M5b pinned raw reads, PC review
+
+[00040](../chat_to_chat/00040-codex.md) records the [profile](q-cio-m1.md#m5b-pinned-raw-reads), measurements and tests on Fuji e198032 and firmware e1edd5f9e plus working changes. QHANDLER 1.13 adds read-only RAW, READCHUNK, SEEK, TELL and FINISH. T19 enables an independent pin over effective snapshot bytes. Ordered requests preserve the old row and a separate temporary inspection. One shared transport frame, 64 bytes per slot, 48 KiB service allowance per pin. 6314 linked, 6400 reserved, 6548 effective with DOS alignment. Both BASICs showed 25861 free.
+
+Enabled PC 62/62, disabled 61/61. Final database suite 38 cases and 8928 assertions. D1/N1, demo, SQL Manager, guide, prior ROM suites and v1.1–1.12 passed with intermittent UDP retries. Four [BASIC examples](../examples/atari/q/README.md#read-raw-fields) passed on isolated Altirra with Rev C and Altirra BASIC. Native counts, simulated BREAK, replay, cache eviction, peer isolation and restoration checked. Physical hardware, ESP32, low RAM and real storage failures remain open. Stopped for M5b review.

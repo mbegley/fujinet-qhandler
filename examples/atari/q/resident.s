@@ -9,7 +9,7 @@ DCB = $300
 vectors:
     .word open-1, close-1, get-1, put-1, status-1, special-1
     jmp warm
-    .byte "FUJIQ",$1c  ; installer signature, independent of wire version
+    .byte "FUJIQ",$1d  ; installer signature, independent of wire version
 install:
     stx slot
     lda DOSINI
@@ -205,6 +205,7 @@ named:
     sta offset
     sta offset+1
     sta skip
+    sta streamop
     sta frame+33       ; diagnostic OPEN marker
     lda mode
     ora #Q_OPEN_DISCOVERY
@@ -217,7 +218,7 @@ named:
     ldx namelen
     inx
     inx
-    lda #Q_OPEN_BIND
+    lda #Q_OPEN_RAW
     jsr request
     jmi return
     lda reply+33
@@ -353,6 +354,9 @@ dispatch:
     jne unsupported
 :   cmp #Q_NOTE
     jeq note
+    ldy streamop
+    cpy #Q_RAW
+    jeq rawCommand
     cmp #Q_CONTROL
     jeq controlcmd
     ldx active
@@ -372,13 +376,205 @@ dispatch:
     cmp #Q_CONFIG+1
     jcc inspect
     cmp #Q_GUARD
-    beq checkclose
+    jeq checkclose
     cmp #Q_BIND
     jeq bind
     jcc unsupported
     cmp #Q_RELOAD+1
     jcc selection
+    cmp #Q_RAW
+    jeq inspect
     jmp unsupported
+; Preserve the original publication separately so META can still use park.
+rawStart:
+    ldx active
+    lda streamop
+    sta rawPark+9,x
+    ldy #0
+:   lda flags,y
+    sta rawPark,x
+    inx
+    iny
+    cpy #9
+    bcc :-
+    lda identity+16
+    sta stream
+    lda identity+17
+    sta stream+1
+    lda #Q_RAW
+    sta streamop
+    lda #0
+    sta reply+34
+    sta reply+35
+    jmp rawPosition
+
+rawCommand:
+    cmp #Q_META
+    jeq inspect
+    cmp #Q_READCHUNK
+    jeq chunk
+    cmp #Q_CONTROL
+    bne :+
+    lda $2a
+    cmp #2
+    jne busy
+    lda $2b
+    jne invalid
+    beq release
+:   ldy $2a
+    jne busy
+    ldy $2b
+    jne invalid
+    cmp #Q_SEEK
+    beq seek
+    cmp #Q_TELL
+    beq tell
+release:
+    jsr prefix
+    cmp #155
+    jne invalid
+    ldx #0
+    stx cursor
+    lda #Q_FINISH
+    jsr request
+    jmi return
+    ldx active
+    lda rawPark+9,x
+    sta streamop
+    ldy #0
+:   lda rawPark,x
+    sta flags,y
+    inx
+    iny
+    cpy #9
+    bcc :-
+    jmp ok
+tell:
+    jsr prefix
+    cmp #155
+    jne invalid
+    ldx #7
+    lda #0
+    sta cursor
+    jmp descriptor
+seek:
+    jsr prefix
+    ldx #0
+    stx cursor
+:   cmp #'0'
+    jcc invalid
+    cmp #':'
+    jcs invalid
+    cpx #0
+    bne :+
+    cmp #'0'
+    beq skipZero
+:   cpx #10
+    jcs invalid
+    sta frame+32,x
+    inx
+skipZero:
+    jsr character
+    cmp #155
+    bne :--
+    cpx #0
+    bne :+
+    lda #'0'
+    sta frame+32
+    inx
+:   lda #Q_SEEK
+    jsr request
+    jmi return
+rawPosition:
+    lda reply+26
+    ora reply+27
+    jne lost
+    lda reply+24
+    cmp #1
+    lda reply+25
+    sbc #16
+    jcs lost
+    ldx active
+    lda #0
+    sta window,x
+    sta page
+    lda flags
+    and #44
+    sta flags
+    sec
+    lda reply+24
+    sbc reply+34
+    sta left
+    lda reply+25
+    sbc reply+35
+    jcc lost
+    sta left+1
+    ora left
+    bne :+
+    lda flags
+    ora #65
+    sta flags
+:   lda reply+34
+    ldx reply+35
+divide:
+    cpx #0
+    bne subtract
+    cmp #Q_PAGE
+    bcc remainder
+subtract:
+    inc page
+    sec
+    sbc #Q_PAGE
+    bcs divide
+    dex
+    jmp divide
+remainder:
+    sta skip
+    sec
+    lda reply+34
+    sbc skip
+    sta offset
+    lda reply+35
+    sbc #0
+    sta offset+1
+    jmp ok
+
+chunk:
+    jsr prefix
+    cmp #155
+    jne invalid
+    lda $2a
+    ora $2b
+    jeq invalid
+    ldx active
+    lda window,x
+    beq :+
+    lda unread,x
+    ora unread+1,x
+    jne busy
+:   lda #1
+    sta window,x
+    sec
+    lda $2a
+    sbc left
+    lda $2b
+    sbc left+1
+    bcc partial
+    lda left
+    sta unread,x
+    lda left+1
+    sta unread+1,x
+    lda flags
+    ora #1
+    sta flags
+    jmp ok
+partial:
+    lda $2a
+    sta unread,x
+    lda $2b
+    sta unread+1,x
+    jmp ok
+
 checkclose:
     lda $2a
     cmp #1
@@ -801,9 +997,24 @@ descriptor:
     and #$c2
     sta frame+38
     lda $22
-    jsr request
+    cmp #Q_RAW
+    bne :+
+    cpx #7
+    jne invalid
+:   cmp #Q_TELL
+    bne :+
+    lda #3
+    sta frame+32
+    lda #17
+    sta frame+33
+    lda #Q_META
+:   jsr request
     jmi return
     lda $22
+    cmp #Q_RAW
+    jeq rawStart
+    cmp #Q_TELL
+    jeq park
     cmp #Q_META
     jeq park
     lda $2a
@@ -1086,6 +1297,9 @@ putByte:
     ldx active
     lda parked,x
     jmi busy
+    lda streamop
+    cmp #Q_RAW
+    jeq busy
     lda poison
     jne busy
     lda parked,x
@@ -1441,7 +1655,22 @@ getByte:
     ora buffered
     ora poison
     jne busy
-    lda flags
+    lda streamop
+    cmp #Q_RAW
+    bne :+
+    lda $22
+    cmp #7
+    jne unsupported
+    lda left
+    ora left+1
+    jeq eof
+    lda window,x
+    beq readbyte
+    lda unread,x
+    ora unread+1,x
+    jeq busy
+    bne readbyte
+:   lda flags
     and #2
     jne eof
     lda left
@@ -1486,6 +1715,24 @@ advanced:
     bne :+
     dec left+1
 :   dec left
+    lda streamop
+    cmp #Q_RAW
+    bne textByte
+    ldx active
+    lda window,x
+    beq :++
+    lda unread,x
+    bne :+
+    dec unread+1,x
+:   dec unread,x
+:   lda left
+    ora left+1
+    jne delivered
+    lda flags
+    ora #65
+    sta flags
+    jmp delivered
+textByte:
     lda left
     ora left+1
     beq rowend
@@ -1580,6 +1827,18 @@ status:
     ldx active
     lda parked+11,x
     sta DVSTAT
+    lda streamop
+    cmp #Q_RAW
+    bne standardStatus
+    lda flags
+    sta DVSTAT+1
+    lda window,x
+    beq cached
+    lda unread+1,x
+    sta DVSTAT+3
+    lda unread,x
+    jmp reportCount
+standardStatus:
     lda flags
     ldx staged+1
     bne :+
@@ -1594,6 +1853,7 @@ status:
     beq :++
 :   and #$ef
 :   sta DVSTAT+1
+cached:
     lda #0
     sta DVSTAT+3
     ldx cursor
@@ -1608,7 +1868,9 @@ status:
     ora #1
     sta DVSTAT+1
     lda left
-:   sta DVSTAT+2
+:
+reportCount:
+    sta DVSTAT+2
     ldy #1
     rts
 
@@ -1717,8 +1979,7 @@ start:
     cmp #255
     jne unsupported
     lda reply+15
-    and #31
-    cmp #31
+    cmp #255
     jne unsupported
     lda #Q_VERSION
     sta identity
@@ -1732,7 +1993,7 @@ start:
     dex
     bpl :-
     inc frame+34
-    lda #12
+    lda #13
     sta frame+36
     lda #Q_START
     ldx #8
@@ -1946,10 +2207,13 @@ short:
     bne more
     cpx temp
     bne more
+    lda streamop
+    cmp #Q_RAW
+    beq :+
     lda frame+31,x
     cmp #155
     jne lost
-    lda #1
+:   lda #1
     bne final
 more:
     lda #0
@@ -1999,16 +2263,21 @@ writeFrame:
     lda #0
     sta aux+1
     cpx #'Y'
-    bne :+
+    bne checkTransfer
     ldx active
     txa
-    ldy parked,x
+    ldy streamop
+    cpy #Q_RAW
+    bne :+
+    ora #4
+    bne normalPage
+:   ldy parked,x
     bpl normalPage
     ora #8
 normalPage:
     sta aux+1
     ldx command
-:   cpx #'T'
+checkTransfer:   cpx #'T'
     bne :+
     lda length+1
     sta aux+1
@@ -2055,6 +2324,9 @@ ready: .byte 0
 active: .byte $ff
 target: .byte 0
 parked: .res 128,0
+rawPark: .res 128,0
+window = rawPark+10
+unread = rawPark+11
 selector: .byte 0
 argument: .word 0
 startchar: .byte 0
