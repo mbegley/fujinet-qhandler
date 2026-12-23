@@ -9,7 +9,7 @@ DCB = $300
 vectors:
     .word open-1, close-1, get-1, put-1, status-1, special-1
     jmp warm
-    .byte "FUJIQ",$19  ; installer signature, independent of wire version
+    .byte "FUJIQ",$1a  ; installer signature, independent of wire version
 install:
     stx slot
     lda DOSINI
@@ -217,7 +217,7 @@ named:
     ldx namelen
     inx
     inx
-    lda #Q_OPEN_CONFIRMED
+    lda #Q_OPEN_SAVE
     jsr request
     jmi return
     lda reply+33
@@ -284,6 +284,10 @@ special:
     beq :+
     cmp #Q_GUARD
     beq :+
+    cmp #Q_SAVE
+    beq :+
+    cmp #Q_SAVE_ALL
+    beq :+
     ldx active
     tya
     sta parked+14,x
@@ -293,7 +297,7 @@ special:
     sta $2b
     tya
     rts
-; An uncertain SQL completion has no safe wire session for inspection.
+; An uncertain mutation has no safe wire session for inspection.
 ; Serve only outcome 4 or unknown success from the invalid slot.
 localOutcome:
     ldx active
@@ -369,7 +373,7 @@ dispatch:
     beq checkclose
     cmp #Q_EDIT
     jcc unsupported
-    cmp #Q_SAVE
+    cmp #Q_RELOAD
     jcc selection
     jmp unsupported
 checkclose:
@@ -788,6 +792,8 @@ arguments:
     bne needrow
 :   cmp #Q_EDIT
     bcc needrow
+    cmp #Q_SAVE_ALL
+    beq path
     cmp #Q_REVERT
     bne requireSelection
     lda $2a
@@ -805,7 +811,14 @@ needrow:
 path:
     jsr prefix
     ldx $22
-    cpx #Q_SELECT_LIST
+    cpx #Q_SAVE
+    bcc :+
+    cmp #155
+    jne invalid
+    lda $2a
+    jne invalid
+    jmp empty
+:   cpx #Q_SELECT_LIST
     bne inline
     cmp #155
     jne invalid
@@ -904,7 +917,7 @@ commitlist:
     sta frame+35
     lda selector
     cmp #Q_REVERT
-    bne :+
+    bcc :+
     lda flags
     and #$82
     beq :+
@@ -915,6 +928,11 @@ commitlist:
     sta frame+32
     sta frame+33
     sta frame+34
+:   lda selector
+    cmp #Q_SAVE
+    bcc :+
+    ldx #4
+    jmp mutation
 :   lda argument
     sta frame+36
     lda argument+1
@@ -1134,6 +1152,7 @@ completed:
 execute:
     ldx buffered
     lda #Q_EXECUTE
+mutation:
     jsr request
     lda #0
     sta buffered
@@ -1156,7 +1175,7 @@ receipt:
     lda mode
     and #2
     bne observed
-    ; K confirms this exact terminal EXECUTE, including SQL errors.
+    ; K confirms this exact terminal mutation, including failures.
     tya
     pha
     lda #0
@@ -1188,21 +1207,32 @@ observed:
     lda reply+30
     sta parked+11,x
     lda flags
-    and #$cf
+    and #$c7
     sta flags
     lda reply+32
-    and #$30
+    and #$38
     ora flags
     sta flags
     cpy #1
+    beq mutationDone
+    lda identity+3
+    cmp #Q_EXECUTE
     beq :+
-    lda mode
+    lda reply+31
+    cmp #2
+    jne sqlerror
+:   lda mode
     and #Q_NONTRAP
     jne written
     jmp sqlerror
-:   lda reply+34
+mutationDone:
+    lda reply+34
     jeq written
+    lda identity+3
+    cmp #Q_EXECUTE
+    bne :+
     jsr authorize
+:
     jsr publish
     jmp written
 confirmLost:
@@ -1560,8 +1590,11 @@ start:
     cmp #255
     jne unsupported
     lda reply+14
-    and #^Q_REQUIRED_CAPS
-    cmp #^Q_REQUIRED_CAPS
+    cmp #255
+    jne unsupported
+    lda reply+15
+    and #1
+    cmp #1
     jne unsupported
     lda #Q_VERSION
     sta identity
@@ -1575,7 +1608,7 @@ start:
     dex
     bpl :-
     inc frame+34
-    lda #9
+    lda #10
     sta frame+36
     lda #Q_START
     ldx #8

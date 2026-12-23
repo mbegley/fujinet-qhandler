@@ -1,6 +1,6 @@
-# Q: M1 through M4a • PC profile • wire 2.0
+# Q: M1 through M4b • PC profile • wire 2.0
 
-2026-12-22. This page fixes the implemented subset of the [allocation draft](q-cio-m0-abi.md). [M0 decisions](../chat_to_chat/00013-chatgpt.md) govern future work. [Boot, BASIC example and rebuild](../examples/atari/q/README.md).
+2026-12-23. This page fixes the implemented subset of the [allocation draft](q-cio-m0-abi.md). [M0 decisions](../chat_to_chat/00013-chatgpt.md) govern future work. [Boot, BASIC example and rebuild](../examples/atari/q/README.md).
 
 ## Handler v1.1 compatibility update
 
@@ -8,12 +8,54 @@ The loader reports installation or failure through CIO channel 0 and restores it
 
 ## Host surface
 
-Handler v1.9 maps IOCB n directly to transport slot n. Leave occupied IOCBs alone, including the editor on #0. Q: and Q1: are equivalent. Fold only ASCII A–Z in the logical name, then validate `[a-z][a-z0-9_]{0,15}`. The books alias requires FUJINET_CONSOLE_DB. The optional archive alias requires an additional absolute path in FUJINET_QUERY_ARCHIVE_DB. Preserve path spelling. No default, fallback, host paths in requests or implicit creation. Managed names require explicit operator configuration. A matching managed filename ignoring ASCII case blocks that alias at OPEN. Only mode 12 and flags 0–3, 16–19, 32–35 or 48–51. Mask 32 selects field text. Bit 0 enables sequential reads. Bit 1 forces read-only. Read-only unless confirmed OPEN and the server both permit writes. Commands 3, 5, 7, 9, 11, 12, 13, POINT 37, NOTE 38, NAV 64, selectors 65–68, META 69, CONFIG 70 GUARD 71, EDIT 75, EDITFIELDS 76, REVERT 77 and SPECIAL 72 with AUX 2,0 and empty Q: or Q1: suffix. Other approved allocations remain reserved.
+Handler v1.10 maps IOCB n directly to transport slot n. Leave occupied IOCBs alone, including the editor on #0. Q: and Q1: are equivalent. Fold only ASCII A–Z in the logical name, then validate `[a-z][a-z0-9_]{0,15}`. The books alias requires FUJINET_CONSOLE_DB. The optional archive alias requires an additional absolute path in FUJINET_QUERY_ARCHIVE_DB. Preserve path spelling. No default, fallback, host paths in requests or implicit creation. Managed names require explicit operator configuration. A matching managed filename ignoring ASCII case blocks that alias at OPEN. Only mode 12 and flags 0–3, 16–19, 32–35 or 48–51. Mask 32 selects field text. Bit 0 enables sequential reads. Bit 1 forces read-only. Read-only unless confirmed OPEN and the server both permit writes. Commands 3, 5, 7, 9, 11, 12, 13, POINT 37, NOTE 38, NAV 64, selectors 65–68, META 69, CONFIG 70, GUARD 71, EDIT 75, EDITFIELDS 76, REVERT 77, SAVE 78, SAVE_ALL 79 and SPECIAL 72 with AUX 2,0 and empty Q: or Q1: suffix. Other approved allocations remain reserved.
 
-The complete materialized result stays on the worker. A nonempty result first selects row 1. Successful SELECT replaces it and resets the delivered position. Failed SQL retains the preceding row and offset. Explicit exhaustion gives boundary 144. Empty result gives sticky EOF 136. No SQL parameters. The tested CSV escaping and numeric formats follow the allocation draft. GET and INPUT share the byte position. ATASCII $9B submits printable SQL and terminates each returned row. Use CONTROL ABANDON to discard a partial or poisoned upload. The handler owns cursor advancement, so a replayed page never consumes anything on the peripheral.
+The complete materialized result stays on the worker. A nonempty result first selects row 1. Successful SELECT replaces it and resets the delivered position. Failed SQL retains the preceding row and offset. Explicit exhaustion gives boundary 144. Empty result gives sticky EOF 136. No SQL parameters. The tested CSV escaping and numeric formats follow the allocation draft. GET and INPUT share the byte position. ATASCII $9B completes SQL or a staged list or value and terminates each returned row. Use CONTROL ABANDON to discard a partial or poisoned upload. The handler owns cursor advancement, so a replayed page never consumes anything on the peripheral.
 
 DVSTAT reports SQL state in v1.5 and last terminal request state in earlier versions, local flags and prepared unread bytes. In this subset bits 6 and 7 latch together at row completion. Before the first GET the handler has no prepared bytes. A call to STATUS may report zero without EOF. The final-page bit is distinct from consumption. On SQL failure the old result flags remain usable. The 2.0 channel accepts a new operation after synchronous completion. No async observation contract is advertised.
 
+
+## M4b confirmed saves
+
+[Atari examples](../examples/atari/q/README.md#save-edits) · [Review evidence](../chat_to_chat/00034-codex.md). This section supersedes earlier milestone restrictions for clients using T13. QHANDLER v1.10 requires the low 25 H bits ($01FFFFFF) and eight slots before START. No new SIO command. T13 OPEN requires the v1.9 flags OR $C0, NUL, logical name envelope. Legacy T2 and T10 retain their behavior. Only a connection with an existing write grant can save. No change to the console W/V wire or the operator opt-ins.
+
+|CIO|Body following the 32-byte T header|Meaning|
+|---|---|---|
+|XIO 78,0,0|T78, four bytes u32le, offset zero|Current explicitly authorized position, greater than zero and matching the worker|
+|XIO 79,0,0|T79, four bytes u32le, offset zero|All dirty positions. Nonzero indicates the current publication position and must match. Zero suppresses ordinary republication at a deferred boundary or sticky EOF.|
+
+Use an empty Q: or Q1: suffix. SAVE requires intentional reselection after sequential consumption. SAVE_ALL retains deferred or exhausted position. No result gives 171. An authorized clean selection, including SAVE_ALL on an empty result, gives zero without opening a transaction. Open transactions, unfinished input and outstanding replies block SAVE even if clean. Read-only gives 135. Service endpoints have no save operation. Request failures preserve previous accepted execution.
+
+### Source proof and transactions
+
+On writable T13 connections outside an explicit transaction the worker prepares the original read under the existing authorizer. It proves a restricted source shape and prepares one expanded statement with hidden qualified integer keys and, on joins, both link values. Only the chosen statement is stepped. No second scan paired by position. Hidden columns do not enter the 16 visible columns, names, byte stream or SELECT ordinals. Metadata, original query, schema version, source names and per-row keys belong to the same result and connection. A failed proof leaves an ordinary readable result. An over-budget candidate fails before replacing the previous result.
+
+Use simple unquoted ASCII identifiers. One ordinary main table or two distinct tables with one inner equality, using JOIN ... ON or the recognized comma form with a leading WHERE equality. Each table needs one declared INTEGER primary key. Keys and both links must be SQLite integers on every row. Simple aliases, direct projections, stars, arithmetic expressions, filters, ordering and limits can coexist. The recognizer conservatively declines comments, quoted identifiers, parentheses including functions, string literals in the projection, subqueries, GROUP, DISTINCT, compound SELECT, outer/self joins, generated-column tables and unsupported names. Some keywords even inside a filter literal can disable proof. Use a unique ORDER BY for reproducible ordering. No identity capture on reads within explicit transactions.
+
+Origin metadata identifies direct columns independently of the output name. Duplicate physical projections, primary keys, rowid aliases, join keys and expressions cannot be written. A clean computed value can coexist with writable fields. SAVE checks all selected dirty fields including hidden ones. Group changes by source, integer key and column. Compare original typed values and coalesce equal edits. A different pending value for the same physical field in another occurrence conflicts even if that position was not selected. Other unselected fields retain their pending state.
+
+BEGIN IMMEDIATE precedes schema and file-movement checks, join link validation and source reads. Validate the complete projected direct baseline of the selected identities. Use prepared UPDATE OR ABORT with bound values and keys. Require exactly one changed row per group and read the stored typed values back. Trigger-sourced actions are denied. Unexpected secondary changes roll back. Foreign keys remain enabled. Unsupported side effects cannot be relied on. Schema changes are conservatively rejected. Unprojected unrelated changes and replacement of a key with identical compared values can escape detection. No durable row version is implied.
+
+Build and flush a replacement spool in original order under the transaction. Reconcile stored values into every occurrence of the saved physical cell. Preserve unrelated pending edits and original expressions. Render affected rows before COMMIT. After success swap prepared storage and any changed ordinary publication. A changed effective current row restarts at byte zero with the same projection. Otherwise preserve byte offset and latches. REVERT now reads the latest saved baseline. A definite failure retains both original spool and overlay. No implicit query refresh, membership change or propagation to other snapshots.
+
+### Execution and diagnostics
+
+Writable T78/T79 require the same identity-bound K as T4, including rejected requests, failures and no-ops. U+34 reports ordinary republication separately from outcome U+60. A retained identical T or duplicate K cannot issue another update. Lost terminal observation fences that IOCB. Locally read 4,7 for 4 and 4,1 for unknown before CLOSE. Saved count is unavailable there. Commit uncertainty or rollback failure is treated conservatively. Never resubmit automatically with a new identity.
+
+|META|T13 behavior|
+|---|---|
+|1,9 and 2,6|Any eligible direct field in the full nonempty result or row. Optional r for row. Empty result reports false for 1,9 and no current row gives unknown for 2,6.|
+|3,16 / 3,17 / 3,18|Structural writable / byte offset / write error. Optional r,c for eligibility or reason. Visible c maps through projection. READONLY, IDENTITY, COMPUTED, PRIMARY_KEY, JOIN_KEY, DUPLICATE or unknown when eligible. No live concurrency prediction.|
+|4,6|Selected dirty result positions processed. Two equal author edits can report two with one UPDATE. Zero for clean success. Unknown for other executions and failures. No insert ID, affected count or new SQL result on save.|
+|5,6–10 with d=2|Actual detected count, retained count, truncated, static validation complete, indexed detail i. Up to 32 fixed ASCII details, each within 256 bytes including EOL, at most 8192 bytes total. Row and full SELECT column are one-based, unknown where inapplicable.|
+|7,21 / 7,22|32 retained details / 8192 encoded bytes. SQLite summary text still has 128 bytes of storage.|
+|8,1 and 8,6|Adds 27 SAVE, 28 SAVE_ALL, 29 joined save, 30 mixed projections. No RELOAD 31.|
+
+Execution failures set 746 to 3 and outcome to 2. Validation and conflict failures trap 144 even with flag 16. Wire class 18 covers definite save validation or execution failures outside the existing SQL and FULL paths. Flag 16 suppresses only confirmed SQLite constraint errors for saves. Runtime failure can stop at the first conflict or SQLite error. Validation complete describes a completed static scan only. A later request failure uses d=1. STATUS, META and REVERT preserve execution evidence.
+
+### Resource accounting
+
+One MiB result candidate, two MiB pooled Q and six MiB combined limits remain. Charge SQL length, 4096 bytes for source bookkeeping, field name lengths and vector capacities for 64-bit keys and links in addition to ordinary metadata and spool. Each row needs one key or two keys and two links. No saved-only overlay remains. Resource 7,12 reports the current spool, 7,13 retained dirty images, 7,19 pooled Q charge. The existing 256 KiB reservation applies while dirty or editing. During save reserve a further 128 KiB for candidate edits plus 1024 + 128 per projected field + twice the saved image length + pending length per selected dirty position for grouping and readback. The replacement spool must fit the remaining candidate and pool budgets while the old spool remains charged. Successful clean reconciliation releases the edit reservation. These are admission charges. Fixed channels, SQLite and bounded diagnostics are separate from spool accounting.
 
 ## M4a local edits
 
@@ -88,7 +130,7 @@ The replacement candidate is limited to 1 MiB with old snapshots still charged. 
 
 ### META 8 CAPABILITY
 
-1 requires f=decimal logical ID including zero. Unknown IDs return 0. Properties 2 and 3 return protocol 2 and 0. Properties 4 and 5 return decimal major.minor.patch from H (1.0.0) and START (1.9.0 for this handler). Property 6 returns the supported IDs in ascending decimal order with one EOL per item. Optional s defaults to one-based start 1, n to 16 (range 1–32). First two records give count sent and next start or 0. At most 29 short IDs fit well within 8192 bytes. No duplicate keys. Bad syntax gives 132, out-of-range start 171.
+1 requires f=decimal logical ID including zero. Unknown IDs return 0. Properties 2 and 3 return protocol 2 and 0. Properties 4 and 5 return decimal major.minor.patch from H (1.0.0) and START (1.10.0 for this handler). Property 6 returns the supported IDs in ascending decimal order with one EOL per item. Optional s defaults to one-based start 1, n to 16 (range 1–32). First two records give count sent and next start or 0. At most 33 IDs in pages of up to 32 fit well within 8192 bytes. No duplicate keys. Bad syntax gives 132, out-of-range start 171.
 
 |Logical IDs|Supported features in order|
 |---|---|
@@ -98,9 +140,10 @@ The replacement candidate is limited to 1 MiB with old snapshots still charged. 
 |14–18|Nontrapping, failed OPEN, DML, DDL, transactions|
 |20–23|LIST, CREATE, DROP, @system|
 |24–26|Local edit, multi-edit and revert (v1.9)|
+|27–30|SAVE, SAVE_ALL, joined save and mixed projections (v1.10)|
 |44,45,47|Indexed diagnostics, resource reporting, block I/O|
 
-Logical IDs are distinct from H bits. SAVE, RELOAD, RETURNING, bindings, typed/raw streams, async and raw UTF-8 remain unsupported. The discovery endpoints do not expose host configuration or filesystem paths.
+Logical IDs are distinct from H bits. RELOAD, RETURNING, bindings, typed/raw streams, async and raw UTF-8 remain unsupported. The discovery endpoints do not expose host configuration or filesystem paths.
 
 ## M3b diagnostics
 
@@ -279,6 +322,10 @@ Atari SIO $79 unit 1, little-endian. No changes to v0/v1. Discovery H reads 32 b
 |$40000|REVERT|v1.9|
 |$80000|GUARD|v1.9|
 |$100000|Dirty and editable metadata|v1.9|
+|$200000|Confirmed SAVE and SAVE_ALL|v1.10|
+|$400000|Joined save|v1.10|
+|$800000|Mixed projection save|v1.10|
+|$1000000|Persistability and expanded diagnostics|v1.10|
 
 T writes one complete operation per frame, AUX = DBYT = 32..256. Common header offsets follow.
 
@@ -297,9 +344,9 @@ T writes one complete operation per frame, AUX = DBYT = 32..256. Common header o
 * OPEN 2 carries one flags byte and the ASCII logical name. CLOSE 3 and ABANDON_INPUT 9 have no body. APPEND_INPUT 8 and EXECUTE 4 carry SQL bytes without EOL. Kind is implicitly SQL. Each append is its own ordered operation with absolute offset. EXECUTE consumes prior staging and final bytes once. Only the host knows about an unflushed short line. The handler uses the low 16 bits for generation and sequence and fails closed before local wrap.
 * POSITION 7 carries exactly one u32le record, header offset zero. No suffix, relative action, EOL or descriptor on the wire. The Atari adapter resolves all moves to absolute targets, including sequential advancement. The worker checks range and reads the typed row by stored offset. It renders into a bounded candidate before swapping publication. A range error returns service class 11. Failed selection retains the prior successful stream and snapshot. Versions remain wire 2.0 and service 1.0.0. Legacy clients send no POSITION.
 * T68 is selector-only APPEND, 1–224 printable bytes per handler transfer at the current staged offset. An inline nonempty suffix uses the same path. Never mix with SQL APPEND 8 or EXECUTE 4. XIO 68 initially arms local state only. Its final EOL flushes and commits as T67 with target minus one. XIO 65–67 commit as T65–67. The body is the logical record u32le followed by AUX1 and AUX2, offset zero. No EOL or identifier text in the commit. Empty suffixes omit staging. Validate and render before swapping. A completed rejected list is discarded. Invalid bytes or overflow during collection poison input until ABANDON or CLOSE. Uncertain transport invalidates its slot.
-* U reads a 64-byte status with AUX slot. Header identity as above. Byte 30 is 1 busy, 2 success, 3 failed. Ignore other body fields while busy. At terminal, offsets 20/24/28 contain staged length, published row length including EOL and 32. Byte 31 uses draft service classes. Offsets 32 flags, 33 effective flags (mask 2 read-only, mask 1 sequential, mask 32 field text), 34..35 result publication for T10 clients, otherwise zero, 36/40 u32 position/count, 44/46 u16 column/count, 48..55 START echo or zero, 56 SQLite code u32, 60 outcome, 61 minor, 62 u16 effective idle minutes. For a selection, U reports publication position, full row count, starting column 1 and visible column count. These are publication values, not byte-delivery progress. Inspect does not consume data.
-* Y reads 256 bytes, AUX = slot × 4096 + zero-based page + 2048 for temporary output only. Header identifies the **successful EXECUTE, POSITION, selector, META or CONFIG operation that published this row**, even after a later failure. Offset 20 absolute byte offset, 24 total row bytes, 28 actual payload length, 30 final flag. Up to 224 bytes from byte 32, zero padded. No descriptor prefix or FETCH/CONSUME through M3b. The row is immutable until replacement, expiry, CLOSE or START. Preserve the successful identity independently from U. The host retries the same SIO transfer once on transport failure except BREAK.
-* K accepts a 32-byte confirmation for the last completed request with matching first 20 bytes, 20..29 zero, 30 action 1, 31 zero. Required for writable EXECUTE, optional otherwise. No cancellation or asynchronous capabilities. Last exact T bytes and terminal outcome persist until superseded. Reject stale identities and modified duplicates. See the M3a replay rules above.
+* U reads a 64-byte status with AUX slot. Header identity as above. Byte 30 is 1 busy, 2 success, 3 failed. Ignore other body fields while busy. At terminal, offsets 20/24/28 contain staged length, published row length including EOL and 32. Byte 31 uses draft service classes. Offsets 32 flags, 33 effective flags (mask 2 read-only, mask 1 sequential, mask 32 field text), 34..35 publication or staging indicator for T10/T13 clients, otherwise zero, 36/40 u32 position/count, 44/46 u16 column/count, 48..55 START echo or zero, 56 SQLite code u32, 60 outcome, 61 minor, 62 u16 effective idle minutes. For a selection, U reports publication position, full row count, starting column 1 and visible column count. These are publication values, not byte-delivery progress. Inspect does not consume data.
+* Y reads 256 bytes, AUX = slot × 4096 + zero-based page + 2048 for temporary output only. Header identifies the **successful EXECUTE, POSITION, selector, edit, revert, save, META or CONFIG operation that published this row**, even after a later failure. Offset 20 absolute byte offset, 24 total row bytes, 28 actual payload length, 30 final flag. Up to 224 bytes from byte 32, zero padded. No descriptor prefix or FETCH/CONSUME through M3b. The row is immutable until replacement, expiry, CLOSE or START. Preserve the successful identity independently from U. The host retries the same SIO transfer once on transport failure except BREAK.
+* K accepts a 32-byte confirmation for the last completed request with matching first 20 bytes, 20..29 zero, 30 action 1, 31 zero. Required for writable EXECUTE, SAVE and SAVE_ALL. No cancellation or asynchronous capabilities. Last exact T bytes and terminal outcome persist until superseded. Reject stale identities and modified duplicates. See the M3a replay rules above.
 
 ## Typed storage and budgets
 

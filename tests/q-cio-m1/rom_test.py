@@ -24,6 +24,7 @@ managed = "--managed" in sys.argv
 bootstrap = next((arg.split('=')[1] for arg in sys.argv if arg.startswith('--bootstrap=')), None)
 gates = next((int(arg.split('=')[1]) for arg in sys.argv if arg.startswith('--gate=')), None)
 editing = discovery and "--v18" not in sys.argv
+saving = editing and "--v19" not in sys.argv
 writes = "--writes" in sys.argv
 old_server = "--old-server" in sys.argv
 
@@ -44,7 +45,7 @@ class Handler:
     def sio(self, mem):
         dev, unit, cmd, direction, addr, timeout, size, aux = struct.unpack('<BBBBHHHH', bytes(mem[768:780]))
         assert dev == 121 and unit == 1
-        if self.interleave and cmd == ord("T") and mem[addr+3] in (2,10):
+        if self.interleave and cmd == ord("T") and mem[addr+3] in (2,10,13):
             assert loopback.sio(121, ord('I'), 0, 32)[4:12] == self.nonce
         self.calls.append(chr(cmd))
         payload = bytes(mem[addr:addr+size]) if direction == 128 else None
@@ -130,6 +131,10 @@ class Handler:
             assert cpu.y == expected, (command, cpu.y, expected)
             return bytes(mem[0x5000:0x5000+cpu.WordAt(base+8)])
 
+        if '--saves' in sys.argv:
+            self.saves(mem,call)
+            print('Save stack delta excluding SIOV',entry-lowest)
+            return
         if '--edits' in sys.argv:
             self.edits(mem,call)
             print('Edit CIO stack delta',entry-lowest)
@@ -541,6 +546,138 @@ class Handler:
         meta(6,6,1)
         call(12)
 
+    def saves(self, mem, call):
+        end = b'\x9b'
+
+        def xio(op,a=0,b=0,suffix=b'',error=1,ch=1):
+            base = 0x34a+16*ch
+            mem[base:base+2] = [a,b]
+            call(op,b'Q:'+suffix+end,expected=error,channel=ch)
+
+        def meta(a,b,want,suffix=b'',ch=1):
+            xio(69,a,b,suffix,ch=ch)
+            actual = call(5,length=255,channel=ch)
+            assert actual == str(want).encode()+end, (a,b,want,actual)
+
+        def put(text,ch=1):
+            call(11,text.encode()+end,channel=ch)
+
+        def edit(value,column=1,ch=1):
+            xio(75,column,ch=ch)
+            put(value,ch)
+
+        call(3,b'Q:books'+end,mode=16)
+        call(3,b'Q:books'+end,mode=2,channel=2)
+        if self.loss_op:
+            for ch,loss in [(3,'TT'),(4,'UU'),(5,'KK'),(6,'stale')]:
+                call(3,b'Q:books'+end,mode=16,channel=ch)
+                put(f'SELECT price FROM books WHERE id={ch}',ch)
+                edit(str(self.loss_op+ch),ch=ch)
+                self.stale_status = loss == 'stale'
+                self.drops = [] if self.stale_status else list(loss)
+                xio(self.loss_op,error=144 if loss == 'stale' else 138,ch=ch)
+                assert not self.drops
+                before = len(self.calls)
+                meta(4,7,4,ch=ch)
+                meta(4,1,r'\N',ch=ch)
+                call(12,channel=ch,expected=144)
+                assert len(self.calls) == before
+                meta(6,6,1,ch=2)
+            call(12,channel=2)
+            call(12)
+            print('Lost T/U/K and stale reply',self.loss_op)
+            return
+
+        xio(79,error=171)
+        for bit in (27,28,29,30,31,35):
+            meta(8,1,int(bit <= 30),f'f={bit}'.encode())
+        meta(7,21,32)
+        meta(7,22,8192)
+        put('SELECT price FROM books WHERE 0')
+        xio(79)
+        meta(4,6,0)
+        xio(78,error=171)
+        put('SELECT price FROM books WHERE id=2',2)
+        meta(1,9,0,ch=2)
+        meta(3,18,'READONLY',ch=2)
+        edit('9',ch=2)
+        xio(78,error=135,ch=2)
+        meta(1,5,1,ch=2)
+        xio(77,3,ch=2)
+        put('SELECT price,id,price*2 FROM books WHERE id=2')
+        meta(1,9,1)
+        meta(2,6,1)
+        meta(3,16,1,b'c=1')
+        meta(3,18,r'\N',b'c=1')
+        meta(3,18,'PRIMARY_KEY',b'c=2')
+        meta(3,18,'COMPUTED',b'c=3')
+        xio(78,1,error=132)
+        xio(79,suffix=b'bad',error=132)
+        xio(80,error=146)
+        edit('11',2)
+        edit('18',3)
+        xio(67,1,suffix=b'#1')
+        xio(78,error=144)
+        meta(5,6,2,b'd=2')
+        meta(5,9,1,b'd=2')
+        xio(69,5,10,b'd=2,i=3',171)
+        meta(5,10,'1,3,COMPUTED,Field cannot be saved.',b'd=2,i=2')
+        meta(4,6,r'\N')
+        xio(77,3)
+        edit('13.25')
+        assert call(7,length=1) == b'1'
+        self.drops = list('TUK')
+        xio(78)
+        assert not self.drops
+        meta(3,17,1)
+        meta(4,6,1)
+        meta(4,4,0)
+        meta(4,2,r'\N')
+        meta(7,13,0)
+        meta(6,5,1)
+        xio(71,1)
+        assert call(5,length=20,channel=2) == b'6.99'+end
+        put('SELECT price FROM books WHERE id=2',2)
+        assert call(5,length=20,channel=2) == b'13.25'+end
+        edit(r'\T014.50')
+        assert call(7,length=2) == b'01'
+        xio(79)
+        meta(3,17,0)
+        assert call(5,length=20) == b'14.5'+end
+        put('BEGIN')
+        xio(78,error=144)
+        meta(5,1,'BUSY')
+        put('ROLLBACK')
+        put('SELECT available FROM books WHERE id=1')
+        edit('3')
+        xio(78)
+        call(13)
+        assert mem[746] == 3 and mem[747] & 8
+        meta(5,1,'CONSTRAINT',b'd=2')
+        meta(5,5,275,b'd=2')
+        meta(4,6,r'\N')
+        xio(77,3)
+        xio(70,2,17)
+        put('SELECT price FROM books WHERE id<=2 ORDER BY id')
+        edit('15')
+        assert call(5,length=20) == b'15.0'+end
+        xio(78,error=171)
+        xio(79)
+        meta(1,2,2)
+        xio(78,error=171)
+        xio(64,5)
+        edit('16')
+        assert call(5,length=20) == b'16.0'+end
+        xio(79)
+        call(7,length=1,expected=136)
+        xio(78,error=171)
+        xio(64,5)
+        xio(78)
+        meta(4,6,0)
+        call(12)
+        call(12,channel=2)
+        print('Native SAVE and SAVE_ALL checks passed')
+
     def edits(self, mem, call):
         eol = b'\x9b'
 
@@ -566,10 +703,10 @@ class Handler:
         call(11,b'SELECT 99'+eol,channel=2)
         flags(16)
         meta(1,8,0)
-        for op in (78,79,80):
+        for op in ((80,) if saving else (78,79,80)):
             xio(op,error=146)
         for feature in (13,24,25,26,27,31):
-            meta(8,1,int(feature < 27),f'f={feature}'.encode())
+            meta(8,1,int(feature < (31 if saving else 27)),f'f={feature}'.encode())
         put(b"SELECT 1 AS a,2 AS A")
         xio(75,0,b'a',170)
         xio(67,1,b'#2')
@@ -1202,6 +1339,8 @@ class Handler:
             missing = (4,8,16,32,64,128) if discovery else (4,8,16)
             if editing:
                 missing += (256,512,1024,2048,4096)
+                if saving:
+                    missing += (8192,16384,32768,65536)
                 messages = {'start_loss': messages['offline'], **messages}
             messages = {**dict.fromkeys(missing, messages['incompatible']), **messages}
         if old_server:
@@ -1252,7 +1391,8 @@ class Handler:
                         assert mem[0x302] == ord('H')
                         buf = cpu.WordAt(0x304)
                         reply = bytearray(loopback.sio(121,ord('H'),0,32))
-                        reply[13 + (attempt >= 256)] &= ~(attempt >> (8 if attempt >= 256 else 0))
+                        byte = (attempt.bit_length()-1)//8
+                        reply[13+byte] &= ~(attempt >> (8*byte))
                         mem[buf:buf+32] = reply
                         cpu.y = 1
                     elif attempt == 'incompatible':
@@ -1265,7 +1405,7 @@ class Handler:
                 else:
                     cpu.step()
             assert cpu.pc == 0x1234
-            version = "1.9" if editing else "1.8" if discovery else "1.7" if diagnostics else '1.6' if confirmed else '1.5' if metadata else '1.1' if legacy_xex else ('1.4.1' if field_mode else '1.3' if navigation else '1.2')
+            version = "1.10" if saving else "1.9" if editing else "1.8" if discovery else "1.7" if diagnostics else '1.6' if confirmed else '1.5' if metadata else '1.1' if legacy_xex else ('1.4.1' if field_mode else '1.3' if navigation else '1.2')
             assert screen == [f'FUJI Q: HANDLER V{version}', expected], (attempt, screen)
             assert mem[0x340:0x350] == editor
             if old_server:
@@ -1298,6 +1438,26 @@ class NavigationHandler(NativeHandler):
 
 
 def exercise(catalog):
+    if '--saves' in sys.argv:
+        for name,expected in [('save',('SAVED 1','BASELINE 12.5','DATABASE 12.5')),
+                              ('joinsave',('SAVED 2','LAST Daniel,')),
+                              ('savechk',('STATE 3','CONSTRAINT','RESELECT 171','SAVED 0')),
+                              ('saveerr',('TRAPPED 144','1,1,PRIMARY_KEY','1,2,COMPUTED'))]:
+            program = (root/f'examples/atari/q/{name}.bas').read_text()
+            handler = Handler()
+            text,_,_ = probe.run(program+'RUN',handler=handler)
+            print(text, ''.join(handler.calls))
+            assert all(item in text for item in expected) and 'ERROR-' not in text
+        for op in (0,78,79):
+            handler = NativeHandler()
+            handler.loss_op = op
+            probe.run('',handler=handler)
+            with sqlite3.connect((catalog.parent/'books-demo.db').as_uri()+'?mode=ro',uri=True) as db:
+                if op:
+                    assert db.execute("SELECT price FROM books WHERE id BETWEEN 3 AND 6 ORDER BY id").fetchall() == [(op+i,) for i in range(3,7)]
+                else:
+                    assert db.execute("SELECT price FROM books WHERE id<=2 ORDER BY id").fetchall() == [(15,),(16,)]
+        return
     if '--edits' in sys.argv:
         for name, expected in [('edit', ('A new title', '12.5', 'Da Vinci')), ('typed', ('1984', r'\N')), ('guard', ('DIRTY','GUARD 144','SAFE CLOSE'))]:
             program = (root/f'examples/atari/q/{name}.bas').read_text()
@@ -1317,7 +1477,7 @@ def exercise(catalog):
     if diagnostics:
         cases = [('failed', ('OPEN ERROR 170', 'Database unavailable'))]
         if discovery:
-            cases.append(('system', ('HANDLER 1.9.0' if editing else 'HANDLER 1.8.0', 'LIST SUPPORT 1', 'MAX ROWS 4096')))
+            cases.append(('system', ('HANDLER 1.10.0' if saving else 'HANDLER 1.9.0' if editing else 'HANDLER 1.8.0', 'LIST SUPPORT 1', 'MAX ROWS 4096')))
         if managed:
             cases.extend([('catalog', ('DATABASES 0',)), ('create', ('Hello from Atari',)),
                           ('catalog', ('DATABASES 1', 'email')), ('drop', ('BLOCKED 144', 'BUSY', 'DROPPED EMAIL'))])
@@ -1508,7 +1668,7 @@ def main():
         if managed:
             env = {k:v for k,v in env.items() if not k.startswith('FUJINET_')}
             env.update(FUJINET_CONSOLE_ROOT=str(catalog), FUJINET_QUERY_CATALOG='1', FUJINET_QUERY_MANAGED_WRITES='1')
-        if writes or '--edits' in sys.argv:
+        if writes or '--edits' in sys.argv or '--saves' in sys.argv:
             env['FUJINET_QUERY_WRITES'] = 'disposable'
         if bootstrap:
             assert bootstrap in ('missing','unsafe','read')
@@ -1539,7 +1699,11 @@ def main():
             finally:
                 proc.terminate()
                 proc.wait(5)
-        if writes and confirmed:
+        if '--saves' in sys.argv:
+            with sqlite3.connect(books) as conn:
+                assert conn.execute("SELECT price FROM books WHERE id=1").fetchone() == (15,)
+                assert conn.execute("SELECT first_name FROM authors WHERE id=1").fetchone() == ('Daniel',)
+        elif writes and confirmed:
             with sqlite3.connect(books) as conn:
                 assert conn.execute("SELECT * FROM counter").fetchall() == [(7,)]
                 assert conn.execute("SELECT * FROM write_test").fetchall() == [(1,10)]

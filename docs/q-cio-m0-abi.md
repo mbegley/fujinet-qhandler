@@ -70,7 +70,7 @@ Properties numbered from 1 **left to right** within each decimal category. Scala
 |---|---|---|---|
 |1|RESULT|count, index, empty, eof, dirty, dirty_count, dirty_rows, editable, writable, reloadable, full_column_count|s,n for dirty_rows|
 |2|RECORD|index, raw_size, serialized_size, dirty, editable, writable, end|r|
-|3|COLUMN|count, names, index, remaining, name, declared_type, actual_type, nullable, null, length, serialized_length, bytes_remaining, end, dirty, editable, writable, offset|r,c or s,n for names|
+|3|COLUMN|count, names, index, remaining, name, declared_type, actual_type, nullable, null, length, serialized_length, bytes_remaining, end, dirty, editable, writable, offset, write_error|r,c or s,n for names|
 |4|EXECUTION|success, affected_rows, last_insert_id, has_result, elapsed_ms, saved_count, outcome, error_code, error_message|—|
 |5|ERRORS|symbol, code, message, sqlite_primary, sqlite_extended, count, available, truncated, validation_complete, detail|d,i|
 |6|CHANNEL|database, state, busy, transaction, can_close, read_only, configuration|—|
@@ -122,7 +122,9 @@ Unit 1. Independent service, handler and wire versions. New low-bit commands che
 |Y $59|read 256|slot in high 4 bits, page in low 12|immutable page, 224 payload bytes|
 |K $4B|write 32|32|out-of-band control of identified operation|
 
-[M4a](q-cio-m1.md#m4a-local-edits) takes precedence for text editing and staging. H bits 16–20 respectively enable EDIT including explicit text tags, multi-edit, REVERT, GUARD and dirty metadata. Handler v1.9 requires $1FFFFF. Marked T10 sets $C0. T11/12 carry value fragments/final bytes. T75–77 use position plus action. Binary tuples require a future distinct mode. COLUMN 3,17 shipped as offset. Assignment of write_error needs M4b review. No persistence capability is allocated by this change.
+[M4a](q-cio-m1.md#m4a-local-edits) takes precedence for text editing and staging. H bits 16–20 respectively enable EDIT including explicit text tags, multi-edit, REVERT, GUARD and dirty metadata. Handler v1.9 requires $1FFFFF. Marked T10 sets $C0. T11/12 carry value fragments/final bytes. T75–77 use position plus action. Binary tuples require a future distinct mode. COLUMN 3,17 shipped as offset. M4b allocates 3,18 for write_error.
+
+[M4b](q-cio-m1.md#m4b-confirmed-saves) adds T13 OPEN using the marked $C0 envelope. H bits 21–24 respectively indicate confirmed saves, joins, mixed expressions and persistability with indexed save diagnostics. v1.10 requires $01FFFFFF. T78 and T79 use four little-endian bytes of explicit publication position, zero permitted only for T79. Their XIO AUX1 and AUX2 are zero and the suffix empty. Same T/U/K fence as writable T4. Feature IDs 27–30, no 31. META 4,6 counts selected dirty result positions. META 5,10 d=2 uses one-based result row and full SELECT ordinal.
 
 M3c adds $2000 managed names, $4000 catalog and $8000 system discovery. Handler v1.8 requires $FFFF and sets $80 only in the wire flags of marked T10. See [M3c](q-cio-m1.md#m3c-managed-databases) for the endpoint, error, resource and version tables. META 8 returns logical IDs 0–12, 14–18, 20–23, 44, 45 and 47. Supported flags convey no permission.
 
