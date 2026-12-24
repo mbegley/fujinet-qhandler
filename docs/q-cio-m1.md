@@ -2,6 +2,8 @@
 
 2026-12-24. This page fixes the implemented subset of the [allocation draft](q-cio-m0-abi.md). [M0 decisions](../chat_to_chat/00013-chatgpt.md) govern future work. [Boot, BASIC example and rebuild](../qhandler/README.md).
 
+For the 1.17.1 release candidate use the [current CIO and META tables](../qhandler/reference.md) and [emulation matrix](../qhandler/compatibility.md). The milestone sections below preserve historical contracts. Apply later negotiated extensions first. In particular, old handler version strings, capability checks, property gaps and resident sizes are version-specific.
+
 ## Handler v1.1 compatibility update
 
 The loader reports installation or failure through CIO channel 0 and restores its IOCB. The wire protocol remains 2.0. For OPEN and XIO 72 ABANDON, zero ICBLL/H means the caller provides an EOL-terminated path without an explicit count. OPEN examines at most 20 bytes (Q1: plus 16 name bytes plus $9B). ABANDON accepts only Q: or Q1: followed immediately by $9B. A nonzero count remains a hard upper bound, including EOL. Missing EOL, truncated prefixes and overlong names fail with 132. Zero-length GET/PUT semantics are unchanged. See [v1.1 results](../chat_to_chat/00015-codex.md).
@@ -290,14 +292,14 @@ Available on v1.8 ordinary, catalog and @system channels using the regular seven
 |17|16 with T15, T19, T20, T22, T23 or T24, otherwise unsupported 146|
 |18,19|2097152 Q admission bytes and current Q charge including metadata, offsets and payload|
 |20|Eight channels including special endpoints|
-|21,22|One diagnostic per domain, 128 bytes of engine message storage including terminator. Fixed summaries and encoded CSV are separate.|
+|21,22|Current SAVE profile reports 32 details and 8192 bytes. Earlier clients report one diagnostic and 128 bytes of engine message storage including terminator. Fixed summaries and encoded CSV are separate.|
 |23|Effective channel idle timeout in milliseconds, shorter during transaction. Pending uploads block META.|
 
 The replacement candidate is limited to 1 MiB with old snapshots still charged. The console has 4 MiB within 6 MiB combined. Q charge excludes SQLite heap, replay and rendering buffers, DB files, journals and transient allocations. Snapshot storage reports only spool bytes, including two-byte lengths and native long offsets.
 
 ### META 8 CAPABILITY
 
-1 requires f=decimal logical ID including zero. Unknown IDs return 0. Properties 2 and 3 return protocol 2 and 0. Properties 4 and 5 return decimal major.minor.patch from H (1.0.0) and START (1.10.0 for this handler). Property 6 returns the supported IDs in ascending decimal order with one EOL per item. Optional s defaults to one-based start 1, n to 16 (range 1–32). First two records give count sent and next start or 0. At most 33 IDs in pages of up to 32 fit well within 8192 bytes. No duplicate keys. Bad syntax gives 132, out-of-range start 171.
+1 requires f=decimal logical ID including zero. Unknown IDs return 0. Properties 2 and 3 return protocol 2 and 0. Properties 4 and 5 return decimal major.minor.patch from H (1.0.0) and START (1.17.1 for the current handler, 1.10.0 in the earlier example). Property 6 returns the supported IDs in ascending decimal order with one EOL per item. Optional s defaults to one-based start 1, n to 16 (range 1–32). First two records give count sent and next start or 0. At most 33 IDs in pages of up to 32 fit well within 8192 bytes. No duplicate keys. Bad syntax gives 132, out-of-range start 171.
 
 |Logical IDs|Supported features in order|
 |---|---|

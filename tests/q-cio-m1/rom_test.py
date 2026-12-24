@@ -166,6 +166,9 @@ class Handler:
             assert cpu.y == expected, (command, cpu.y, expected)
             return bytes(mem[0x5000:0x5000+cpu.WordAt(base+8)])
 
+        if '--release' in sys.argv:
+            self.measure(call)
+            return
         if '--recovery' in sys.argv:
             self.recovery(cpu,call)
             print('Recovery stack delta',entry-lowest)
@@ -2657,12 +2660,20 @@ class Handler:
             messages = {**dict.fromkeys(missing, messages['incompatible']), **messages}
         if '--recovery' in sys.argv:
             messages = {'wrong_start': messages['offline'], **messages}
+        if '--release' in sys.argv:
+            messages['signature'] = messages['conflict']
         if old_server:
             messages = {'install': messages['incompatible']}
         for attempt, expected in messages.items():
             screen = []
-            if attempt != 'repeat':
+            if attempt not in ('repeat','signature'):
                 mem[:] = baseline
+            if attempt == 'signature':
+                # Keep a valid vector and DOSINI hook, change only the install tag.
+                base = cpu.WordAt(0x31b + 3*mem[0x31a:0x33b:3].index(81))
+                assert mem[base+20]==0x23
+                mem[base+20] ^= 1
+                calls_before = self.calls.copy()
             if attempt == 'conflict':
                 mem[0x329:0x32c] = [81, 23, 14]
             elif attempt == 'full':
@@ -2732,6 +2743,11 @@ class Handler:
                 assert before == mem[0x31a:0x340]+mem[12:14]+mem[0x2e7:0x2e9]
                 print('Old service rejected before START')
                 return
+            if attempt == 'signature':
+                assert cpu.y >= 128 and self.calls==calls_before
+                assert before == mem[0x31a:0x340]+mem[12:14]+mem[0x2e7:0x2e9]
+                mem[base+20] ^= 1
+                continue
             if attempt not in ('install','repeat'):
                 assert cpu.y >= 128 and not self.calls
                 assert before == mem[0x31a:0x340]+mem[12:14]+mem[0x2e7:0x2e9]
@@ -2757,6 +2773,10 @@ class NavigationHandler(NativeHandler):
 
 
 def exercise(catalog, pid):
+    if '--release' in sys.argv:
+        from release_check import check
+        check(probe,Handler,root)
+        return
     if '--recovery' in sys.argv:
         from recovery import Faults
         class RecoveryHandler(Faults, NativeHandler):
@@ -3161,7 +3181,7 @@ def main():
             env.update(FUJINET_QUERY_MAX_ROWS='32768', FUJINET_QUERY_MAX_COLUMNS='32')
         if capacity and '--default-capacity' not in sys.argv:
             env.update(FUJINET_QUERY_MAX_ROWS=str(capacity[0]), FUJINET_QUERY_MAX_COLUMNS=str(capacity[1]))
-        if '--recovery' in sys.argv or capacity or writes or '--async' in sys.argv or '--binary' in sys.argv or '--stream' in sys.argv or '--raw-save' in sys.argv or '--bind' in sys.argv or '--edits' in sys.argv or '--reload' in sys.argv or '--saves' in sys.argv:
+        if '--release' in sys.argv or '--recovery' in sys.argv or capacity or writes or '--async' in sys.argv or '--binary' in sys.argv or '--stream' in sys.argv or '--raw-save' in sys.argv or '--bind' in sys.argv or '--edits' in sys.argv or '--reload' in sys.argv or '--saves' in sys.argv:
             env['FUJINET_QUERY_WRITES'] = 'disposable'
         if bootstrap:
             assert bootstrap in ('missing','unsafe','read')
@@ -3211,7 +3231,7 @@ def main():
         elif '--stream' in sys.argv:
             with sqlite3.connect(books) as conn:
                 assert conn.execute('SELECT first_name,last_name FROM authors WHERE id=1').fetchone()==('DanielX','Green')
-        elif '--raw-save' in sys.argv:
+        elif '--raw-save' in sys.argv or '--release' in sys.argv:
             with sqlite3.connect(books) as conn:
                 assert conn.execute('SELECT price FROM books WHERE id=1').fetchone()==(12.5,)
         elif '--bind' in sys.argv:

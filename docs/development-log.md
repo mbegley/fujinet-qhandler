@@ -250,3 +250,17 @@ Fuji main `55a1bc138eb418dae91749e7a16857bd0c0fa891` and personal firmware fuji-
 QHANDLER v1.17.1 rejects malformed terminal evidence and wrong START identities after the prior handler accepted a bad U length and an intermediate build accepted a changed START sequence. Signature $23, no new feature. Resident 7336 (+54), 88 free in 29 pages, effective DOS cost 7572. Both isolated Altirra variants showed FRE(0) 24846 and COMPLETED 100 after restart on exit 75. ROM BASIC trapped 138 with UNKNOWN after a committed update and lost confirmation. Actual PC process kills retained committed data, discarded a pending increment and left a rollback journal in the interrupted transaction case.
 
 PC ON 62/62 including 42 database cases and 10988 assertions. OFF 61/61. M0, current and archived ROM modes, recovery, old-server refusal, console and guide checks passed. Review M6c before M7. Hardware, physical BREAK and power-loss behavior remain open.
+
+## 2026-12-24 — M7a PC release candidate
+
+Fuji main `32c711b37bbb970fe5f741f5d23225ae0e0af34c`, personal firmware fuji-development `ac4adc79a2b9425bc800756677f4e8846ce6069d`, unchanged heads. Local Fuji documentation, native block example, BASIC release fixture, disk builder and ROM tests. Firmware remains clean. [00059](../chat_to_chat/00059-codex.md) records commands, hashes, regressions, failed trials and proposed integration boundaries. [Compatibility](../qhandler/compatibility.md) and [reference](../qhandler/reference.md) cover the operator and developer paths.
+
+The 1.17.1 XEX and DOS 2.5 ATR reproduced byte for byte with 7336 resident bytes, 88 free, 29 pages. Fresh PC ON 62/62, OFF 61/61, database 42 cases and 10990 assertions. Current and archived modes, M0, recovery including process death, console and guide passed. No failures in 4000 mixed ON or 2000 D1/N1 OFF commands. Both principal Altirra profiles (64 KiB stock XL, 48 KiB 400/800 replacement OS with Rev C cartridge) completed BASIC and native block checks, FRE(0) 24846. AUTORUN with MEM.SAV passed the XL DOS roundtrip. Manual loading into live DUP was unreliable. No OS B or DOS 2.0S validation. No physical or port claims. Await M7a review before M7b or M8a.
+
+### 2026-12-24 — M7a 48 KiB retest
+
+Fresh portable Altirra 4.40 instances, isolated NetSIO ports 11128/20028 and disposable database. The launch without a mapper stayed at **Select Cartridge Mapper** with zero Q: commands. This reproduces a possible cause of the earlier blank window. With the [explicit mapper](../qhandler/compatibility.md) the window monitor recorded 800 ATOS NTSC / 48K and no dialog. The BASIC and native ATRs matched the M7a test images byte for byte.
+
+From the local build/m7/recheck48 harness, `TAG=basic TICKS=300 python3 retry.py 800` completed 65 Q: commands, MEM 14848, NAV 1 2 1, ROWS 100, TRAP 144, SAVED 12.5, STATE 2 and DONE 42. SQLite independently read 12.5. After reseeding, `TAG=block DISK=native2.atr KEYS='PRINT FRE(0)~' TICKS=230 python3 retry.py 800` completed 31 Q: commands, BLOCK OK 136/10 RAW 3 and unchanged 7.99. Both reported FRE(0) 24846. These runs used the replacement OS and stock Rev C cartridge. OS B remains untested.
+
+With AUTORUN hidden, MEMLO was 7276 and FRE(0) was 32418. The byte-identical packaged ATR booted with MEMLO 14848 and FRE(0) 24846. HELLO returned `ROW=1,"Da Vinci Code,The",7.99` and READY.

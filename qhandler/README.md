@@ -2,9 +2,37 @@
 
 [QHANDLER.XEX](QHANDLER.XEX) · [BASIC examples](../examples/atari/q/README.md) · [Build](#build-and-reproduce) · [PC protocol](../docs/q-cio-m1.md)
 
-The handler moved here from the example tree after v1.14. Earlier handoffs refer to [the old sources](https://github.com/mbegley/fuji/tree/ebdf1739a5bd29113dd06691c7ac18304f76b156/examples/atari/q).
+**QHANDLER 1.17.1 for Atari FujiNet-PC** gives BASIC and native programs a CIO device for SQLite. Start with a read-only sample on a private bus. The Atari holds the cursor and a page of data. The PC executes SQL and stores the result.
 
-QHANDLER v1.17.1 runs on Atari FujiNet-PC. Use [typed rows](#read-typed-rows) for counted binary output. Use [streamed edits](#stream-a-field) to replace or append bytes. Use [raw reads](#read-raw-fields) to retrieve exact bytes. Use [BIND](#bind-sql-parameters) to pass data to a query. Each free IOCB can open its own SQLite connection, read-only by default. A single SELECT creates a snapshot with a baseline you can save or [reload](#reload-a-query). [Edit and revert](#edit-a-snapshot) work even on a read-only connection. Read whole CSV rows or individual fields and choose a record by position. [SAVE and SAVE_ALL](#save-edits) and direct books writes require a separate [disposable opt-in](#try-direct-sql-writes-on-disposable-data). See [managed databases](#managed-databases-and-discovery) for the separate catalog and managed-file grants. SQL Manager and the original demo still use direct SIO.
+[Current CIO and XIO reference](reference.md) · [Compatibility and memory](compatibility.md) · [Native block client](compatibility.md#reproduce-the-client-checks) · [Recovery](#recover-after-a-lost-reply)
+
+## First query
+
+1. [Build the PC service and seed a disposable file](#set-up-fujinet-pc). Keep the server running and use a private NetSIO link. Restart it if a cold reset exits with code 75.
+2. [Package your DOS 2.5 template](#build-and-reproduce) or copy QHANDLER.XEX as AUTORUN.SYS on a prepared copy. [Cold boot D1 with BASIC](#boot-the-handler). Look for Q: INSTALLED. The standalone XEX expects DOS initialization and free staging RAM. Do not run it over BASIC, a resident application or a live DOS menu.
+3. At READY type `NEW`, then `ENTER "D:HELLO.LST"` and `RUN`. Expect `ROW=1,"Da Vinci Code,The",7.99`. The title contains a comma. The CSV record is one string. For separate INPUT variables use [field mode](#read-fields-into-basic-variables).
+4. For a short program you can type, use NEW again. M is META and C is the result category. This reads the row count of a two-row result and then resumes at its first row.
+
+```basic
+10 DIM A$(80):M=69:C=1:TRAP 100
+20 OPEN #1,12,2,"Q:BOOKS"
+30 PRINT #1;"SELECT ID FROM BOOKS ORDER BY ID LIMIT 2"
+40 XIO M,#1,C,1,"Q:":INPUT #1;N
+50 INPUT #1;A$:PRINT "ROWS ";N;" FIRST ";A$
+60 CLOSE #1:END
+100 E=PEEK(195):TRAP 40000:PRINT "CIO ";E
+110 CLOSE #1:END
+```
+
+Expect `ROWS 2 FIRST 1`. Run [SYSTEM.LST](../examples/atari/q/system.bas) for the handler version. On Q:@SYSTEM use META 8,4 for service 1.0.0, 8,5 for handler 1.17.1 and 8,2 and 8,3 for wire 2.0. If startup fails, check the [boot messages](#boot-the-handler) and PC log first. After a timeout, [observe the original operation](#recover-after-a-lost-reply) before doing anything that might repeat a write.
+
+|Task|Guide|
+|---|---|
+|Read|[Navigation](#choose-a-record) · [Columns](#choose-columns) · [Metadata](#inspect-a-result) · [Modes](#change-modes-without-another-select)|
+|Keep control|[Async and WAIT](#run-sql-asynchronously) · [Cancel](#cancel-pending-sql) · [Errors](#handle-sql-errors)|
+|Change data|[BIND](#bind-sql-parameters) · [Local edits](#edit-a-snapshot) · [SAVE](#save-edits) · [RELOAD](#reload-a-query) · [Direct SQL](#try-direct-sql-writes-on-disposable-data)|
+|Transfer bytes|[Typed rows](#read-typed-rows) · [RAW](#read-raw-fields) · [Stream writes](#stream-a-field)|
+|Configure|[Result limits](#choose-pc-result-limits) · [Managed names and grants](#managed-databases-and-discovery)|
 
 ## Set up FujiNet-PC
 
@@ -12,16 +40,17 @@ Use a private NetSIO setup and a disposable copy of the sample. The service has 
 
 ```sh
 ./build.sh -p ATARI -g -- -DFN_ENABLE_DATABASE=ON
-mkdir -p build/q-test
-sqlite3 -bail build/q-test/books-demo.db < ../fuji/examples/atari/books.sql
-export FUJINET_CONSOLE_DB="$(realpath build/q-test/books-demo.db)"
+sample=$(mktemp -d) || exit 1
+export FUJINET_CONSOLE_DB="$sample/books-demo.db"
+sqlite3 -bail "$FUJINET_CONSOLE_DB" < ../fuji/examples/atari/books.sql || exit 1
+unset FUJINET_DEMO_DB FUJINET_QUERY_MAX_ROWS FUJINET_QUERY_MAX_COLUMNS
 unset FUJINET_QUERY_MANAGED FUJINET_QUERY_CATALOG FUJINET_QUERY_MANAGED_WRITES FUJINET_QUERY_ERRORS
 unset FUJINET_QUERY_WRITES FUJINET_CONSOLE_WRITES FUJINET_CONSOLE_ROOT FUJINET_QUERY_ARCHIVE_DB
 cd build/dist
 ./run-fujinet -c /absolute/path/to/your-test.ini
 ```
 
-Substitute your working NetSIO test configuration. Use a single FujiNet-PC on that hub. If the configured books file already exists, skip seeding it. Restart FujiNet-PC with that environment before booting the Atari. Enabling disposable SQL Manager writes will not give Q write access. No ESP32 image is provided.
+Substitute your working NetSIO test configuration. Use a single FujiNet-PC on that hub. Restart FujiNet-PC with that environment before booting the Atari. Enabling disposable SQL Manager writes will not give Q write access. No ESP32 image is provided.
 
 To expose a second file, set `export FUJINET_QUERY_ARCHIVE_DB="/absolute/path/ArchiveMixed.DB"` before starting FujiNet-PC. Keep FUJINET_CONSOLE_DB set. Use an existing file that everyone on this bus may read. Open it as Q:ARCHIVE. Neither name accepts paths or creates files. A conflicting managed name blocks OPEN with error 170.
 
@@ -56,14 +85,14 @@ A limit is a ceiling. A wide or long query can still give 144 before reaching it
 2. On this test disk, copy [QHANDLER.XEX](QHANDLER.XEX) as AUTORUN.SYS. Use a disk without another AUTORUN. Boot it as D1 with BASIC enabled and the NetSIO device connected. We used Altirra 4.40, 64 KiB XL, Atari XL OS Rev 2 and BASIC Rev C, local D1 and a separate NetSIO hub. Avoid competing D1 boot devices.
 3. Look for `FUJI Q: HANDLER V1.17.1` and `Q: INSTALLED` before READY. It expects DOS 2.5 startup before BASIC with the staging area at $6000 free. Do not load it over a live program or another resident utility using that area. A cold boot reloads it. After a warm reset reopen Q to establish a fresh session.
 
-If you already have the prepared FujiQ disk, mount **FujiQ-v1.17.1.atr** as writable D1 and cold-start with Shift+F5. Remount after updating the file to avoid a cached disk. Upgrade and restart the PC service first. Older v1.1–v1.17 disks still work on the new service with their original features. The new disk requires M6b capabilities even for reads.
+If you already have the prepared FujiQ disk, mount **FujiQ-v1.17.1.atr** as writable D1 and cold-start with Shift+F5. Remount after updating the file to avoid a cached disk. Upgrade and restart the PC service first. Older v1.1–v1.17 disks still work on the new service with their original features. The disk requires all 38 current capability bits even for reads.
 
 |Startup message|Meaning|
 |---|---|
 |Q: INSTALLED|The server handshake passed and the handler registered.|
 |Q: ALREADY INSTALLED|A compatible registration already exists.|
 |ERROR: NO DATABASE SERVICE ON $79|The handshake failed. Check the PC service, console DB setting and NetSIO link.|
-|ERROR: INCOMPATIBLE SERVICE ON $79|Check the PC build and capabilities $1FFFFFFF and eight slots on wire 2.0.|
+|ERROR: INCOMPATIBLE SERVICE ON $79|Check the PC build and capabilities $3FFFFFFFFF and eight slots on wire 2.0.|
 |ERROR: CHECK DOS, MEMORY OR Q: SLOT|Check DOS startup, available memory, a full handler table or a conflicting Q registration.|
 
 The text runs only during installation. If the prepared disk includes DEMO.LST, type the following at a fresh READY prompt.
@@ -297,7 +326,7 @@ Q1:books is equivalent. Use OPEN mode 12 so BASIC can send SQL and receive data.
 
 * The trailing BASIC semicolon on line 30 suppresses EOL. A SQL semicolon inside the string never submits on its own. PUT #1,155 explicitly submits buffered printable ASCII. Send one statement at a time, at most 4096 bytes. A statement rejected by SQLite leaves the old row and delivered byte position intact.
 * GET reads bytes from the same position as INPUT. Each CSV row or individual field ends in ATASCII 155. Use GET for long rows beyond BASIC's input limit. In explicit mode a second read past the row raises 144. In sequential mode consuming the final field EOL selects the next record or latches EOF on the last. Further reads at EOF give 136. On Rev C an overlong INPUT can raise 137 after CIO has drained the row. Use CURRENT in explicit mode or reposition to the saved index in sequential mode. A SELECT matching no rows returns 136 on every read until a successful replacement.
-* STATUS #1,S fills DVSTAT. PEEK(746) reports execution state in v1.17.1, 0 before SQL, 1 pending, 2 success, 3 failed or 4 cancelled. PEEK(747) includes 2 for result EOF, 4 for result present, 8 for dirty rows, 16 for safe close, 32 for an active transaction, 64 after field framing and 128 after the final row byte. Locations 748–749 give immediately buffered bytes, possibly zero before GET. STATUS does not fetch the next page.
+* STATUS #1,S fills DVSTAT. PEEK(746) reports execution state in v1.17.1, 0 before SQL, 1 pending, 2 success, 3 failed or 4 cancelled. PEEK(747) includes 1 for the final ordinary chunk cached, 2 for result EOF, 4 for result present, 8 for dirty rows, 16 for safe close, 32 for an active transaction, 64 after field framing and 128 after the final row byte. Locations 748–749 give immediately buffered bytes, possibly zero before GET. STATUS does not fetch the next page.
 * Error 130 can mean the handler was not installed. Check the build, server environment, device conflict and boot sequence. Error 132 means invalid mode or argument, 135 denied operation, 144 includes SQL failure, busy or row boundary, 146 unsupported feature, 170 missing or ambiguous name, 171 invalid ordinal or position. Use TRAP and PEEK(195) to handle failures. Rearm TRAP after each jump.
 * To discard an unfinished or poisoned SQL line use `XIO 72,#1,2,0,"Q:"`. After idle expiry, trap a possible CLOSE error and reopen just that IOCB. If a transfer fails while switching, check the original IOCB before continuing. After a server restart or unresolved transport failure, reset the Atari with the server online. A new session discards all Q channels. CLOSE never saves. Server inactivity defaults to 60 minutes, or five minutes for a partly uploaded statement. Short unsent input is local.
 
@@ -340,7 +369,7 @@ Use `XIO 69,#1,A,B,"Q:"` with the numeric category A and property B. Read one nu
 
 Use lowercase selector keys, one-based decimal indices and no spaces. Omit r or c to inspect the current item. `\N` indicates unknown, so read uncertain values into strings. Before the first SELECT the count is unknown. A successful SELECT with no matches has count 0 and still has column labels. Use c to address them. At EOF, explicit r and c can inspect retained values. A zero payload count can still leave a separator or EOL pending. STATUS bit 64 means the last byte ended a field, including a CSV separator outside quotes. It can be set while the next field is current.
 
-[NAMES.LST](../examples/atari/q/names.bas) reads pages of two labels. Each page starts with two numbers, then one string per name. Read exactly the number sent. Continue at the returned start until it is zero. Discard that number if the SELECT or projection changes. It is an ordinal, so the same number could identify a different label later. Default 16, maximum 32 per request, subject to 16 visible columns and 8192 encoded bytes per page. Use GET for long labels. Finish the page or use `XIO 72,#1,2,0,"Q:"` before another special response. STATUS and NOTE are safe during a reply.
+[NAMES.LST](../examples/atari/q/names.bas) reads pages of two labels. Each page starts with two numbers, then one string per name. Read exactly the number sent. Continue at the returned start until it is zero. Discard that number if the SELECT or projection changes. It is an ordinal, so the same number could identify a different label later. Default 16, maximum 32 per request, subject to the configured visible column limit and 8192 encoded bytes per page. Use GET for long labels. Finish the page or use `XIO 72,#1,2,0,"Q:"` before another special response. STATUS and NOTE are safe during a reply.
 
 ## Change modes without another SELECT
 
@@ -538,6 +567,8 @@ Invalid catalog syntax gives 144 CATALOG. Duplicate or unsafe creation gives 144
 Use XIO 69,#1,7,6,"Q:" and INPUT #1;N for the current Q snapshot count. Run STATUS before longer XIO paths after short reads. Read unknown values into strings as \N. The [implemented tables](../docs/q-cio-m1.md#m3c-managed-databases) give all property numbers, units and feature IDs. XIO 69,#1,8,1,"Q:f=20" checks LIST support. XIO 69,#1,8,6,"Q:s=1,n=4" produces six INPUT records, the number returned (4), next one-based start (5), then feature IDs 0 through 3. Consume the full reply or ABANDON it before another operation.
 
 ## Build and reproduce
+
+The handler moved here from the example tree after v1.14. Earlier handoffs refer to [the old sources](https://github.com/mbegley/fuji/tree/ebdf1739a5bd29113dd06691c7ac18304f76b156/examples/atari/q).
 
 From the Fuji root run `python3 qhandler/build.py /tmp/q-build` with ca65 and ld65 on PATH. Compare `/tmp/q-build/QHANDLER.XEX` with `qhandler/QHANDLER.XEX`. Refresh the canonical XEX after testing. To create a boot disk from your own single-density DOS 2.5 system disk, run the following from the same root with a new output name.
 
