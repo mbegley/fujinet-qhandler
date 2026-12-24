@@ -33,6 +33,7 @@ binary_rows = streaming and "--v114" not in sys.argv
 capacity = next((limits for option,limits in [
     ('--capacity',(32768,32)), ('--low',(3,3)), ('--default-capacity',(4096,16))
 ] if option in sys.argv), None)
+asynchronous = binary_rows and "--v115" not in sys.argv
 writes = "--writes" in sys.argv
 old_server = "--old-server" in sys.argv
 
@@ -53,10 +54,16 @@ class Handler:
     def sio(self, mem):
         dev, unit, cmd, direction, addr, timeout, size, aux = struct.unpack('<BBBBHHHH', bytes(mem[768:780]))
         assert dev == 121 and unit == 1
-        if self.interleave and cmd == ord("T") and mem[addr+3] in (2,10,13,14,15,19,20,22):
+        if self.interleave and cmd == ord("T") and mem[addr+3] in (2,10,13,14,15,19,20,22,23):
             assert loopback.sio(121, ord('I'), 0, 32)[4:12] == self.nonce
         self.calls.append(chr(cmd))
+        if cmd == ord('U') and getattr(self, 'gate', False):
+            mem[addr:addr+64] = list(self.gated)+[0]*10+[1]+[0]*33
+            mem[771] = 1
+            return 1
         payload = bytes(mem[addr:addr+size]) if direction == 128 else None
+        if payload and cmd == ord('T') and payload[3] == 4:
+            self.gated = payload[:20]
         # Leave a short inter-command gap on the local UDP hub.
         time.sleep(.002)
         reply = loopback.sio(dev, cmd, aux, size, payload)
@@ -127,6 +134,8 @@ class Handler:
             cpu.pc = 0xe456
             cpu.stPushWord(0x1233)
             for _ in range(1000000):
+                if '--async' in sys.argv and _ % 200 == 199:
+                    mem[19:21] = ((mem[19]*256+mem[20]+1)%65536).to_bytes(2,'big')
                 lowest = min(lowest, cpu.sp)
                 if cpu.pc == 0x1234:
                     break
@@ -139,7 +148,7 @@ class Handler:
             assert cpu.y == expected, (command, cpu.y, expected)
             return bytes(mem[0x5000:0x5000+cpu.WordAt(base+8)])
 
-        if capacity or "--binary" in sys.argv or "--stream" in sys.argv or "--raw-save" in sys.argv or "--raw" in sys.argv or '--bind' in sys.argv or '--saves' in sys.argv or '--reload' in sys.argv:
+        if capacity or "--async" in sys.argv or "--binary" in sys.argv or "--stream" in sys.argv or "--raw-save" in sys.argv or "--raw" in sys.argv or '--bind' in sys.argv or '--saves' in sys.argv or '--reload' in sys.argv:
             self.saves(mem,call)
             print('Native write stack delta excluding SIOV',entry-lowest)
             return
@@ -576,6 +585,154 @@ class Handler:
 
         call(3,b'Q:books'+end,mode=16)
         call(3,b'Q:books'+end,mode=2,channel=2)
+        if '--async' in sys.argv:
+            mem[17] = 255
+            xio(70,2,4)
+            meta(8,1,1,b'f=41')
+            meta(8,1,1,b'f=42')
+            xio(70,2,6,ch=2)
+            # Hold SQLite independently of the bus. Observe both slots before release.
+            with sqlite3.connect(self.fixture) as lock:
+                lock.execute('BEGIN EXCLUSIVE')
+                t0 = time.perf_counter()
+                put('SELECT COUNT(*) FROM books')
+                t1 = time.perf_counter()
+                put('SELECT COUNT(*) FROM authors',2)
+                for ch in (1,2):
+                    call(13,channel=ch)
+                    assert mem[746:750] == [1,0,0,0],mem[746:750]
+                t2 = time.perf_counter()
+            xio(73)
+            xio(73,ch=2)
+            assert call(5,length=8)==b'100'+end
+            assert call(5,length=8,channel=2)==b'60'+end
+            print('Locked submit / both busy ms',round((t1-t0)*1000,2),round((t2-t0)*1000,2))
+            put('SELECT 2',2)
+            start = len(self.calls)
+            put("SELECT 'abc'")
+            assert self.calls[start:] == ['T']
+            self.gate = True
+            call(13)
+            assert mem[746:750] == [1,0,0,0]
+            call(7,length=1,expected=144)
+            for pal in (0,1):
+                mem[98] = pal
+                for n in (1,17,1000,65535):
+                    mem[19:21] = [255,254]
+                    start = len(self.calls)
+                    xio(73,n%256,n//256,error=138)
+                    ticks = (mem[19]*256+mem[20]+2)%65536
+                    deadline = (n*(50 if pal else 60)+999)//1000
+                    assert deadline <= ticks <= deadline+4,(ticks,deadline)
+                    assert 1 <= len(self.calls)-start <= deadline
+                    print('WAIT',pal,n,'ticks',ticks,'polls',len(self.calls)-start)
+            mem[98] = 0
+            mem[17] = 0
+            xio(73,error=128)
+            self.gate = False
+            start = len(self.calls)
+            call(11,b'X',expected=144)
+            for op in (38,65,69,70,71,72,74,75,78,80):
+                xio(op,error=144)
+            assert len(self.calls) == start
+            xio(73,ch=2)
+            assert call(5,length=8,channel=2)==b'2'+end
+            self.drops=list('UU')
+            xio(73,error=138)
+            self.drops=list('K')
+            xio(73)
+            xio(73)
+            assert call(7,length=1)==b'a'
+            put('SELECT bad FROM books')
+            call(7,length=1,expected=144)
+            call(13)
+            assert mem[746]==3,mem[746:750]
+            assert call(7,length=1)==b'b'
+            put('SELECT bad FROM books')
+            xio(73,error=144)
+            xio(70,2,20)
+            put('SELECT bad FROM books')
+            xio(73)
+            xio(70,2,16)
+            assert call(5,length=8)==b'c'+end
+            xio(70,2,4)
+            self.drops=list('T')
+            put('UPDATE books SET price=price+1 WHERE id=1')
+            call(7,length=1,expected=144)
+            xio(73)
+            put('SELECT 9')
+            assert call(5,length=8)==b'9'+end
+            def execute(text):
+                put(text)
+                xio(73)
+            for name in (b'@catalog',b'@system',b'@errors'):
+                call(3,b'Q:'+name+end,mode=4,expected=146,channel=3)
+            for flags in range(4,64):
+                if not flags & 4:
+                    continue
+                invalid = (flags & 40) == 40
+                call(3,b'Q:books'+end,mode=flags,expected=146 if invalid else 1,channel=3)
+                if invalid:
+                    continue
+                put('SELECT 1',3)
+                if flags & 8:
+                    call(5,length=8,channel=3,expected=146)
+                    assert call(7,length=2,channel=3)==bytes([1,0])
+                else:
+                    xio(73,ch=3)
+                    assert call(5,length=8,channel=3)==b'1'+end
+                call(12,channel=3)
+            xio(73,suffix=b'x',error=132)
+            call(11,b'SELECT ')
+            xio(73,error=144)
+            put('1 WHERE 0')
+            call(5,length=8,expected=136)
+            execute('CREATE TABLE tasks(id INTEGER PRIMARY KEY,v INTEGER)')
+            execute('BEGIN')
+            xio(74,1,1)
+            put('7')
+            self.drops=list('T')
+            execute('INSERT INTO tasks(v) VALUES(?)')
+            meta(4,2,1)
+            meta(4,3,1)
+            meta(6,4,1)
+            for n in (0,1):
+                put('SELECT COUNT(*) FROM tasks',2)
+                xio(73,ch=2)
+                assert call(5,length=8,channel=2)==str(n).encode()+end
+                if not n:
+                    execute('COMMIT')
+            execute('BEGIN')
+            execute('UPDATE tasks SET v=100')
+            execute('ROLLBACK')
+            execute('SELECT v FROM tasks')
+            edit('8')
+            put('SELECT 42')
+            call(13,expected=144)
+            meta(5,1,'DIRTY',b'd=1')
+            meta(4,10,'SELECT v FROM tasks')
+            xio(78)
+            xio(80)
+            assert call(5,length=8)==b'8'+end
+            put('SELECT ?')
+            xio(73,error=144)
+            meta(5,1,'PARAM',b'd=1')
+            for ch,loss in [(3,'TT'),(4,'KK'),(5,'stale')]:
+                call(3,b'Q:books'+end,mode=4,channel=ch)
+                self.stale_status = loss=='stale'
+                self.drops = [] if self.stale_status else list(loss)
+                if loss=='TT':
+                    call(11,b'SELECT 1'+end,channel=ch,expected=138)
+                else:
+                    put('SELECT 1',ch)
+                    xio(73,ch=ch,error=144 if self.stale_status else 138)
+                meta(4,7,4,ch=ch)
+                call(12,channel=ch,expected=144)
+            put('SELECT 1')
+            call(12)
+            call(12,channel=2)
+            print('Async SIO calls',len(self.calls))
+            return
         if self.loss_op:
             for ch,loss in [(3,'TT'),(4,'UU'),(5,'KK'),(6,'stale')]:
                 call(3,b'Q:books'+end,mode=16,channel=ch)
@@ -902,7 +1059,7 @@ class Handler:
                 call(13)
                 assert mem[747]&192 == mask and mem[748:750]==[n%256,n//256],mem[746:750]
 
-            for flags in (4,40,64,128):
+            for flags in (40,64,128):
                 call(3,b'Q:books'+end,mode=flags,channel=3,expected=146)
             for name in (b'@catalog',b'@errors',b'@system'):
                 call(3,b'Q:'+name+end,mode=8,channel=3,expected=146)
@@ -1077,7 +1234,7 @@ class Handler:
                 assert mem[746:750]==[2,flags,n%256,n//256],mem[746:750]
 
             for f in (35,39,40,41):
-                meta(8,1,int(f in (39,40) or (f == 35 and binary_rows)),f'f={f}'.encode())
+                meta(8,1,int(f in (39,40) or (asynchronous and f in (41,42)) or (f == 35 and binary_rows)),f'f={f}'.encode())
             def charged():
                 xio(69,7,19,ch=2)
                 return int(call(5,length=32,channel=2)[:-1])
@@ -1947,7 +2104,7 @@ class Handler:
             call(11,b'SELEC 1\x9b',expected=144)
             meta(5,2,144,b'd=2')
             call(3,b'Q:absent\x9b',channel=2,expected=170)
-            call(3,b'Q:books\x9b',channel=3,mode=4,expected=146)
+            call(3,b'Q:books\x9b',channel=3,mode=64,expected=146)
             call(3,b'Q:@Errors\x9b',channel=4)
             self.drops = ['Y']
             meta(9,1,'MISSING_DB',b'2',4)
@@ -1999,7 +2156,7 @@ class Handler:
         meta(3,13,0)
         meta(3,17,3)
         xio(2,34,op=70)
-        xio(2,36,error=146,op=70)
+        xio(2,64,error=146,op=70)
         xio(1,1,error=132,op=70)
         for bad in (b'c=',b'c=2,',b'c=1,c=2',b'c= 1',b'r=1',b'c=4294967296'):
             xio(3,5,bad,132)
@@ -2309,6 +2466,8 @@ class Handler:
                                     missing += (16777216,33554432)
                                     if binary_rows:
                                         missing += (67108864,)
+                                        if asynchronous:
+                                            missing += (134217728,268435456)
                 messages = {'start_loss': messages['offline'], **messages}
             messages = {**dict.fromkeys(missing, messages['incompatible']), **messages}
         if old_server:
@@ -2373,7 +2532,7 @@ class Handler:
                 else:
                     cpu.step()
             assert cpu.pc == 0x1234
-            version = "1.15" if binary_rows else "1.14" if streaming else "1.13.1" if raw else "1.12" if binding else "1.11" if reloading else "1.10" if saving else "1.9" if editing else "1.8" if discovery else "1.7" if diagnostics else '1.6' if confirmed else '1.5' if metadata else '1.1' if legacy_xex else ('1.4.1' if field_mode else '1.3' if navigation else '1.2')
+            version = "1.16" if asynchronous else "1.15" if binary_rows else "1.14" if streaming else "1.13.1" if raw else "1.12" if binding else "1.11" if reloading else "1.10" if saving else "1.9" if editing else "1.8" if discovery else "1.7" if diagnostics else '1.6' if confirmed else '1.5' if metadata else '1.1' if legacy_xex else ('1.4.1' if field_mode else '1.3' if navigation else '1.2')
             assert screen == [f'FUJI Q: HANDLER V{version}', expected], (attempt, screen)
             assert mem[0x340:0x350] == editor
             if old_server:
@@ -2410,6 +2569,17 @@ def exercise(catalog, pid):
         handler = NativeHandler()
         handler.loss_op = 0
         handler.pid = pid
+        probe.run('',handler=handler)
+        return
+    if '--async' in sys.argv:
+        program = (root/'examples/atari/q/async.bas').read_text()
+        text,_,_ = probe.run(program+'RUN',handler=Handler(),limit=12000000)
+        print(text,flush=True)
+        for item in ('BOOKS 100','AUTHORS 60','SQL STATE 3'):
+            assert item in text and 'ERROR-' not in text
+        handler = NativeHandler()
+        handler.loss_op = 0
+        handler.fixture = catalog.parent/'books-demo.db'
         probe.run('',handler=handler)
         return
     if '--binary' in sys.argv:
@@ -2518,7 +2688,7 @@ def exercise(catalog, pid):
     if diagnostics:
         cases = [('failed', ('OPEN ERROR 170', 'Database unavailable'))]
         if discovery:
-            cases.append(('system', ('HANDLER 1.15.0' if binary_rows else 'HANDLER 1.14.0' if streaming else 'HANDLER 1.13.1' if raw else 'HANDLER 1.12.0' if binding else 'HANDLER 1.11.0' if reloading else 'HANDLER 1.10.0' if saving else 'HANDLER 1.9.0' if editing else 'HANDLER 1.8.0', 'LIST SUPPORT 1', 'MAX ROWS 4096')))
+            cases.append(('system', ('HANDLER 1.16.0' if asynchronous else 'HANDLER 1.15.0' if binary_rows else 'HANDLER 1.14.0' if streaming else 'HANDLER 1.13.1' if raw else 'HANDLER 1.12.0' if binding else 'HANDLER 1.11.0' if reloading else 'HANDLER 1.10.0' if saving else 'HANDLER 1.9.0' if editing else 'HANDLER 1.8.0', 'LIST SUPPORT 1', 'MAX ROWS 32768' if binary_rows and '--wide-server' in sys.argv else 'MAX ROWS 4096')))
         if managed:
             cases.extend([('catalog', ('DATABASES 0',)), ('create', ('Hello from Atari',)),
                           ('catalog', ('DATABASES 1', 'email')), ('drop', ('BLOCKED 144', 'BUSY', 'DROPPED EMAIL'))])
@@ -2698,6 +2868,9 @@ def main():
                 conn.executescript('CREATE TABLE write_test(id INTEGER PRIMARY KEY,price INTEGER);'
                                    'INSERT INTO write_test VALUES(1,5);')
         conn.close()
+        if '--async' in sys.argv:
+            with sqlite3.connect(books) as db:
+                price = db.execute('SELECT price FROM books WHERE id=1').fetchone()[0]
         original = books.read_bytes()
         archive = Path(folder)/'ArchiveMixed.DB'
         with sqlite3.connect(archive) as conn:
@@ -2720,7 +2893,7 @@ def main():
             env.update(FUJINET_QUERY_MAX_ROWS='32768', FUJINET_QUERY_MAX_COLUMNS='32')
         if capacity and '--default-capacity' not in sys.argv:
             env.update(FUJINET_QUERY_MAX_ROWS=str(capacity[0]), FUJINET_QUERY_MAX_COLUMNS=str(capacity[1]))
-        if capacity or writes or '--binary' in sys.argv or '--stream' in sys.argv or '--raw-save' in sys.argv or '--bind' in sys.argv or '--edits' in sys.argv or '--reload' in sys.argv or '--saves' in sys.argv:
+        if capacity or writes or '--async' in sys.argv or '--binary' in sys.argv or '--stream' in sys.argv or '--raw-save' in sys.argv or '--bind' in sys.argv or '--edits' in sys.argv or '--reload' in sys.argv or '--saves' in sys.argv:
             env['FUJINET_QUERY_WRITES'] = 'disposable'
         if bootstrap:
             assert bootstrap in ('missing','unsafe','read')
@@ -2757,6 +2930,10 @@ def main():
                 if capacity[1]==32:
                     assert conn.execute('SELECT title,first_name FROM books JOIN authors ON author=authors.id '
                                         'WHERE books.id=1').fetchone()==('New','Daniel')
+        elif '--async' in sys.argv:
+            with sqlite3.connect(books) as conn:
+                assert conn.execute('SELECT price FROM books WHERE id=1').fetchone()==(price+1,)
+                assert conn.execute('SELECT * FROM tasks').fetchall()==[(1,8)]
         elif '--binary' in sys.argv:
             with sqlite3.connect(books) as conn:
                 assert conn.execute('SELECT title FROM books WHERE id=1').fetchone()==(bytes(range(256))*16,)

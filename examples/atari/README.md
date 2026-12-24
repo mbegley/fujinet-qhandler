@@ -1,6 +1,8 @@
 # Atari database demonstration
 
-For BASIC with QHANDLER v1.15, see [all Q listings](q/README.md), [typed rows](q/binary.bas), the [Q build and test commands](../../qhandler/README.md#build-and-reproduce), [streamed edits](../../qhandler/README.md#stream-a-field), [raw reads](../../qhandler/README.md#read-raw-fields), [parameter binding](../../qhandler/README.md#bind-sql-parameters), [read-only reload](q/reload.bas) and [disposable save examples](../../qhandler/README.md#save-edits). These require the M5d1 PC service.
+For SQL Manager disable BASIC and boot [FujiConsole.atr](console.md#boot-sql-manager-from-disk) from D1, or boot console.xex directly. Generate the disk in `../fujinet-firmware/build/fuji-demo/` from the Fuji root with a local licensed DOS 2.5 template. The image stays out of Git.
+
+For BASIC with QHANDLER v1.16, see [all Q listings](q/README.md), [typed rows](q/binary.bas), the [Q build and test commands](../../qhandler/README.md#build-and-reproduce), [streamed edits](../../qhandler/README.md#stream-a-field), [raw reads](../../qhandler/README.md#read-raw-fields), [parameter binding](../../qhandler/README.md#bind-sql-parameters), [read-only reload](q/reload.bas) and [disposable save examples](../../qhandler/README.md#save-edits). These require the M5d1 PC service.
 
 For the interactive console, see the [SQL Manager user guide](../../docs/sql-manager.md) and [setup instructions](console.md). This page covers the original Hello demo.
 

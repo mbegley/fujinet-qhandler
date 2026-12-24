@@ -9,7 +9,7 @@ DCB = $300
 vectors:
     .word open-1, close-1, get-1, put-1, status-1, special-1
     jmp warm
-    .byte "FUJIQ",$20  ; installer signature, independent of wire version
+    .byte "FUJIQ",$21  ; installer signature, independent of wire version
 install:
     stx slot
     lda DOSINI
@@ -132,7 +132,7 @@ tryopen:
     cmp #12
     jne invalid
     lda $2b
-    and #$c4
+    and #$c0
     jne unsupported
     jsr pathlimit
     cmp #4
@@ -218,7 +218,7 @@ named:
     ldx namelen
     inx
     inx
-    lda #Q_OPEN_BINARY
+    lda #Q_OPEN_ASYNC
     jsr request
     jmi return
     lda reply+33
@@ -268,7 +268,19 @@ close:
     sta staged+1
     lda valid
     jeq lost
-    ldx #0
+    ldx active
+    lda parked+11,x
+    bpl :+
+    lda #0
+    sta $2a
+    sta $2b
+    jsr waitStart
+    ldx active
+    lda valid
+    beq return
+    lda parked+11,x
+    bmi return
+:   ldx #0
     lda #Q_CLOSE
     jmp request
 special:
@@ -282,6 +294,8 @@ special:
     cmp #Q_META
     beq :+
     cmp #Q_NOTE
+    beq :+
+    cmp #Q_WAIT
     beq :+
     cmp #Q_GUARD
     beq :+
@@ -346,6 +360,10 @@ dispatch:
     beq localOutcome
     lda $22
     ldx active
+    cmp #Q_WAIT
+    jeq waitCommand
+    ldy parked+11,x
+    jmi busy
     ldy parked+12,x
     bpl :+
     cmp #Q_META
@@ -1373,6 +1391,8 @@ putByte:
     lda valid
     jeq lost
     ldx active
+    lda parked+11,x
+    jmi busy
     lda parked,x
     jmi busy
     lda streamop
@@ -1591,6 +1611,10 @@ mutation:
     sta cursor
     lda valid
     jeq uncertain
+    ldx active
+    lda parked+11,x
+    jmi written
+applyReply:
     lda reply+60
     bne :+
     lda reply+30
@@ -1602,24 +1626,36 @@ mutation:
     cmp reply+30
     jne badOutcome
 receipt:
+    ldx active
+    lda parked+11,x
+    bpl synchronous
+    and #$7f
+    sta parked+11,x
+    ldx #19
+:   lda identity,x
+    sta frame,x
+    dex
+    bpl :-
+    bmi confirm
+synchronous:
     lda mode
     and #2
     bne observed
+confirm:
     ; K confirms this exact terminal request, including failures.
     tya
     pha
     lda #0
-    ldx #9
+    ldx #11
 :   sta frame+20,x
     dex
     bpl :-
-    lda #1
-    sta frame+30
+    inc frame+30
     ldx #32
     ldy #32
     lda #'K'
     jsr frameio
-    bmi confirmLost
+    jmi confirmLost
     pla
     tay
     lda reply+32
@@ -1651,7 +1687,10 @@ observed:
     lda reply+31
     cmp #2
     jne sqlerror
-:   lda mode
+:   lda $22
+    cmp #13
+    jeq written
+    lda mode
     and #Q_NONTRAP
     jne written
     jmp sqlerror
@@ -1725,7 +1764,25 @@ get:
     ldx active
     lda valid
     jeq localRead
-    lda parked,x
+    lda parked+11,x
+    bpl :+
+    jsr binaryMode
+    beq checkGet
+    lda $22
+    cmp #7
+    jne unsupported
+checkGet:
+    jsr poll
+    jmi getdone
+    lda reply+30
+    cmp #2
+    jne busy
+    lda reply+34
+    jeq busy
+    jsr observe
+    jmi getdone
+    ldx active
+:   lda parked,x
     jmi getByte
     jsr getByte
     pha
@@ -1930,14 +1987,137 @@ eof:
     ldy #136
     rts
 
+observe:
+    ; Success requires outcome 1 and no error. A refusal has outcome 0.
+    lda reply+30
+    cmp #2
+    bne :+
+    lda reply+31
+    jne badOutcome
+    beq checked
+:   cmp #3
+    jne badOutcome
+    lda reply+31
+    jeq badOutcome
+checked:
+    lda reply+30
+    jsr terminal
+    jmp applyReply
+
+waitCommand:
+    lda parked,x
+    ora staged
+    ora staged+1
+    ora poison
+    ora buffered
+    jne busy
+    lda streamop
+    cmp #Q_RAW
+    jeq busy
+    jsr prefix
+    cmp #155
+    jne invalid
+    ldx active
+    lda parked+11,x
+    jpl ok
+waitStart:
+    lda $2a
+    sta dest
+    lda $2b
+    sta dest+1
+    lda #1
+    sta dest+2
+    ; Read RTCLOK coherently if the low byte wraps during VBI.
+sampleTick:
+    lda $13
+    sta tickHigh
+    lda $14
+    sta startchar
+    lda $13
+    cmp tickHigh
+    bne sampleTick
+waitPoll:
+    jsr poll
+    jmi getdone
+    lda reply+30
+    cmp #1
+    jne observe
+waitTick:
+    lda $11
+    bne :+
+    dec $11
+    ldy #128
+    rts
+:   lda $14
+    cmp startchar
+    bne advanceTick
+    lda $13
+    cmp tickHigh
+    beq waitTick
+advanceTick:
+    inc startchar
+    bne :+
+    inc tickHigh
+:
+    lda $2a
+    ora $2b
+    beq sampleTick
+    ; PAL uses 20 ms, NTSC subtracts 16,17,17 to round up.
+    ldx #20
+    lda $62
+    bne tickSub
+    ldx #17
+    dec dest+2
+    bne tickSub
+    lda #3
+    sta dest+2
+    dex
+tickSub:
+    stx value
+    sec
+    lda dest
+    sbc value
+    sta dest
+    lda dest+1
+    sbc #0
+    sta dest+1
+    bcc timedOut
+    ora dest
+    beq timedOut
+    lda $14
+    cmp startchar
+    bne waitTick
+    lda $13
+    cmp tickHigh
+    bne waitTick
+    beq waitPoll
+timedOut:
+    ldy #138
+    rts
+
 status:
     jsr clearLength
     jsr select
     lda valid
     jeq lost
     jsr poll
-    bmi getdone
+    jmi getdone
     ldx active
+    lda parked+11,x
+    bpl report
+    lda reply+30
+    cmp #1
+    bne :+
+    sta DVSTAT
+    lda #0
+    sta DVSTAT+1
+    sta DVSTAT+2
+    sta DVSTAT+3
+    jmp ok
+:   jsr observe
+    jmi getdone
+    ldx active
+report:
     lda parked+11,x
     sta DVSTAT
     lda parked,x
@@ -2120,7 +2300,7 @@ start:
     dex
     bpl :-
     inc frame+34
-    lda #15
+    lda #16
     sta frame+36
     lda #Q_START
     ldx #8
@@ -2177,7 +2357,18 @@ request:
     lda #'T'
     jsr frameio
     bmi transport
-    lda #100
+    lda identity+3
+    cmp #Q_EXECUTE
+    bne :+
+    lda mode
+    and #4
+    beq :+
+    ldx active
+    lda parked+11,x
+    ora #128
+    sta parked+11,x
+    jmp ok
+:   lda #100
     sta tries
 again:
     jsr poll
@@ -2228,7 +2419,7 @@ poll:
     ldx #64
     ldy identity+2
     jsr readreply
-    bmi transport
+    bmi observationError
     lda identity+2
     cmp #8
     bne normal
@@ -2243,18 +2434,35 @@ poll:
     jne lost
     ldy #1
     rts
+observationError:
+    ldx active
+    bmi :+
+    lda parked+11,x
+    jpl transport
+:   tya
+    rts
 normal:
     ldx #19
 :   lda reply,x
     cmp identity,x
-    bne lost
+    bne stale
     dex
     bpl :-
     lda reply+31
     cmp #13
-    beq lost
-    ldy #1
+    beq stale
+    lda reply+30
+    cmp #1
+    bne :+
+    lda reply+31
+    ora reply+60
+    bne stale
+:   ldy #1
     rts
+stale:
+    ldx active
+    lda parked+11,x
+    jmi badOutcome
 lost:
     ldy #144
     jmp transport
@@ -2458,6 +2666,7 @@ window = rawPark+10
 unread = rawPark+11
 selector: .byte 0
 argument: .word 0
+tickHigh: .byte 0
 startchar: .byte 0
 contexts: .res 256,0
 dbname: .res 16,0

@@ -226,3 +226,11 @@ PC CTest 61/61 OFF and 62/62 ON. ROM, old clients, console, guide, D1/N1, v0 and
 Fuji main cd7f0861140805c88a895b00109cf3ecbee8e178 and personal firmware fuji-development cd5dca622057f33c4553745ea5a448df7c26cc3e plus working changes. [Audit, exact commands and results](../chat_to_chat/00049-codex.md) and [operator guide](../qhandler/README.md#choose-pc-result-limits). Q defaults remain 4096 × 16. T22 allows up to 32768 × 32 with existing quotas. EDITFIELDS remains 16 per batch to protect the BIND state. Account incrementally for source identity and allow wide private updates independently of guest parameters. Unchanged v1.15 XEX and disk.
 
 Isolated PC CTest 61/61 OFF and 62/62 ON, 40 database cases and 9510 assertions. Verified 3 × 3, defaults, upper limits, old profiles, wide joined writes, high row 32768 including persistence, quota refusal with a live peer, descriptor and file-size failures, console, D1/N1, M0, actual ROM CIO and Altirra on both BASICs. Intermittent NetSIO retries remain unresolved. ESP32 storage and concurrency blockers documented. No deployment. Await M5d2 review before M6.
+
+## 2026-12-24 — SQL Manager boot disk and M6a size gate
+
+Fuji main a12c4970fa53aed984aad3f38b0484f9469adf19, personal firmware fuji-development 1c0e7178e6f27b5948137cfbf9069bce36a92268. [Evidence and sizing decision](../chat_to_chat/00052-codex.md). Packaged the canonical SQL Manager XEX as DOS AUTORUN.SYS on the ignored FujiConsole.atr. Repeated Altirra cold boots with BASIC disabled, SELECT, reconnect, navigation, history and direct XEX passed. BASIC enabled ended at DOS. Original FujiQ bytes preserved. M6a scratch link exceeded the 27-page build guard. No change to the guard or deployed handler.
+
+## 2026-12-24 — M6a PC review
+
+Mike approved 28 resident pages. [00053](../chat_to_chat/00053-codex.md) records the source heads, build commands, lock test, retries and limits. QHANDLER v1.16 implements async direct SQL, STATUS observation, local WAIT 73 and confirmed results on read-only and writable channels. Linked 7165, reserved 7168. Both BASICs ran ASYNC.LST. CTest OFF 61/61, ON 62/62. Stop before M6b.

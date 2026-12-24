@@ -4,7 +4,7 @@
 
 The handler moved here from the example tree after v1.14. Earlier handoffs refer to [the old sources](https://github.com/mbegley/fuji/tree/ebdf1739a5bd29113dd06691c7ac18304f76b156/examples/atari/q).
 
-QHANDLER v1.15 runs on Atari FujiNet-PC. Use [typed rows](#read-typed-rows) for counted binary output. Use [streamed edits](#stream-a-field) to replace or append bytes. Use [raw reads](#read-raw-fields) to retrieve exact bytes. Use [BIND](#bind-sql-parameters) to pass data to a query. Each free IOCB can open its own SQLite connection, read-only by default. A single SELECT creates a snapshot with a baseline you can save or [reload](#reload-a-query). [Edit and revert](#edit-a-snapshot) work even on a read-only connection. Read whole CSV rows or individual fields and choose a record by position. [SAVE and SAVE_ALL](#save-edits) and direct books writes require a separate [disposable opt-in](#try-direct-sql-writes-on-disposable-data). See [managed databases](#managed-databases-and-discovery) for the separate catalog and managed-file grants. SQL Manager and the original demo still use direct SIO.
+QHANDLER v1.16 runs on Atari FujiNet-PC. Use [typed rows](#read-typed-rows) for counted binary output. Use [streamed edits](#stream-a-field) to replace or append bytes. Use [raw reads](#read-raw-fields) to retrieve exact bytes. Use [BIND](#bind-sql-parameters) to pass data to a query. Each free IOCB can open its own SQLite connection, read-only by default. A single SELECT creates a snapshot with a baseline you can save or [reload](#reload-a-query). [Edit and revert](#edit-a-snapshot) work even on a read-only connection. Read whole CSV rows or individual fields and choose a record by position. [SAVE and SAVE_ALL](#save-edits) and direct books writes require a separate [disposable opt-in](#try-direct-sql-writes-on-disposable-data). See [managed databases](#managed-databases-and-discovery) for the separate catalog and managed-file grants. SQL Manager and the original demo still use direct SIO.
 
 ## Set up FujiNet-PC
 
@@ -34,7 +34,7 @@ export FUJINET_QUERY_MAX_ROWS=32768
 export FUJINET_QUERY_MAX_COLUMNS=32
 ```
 
-Use decimal digits only, from 1 to the values above. An invalid or empty setting disables Q at startup. To restore defaults, run `unset FUJINET_QUERY_MAX_ROWS FUJINET_QUERY_MAX_COLUMNS` and restart. This does not enable writes. Keep the same v1.15 disk. Older disks are capped at their original limits even on a larger server.
+Use decimal digits only, from 1 to the values above. An invalid or empty setting disables Q at startup. To restore defaults, run `unset FUJINET_QUERY_MAX_ROWS FUJINET_QUERY_MAX_COLUMNS` and restart. This does not enable writes. Use v1.15 or v1.16 for wide results. Earlier disks are capped at their original limits even on a larger server.
 
 Run [SYSTEM.LST](../examples/atari/q/system.bas) to check MAX ROWS. To see both settings on your own channel, try this with an open books database.
 
@@ -54,9 +54,9 @@ A limit is a ceiling. A wide or long query can still give 144 before reaching it
 
 1. Use an expendable, writable Atari DOS 2.5 disk image with DOS.SYS and DUP.SYS. Keep the original disk intact. In DOS, use [option N to create MEM.SAV](https://www.atarimania.com/8bit/files/Atari_DOS_2.5%20_1050_Disk_Drive_Owners_Manual.pdf#page=65) on D1 before installing. Leave space for DOS to save memory. Without MEM.SAV, entering DOS can overwrite Q and leave an invalid handler registered.
 2. On this test disk, copy [QHANDLER.XEX](QHANDLER.XEX) as AUTORUN.SYS. Use a disk without another AUTORUN. Boot it as D1 with BASIC enabled and the NetSIO device connected. We used Altirra 4.40, 64 KiB XL, Atari XL OS Rev 2 and BASIC Rev C, local D1 and a separate NetSIO hub. Avoid competing D1 boot devices.
-3. Look for `FUJI Q: HANDLER V1.15` and `Q: INSTALLED` before READY. It expects DOS 2.5 startup before BASIC with the staging area at $6000 free. Do not load it over a live program or another resident utility using that area. A cold boot reloads it. After a warm reset reopen Q to establish a fresh session.
+3. Look for `FUJI Q: HANDLER V1.16` and `Q: INSTALLED` before READY. It expects DOS 2.5 startup before BASIC with the staging area at $6000 free. Do not load it over a live program or another resident utility using that area. A cold boot reloads it. After a warm reset reopen Q to establish a fresh session.
 
-If you already have the prepared FujiQ disk, mount **FujiQ-v1.15.atr** as writable D1 and cold-start with Shift+F5. Remount after updating the file to avoid a cached disk. Upgrade and restart the PC service first. Older v1.1–v1.14 disks still work on the new service with their original features. The new disk requires M5d1 capabilities even for reads.
+If you already have the prepared FujiQ disk, mount **FujiQ-v1.16.atr** as writable D1 and cold-start with Shift+F5. Remount after updating the file to avoid a cached disk. Upgrade and restart the PC service first. Older v1.1–v1.15 disks still work on the new service with their original features. The new disk requires M6a capabilities even for reads.
 
 |Startup message|Meaning|
 |---|---|
@@ -79,7 +79,7 @@ No POKEs to 856 or 857 are required. If you added the workaround to a saved prog
 
 ## Read fields into BASIC variables
 
-The v1.15 disk’s DEMO.LST is [fields.bas](../examples/atari/q/fields.bas). With the sample data the join prints six rows, including both copies of Lost Symbol. SQL runs once. Use **33** for sequential field reads. Each INPUT on line 110 asks for five values. Commas and quotes in titles stay in the string.
+The v1.16 disk’s DEMO.LST is [fields.bas](../examples/atari/q/fields.bas). With the sample data the join prints six rows, including both copies of Lost Symbol. SQL runs once. Use **33** for sequential field reads. Each INPUT on line 110 asks for five values. Commas and quotes in titles stay in the string.
 
 ```basic
 10 DIM TITLE$(150),FIRSTNAME$(40),LASTNAME$(40)
@@ -198,6 +198,7 @@ At a fresh READY prompt, use ENTER and RUN as above with any of these files. Use
 
 |Disk file|Source and purpose|
 |---|---|
+|ASYNC.LST|[STATUS, WAIT and SQL failure](../examples/atari/q/async.bas)|
 |BINARY.LST|[Read a counted BLOB with GET](../examples/atari/q/binary.bas)|
 |DEMO.LST|[Five-variable Brown join](../examples/atari/q/fields.bas)|
 |WRITE.LST|[Disposable two-channel transaction](../examples/atari/q/write.bas)|
@@ -216,6 +217,30 @@ At a fresh READY prompt, use ENTER and RUN as above with any of these files. Use
 |CHANNELS.LST|[Independent channels](../examples/atari/q/channels.bas) showing Q:BOOKS and Q:books|
 
 ![Altirra BASIC reading and repositioning](../docs/images/q-m2b-altirra.png)
+
+## Run SQL asynchronously
+
+Cold boot **FujiQ-v1.16.atr** with BASIC enabled after restarting the M6a PC service. Type `NEW`, `ENTER "D:ASYNC.LST"`, then `RUN`. The [example](../examples/atari/q/async.bas) counts 100 books and 60 authors, then deliberately selects a missing column to show SQL state 3.
+
+```basic
+10 DIM T$(80)
+20 OPEN #1,12,4,"Q:BOOKS"
+30 PRINT #1;"SELECT COUNT(*) FROM BOOKS"
+40 N=N+1:STATUS #1,S
+50 IF PEEK(746)=1 THEN 40
+60 IF PEEK(746)=2 THEN INPUT #1;T$:PRINT T$
+70 CLOSE #1
+```
+
+Add 4 to ordinary OPEN or CONFIG flags. It works with sequential, forced read-only, typed, nontrapping and field modes. Typed and field modes remain mutually exclusive. Changing only 4 or 16 preserves your position. Administrative and diagnostic endpoints reject 4. Permissions are unchanged.
+
+The final EOL returns once the service accepts the request. SQL may still fail or be refused. Earlier fragments, BIND, edits, SAVE and RELOAD remain synchronous. Do local work between polls. Each IOCB can have one outstanding query. All channels share one SQLite worker.
+
+* Read PEEK(746) immediately after STATUS. S reports the CIO call. State 0 means no accepted SQL, 1 pending, 2 success and 3 accepted SQL failure. While busy, 747–749 are zero. STATUS returns normally for state 3. A refused request traps, restores prior SQL history and leaves a request diagnostic in META 5. Inspect execution META 4 for an accepted failure.
+* To wait instead of polling use `XIO 73,#1,232,3,"Q:"` for 1000 ms. The timeout is AUX1 + 256 × AUX2 milliseconds. Zero waits indefinitely. WAIT traps accepted SQL errors unless flag 16 is set. A healthy idle WAIT succeeds. Finish partial input, temporary reads or pinned transfers first.
+* A local timeout (138) or BREAK between polls (128) leaves the request pending. Observe it again with STATUS or WAIT. A single SIO transfer and its retry may overrun the deadline. A transport timeout can also report 138. If the final submission or acknowledgement is uncertain, inspect META 4,7 for outcome 4. Check durable effects before retrying any write.
+* A valid read can observe a completed SELECT directly. Busy, failed, refused and non-row jobs return 144 without delivering old bytes. Use STATUS or WAIT to finish observation. Empty SELECT gives EOF 136. A failed or non-row query preserves the previous cursor.
+* Until observation, a second PRINT fails at its first byte. META, NOTE, navigation, edits, controls and CHECKCLOSE also return 144. CLOSE drains pending SQL, which may commit, then discards unsaved edits and rolls back an open transaction. If communication fails the remote slot may persist until expiry or reset. Observe before closing when the outcome matters. There is no cancel command yet.
 
 ## Channel and input details
 
@@ -241,13 +266,13 @@ Q1:books is equivalent. Use OPEN mode 12 so BASIC can send SQL and receive data.
 
 * The trailing BASIC semicolon on line 30 suppresses EOL. A SQL semicolon inside the string never submits on its own. PUT #1,155 explicitly submits buffered printable ASCII. Send one statement at a time, at most 4096 bytes. A statement rejected by SQLite leaves the old row and delivered byte position intact.
 * GET reads bytes from the same position as INPUT. Each CSV row or individual field ends in ATASCII 155. Use GET for long rows beyond BASIC's input limit. In explicit mode a second read past the row raises 144. In sequential mode consuming the final field EOL selects the next record or latches EOF on the last. Further reads at EOF give 136. On Rev C an overlong INPUT can raise 137 after CIO has drained the row. Use CURRENT in explicit mode or reposition to the saved index in sequential mode. A SELECT matching no rows returns 136 on every read until a successful replacement.
-* STATUS #1,S fills DVSTAT. PEEK(746) reports execution state in v1.15, 0 before SQL, 2 success or 3 failed. PEEK(747) includes 2 for result EOF, 4 for result present, 8 for dirty rows, 16 for safe close, 64 after field framing and 128 after the final row byte. Locations 748–749 give immediately buffered bytes, possibly zero before GET. STATUS does not fetch the next page.
+* STATUS #1,S fills DVSTAT. PEEK(746) reports execution state in v1.16, 0 before SQL, 1 pending, 2 success or 3 failed. PEEK(747) includes 2 for result EOF, 4 for result present, 8 for dirty rows, 16 for safe close, 64 after field framing and 128 after the final row byte. Locations 748–749 give immediately buffered bytes, possibly zero before GET. STATUS does not fetch the next page.
 * Error 130 can mean the handler was not installed. Check the build, server environment, device conflict and boot sequence. Error 132 means invalid mode or argument, 135 denied operation, 144 includes SQL failure, busy or row boundary, 146 unsupported feature, 170 missing or ambiguous name, 171 invalid ordinal or position. Use TRAP and PEEK(195) to handle failures. Rearm TRAP after each jump.
 * To discard an unfinished or poisoned SQL line use `XIO 72,#1,2,0,"Q:"`. After idle expiry, trap a possible CLOSE error and reopen just that IOCB. If a transfer fails while switching, check the original IOCB before continuing. After a server restart or unresolved transport failure, reset the Atari with the server online. A new session discards all Q channels. CLOSE never saves. Server inactivity defaults to 60 minutes, or five minutes for a partly uploaded statement. Short unsent input is local.
 
 ## Inspect a result
 
-After installing v1.15, use `NEW`, then `ENTER "D:META.LST"` and `RUN`. [metadata.bas](../examples/atari/q/metadata.bas) prints two authors from one SELECT without knowing how many fields each row has. It asks for row count (1,1), visible column count (3,1), then remaining fields (3,4). Each XIO starts a temporary reply. The matching INPUT reads that reply and returns to the same place in the data.
+After installing v1.16, use `NEW`, then `ENTER "D:META.LST"` and `RUN`. [metadata.bas](../examples/atari/q/metadata.bas) prints two authors from one SELECT without knowing how many fields each row has. It asks for row count (1,1), visible column count (3,1), then remaining fields (3,4). Each XIO starts a temporary reply. The matching INPUT reads that reply and returns to the same place in the data.
 
 ```basic
 10 DIM V$(255)
@@ -340,7 +365,7 @@ Only Q:BOOKS can use this disposable alias grant. Its file must already exist at
 40 CLOSE #1
 ```
 
-On the v1.15 disk enter `NEW`, `ENTER "D:WRITE.LST"` and `RUN`. [WRITE.LST](../examples/atari/q/write.bas) opens a writer and a read-only peer. It changes only WRITE_TEST. Expect this on the first run.
+On the v1.16 disk enter `NEW`, `ENTER "D:WRITE.LST"` and `RUN`. [WRITE.LST](../examples/atari/q/write.bas) opens a writer and a read-only peer. It changes only WRITE_TEST. Expect this on the first run.
 
 ```text
 TX 1 CLOSE 0
@@ -386,7 +411,7 @@ Outcome 0 means no execution, 1 success, 2 SQL failure, 3 reserved, 4 UNKNOWN. X
 
 ## Handle SQL errors
 
-Use NEW, ENTER "D:NONTRAP.LST" and RUN on the v1.15 disk. [NONTRAP](../examples/atari/q/nontrap.bas) adds 16 to OPEN flags. A missing table lets PRINT finish. STATUS succeeds and PEEK(746) is 3. Read the message with XIO 69,#1,4,9,"Q:" followed by INPUT #1;M$. Use DIM M$(255) first. A healthy channel reports 0 before SQL and 2 for success. Save DVSTAT before further I/O. A failed SELECT leaves the earlier data in place, so check state before reading rows.
+Use NEW, ENTER "D:NONTRAP.LST" and RUN on the v1.16 disk. [NONTRAP](../examples/atari/q/nontrap.bas) adds 16 to OPEN flags. A missing table lets PRINT finish. STATUS succeeds and PEEK(746) is 3. Read the message with XIO 69,#1,4,9,"Q:" followed by INPUT #1;M$. Use DIM M$(255) first. A healthy channel reports 0 before SQL and 2 for success. Save DVSTAT before further I/O. A failed SELECT leaves the earlier data in place, so check state before reading rows.
 
 [TRAP](../examples/atari/q/trap.bas) runs the same SQL with the default policy. On error save E=PEEK(195) immediately, rearm TRAP for recovery itself and use GOTO or END to continue. RETURN would require GOSUB. Expect 144 and one detail beginning \N,\N,SQL. Keep TRAP even with flag 16. Policy violations, unsupported modes, invalid arguments, BREAK, transport errors and UNKNOWN can still trap. A denied write gives 135 and leaves the last accepted SQL state intact.
 
@@ -432,9 +457,9 @@ Keep the root path for subsequent restarts. Creating another temporary root give
 |FUJINET_QUERY_WRITES=disposable|Existing books-demo.db permission only.|
 |FUJINET_CONSOLE_WRITES=disposable|SQL Manager permission only.|
 
-Boot FujiQ-v1.15.atr with BASIC. Start each example with NEW, ENTER "D:CATALOG.LST" (substitute the filename), then RUN.
+Boot FujiQ-v1.16.atr with BASIC. Start each example with NEW, ENTER "D:CATALOG.LST" (substitute the filename), then RUN.
 
-1. [SYSTEM.LST](../examples/atari/q/system.bas) reports handler 1.15.0, LIST support 1 and max rows 4096 by default. Support is independent of authorization.
+1. [SYSTEM.LST](../examples/atari/q/system.bas) reports handler 1.16.0, LIST support 1 and max rows 4096 by default. Support is independent of authorization.
 2. [CATALOG.LST](../examples/atari/q/catalog.bas) prints DATABASES 0 on the fresh root.
 3. [CREATE.LST](../examples/atari/q/create.bas) requires both grants and an unused name email. It explicitly creates the database, opens it by name, creates messages and reads back Hello from Atari. Repeat CATALOG.LST to see email.
 4. [DROP.LST](../examples/atari/q/drop.bas) **permanently deletes email**. Run only on the scratch database just created. A second IOCB holds it open during the first attempt. Expect BLOCKED 144 and BUSY. The listing closes that IOCB and sends a separate confirmed DROP. It proceeds only for BUSY. Check with CATALOG.LST.
@@ -462,7 +487,7 @@ From the Fuji root run `python3 qhandler/build.py /tmp/q-build` with ca65 and ld
 
 ```sh
 mkdir -p ../fujinet-firmware/build/fuji-demo
-python3 qhandler/package.py /path/to/dos.atr ../fujinet-firmware/build/fuji-demo/FujiQ-v1.15.atr
+python3 qhandler/package.py /path/to/dos.atr ../fujinet-firmware/build/fuji-demo/FujiQ-v1.16.atr
 ```
 
 The input must start with DOS.SYS and DUP.SYS. Packaging keeps the boot sectors and these files only, installs the canonical XEX as AUTORUN.SYS and adds MEM.SAV and all indexed listings. The program checks file chains, contents and allocation before writing. The source disk is unchanged. Keep licensed disks and generated ATRs out of Git.
@@ -480,7 +505,7 @@ sqlite3 -bail demo.db < "$ex/demo.sql"
 python3 ../../../fuji/tests/q-cio-m1/rom_test.py /path/to/ATARIBAS.ROM /path/to/ATARIXL.ROM
 ```
 
-Run the ROM command separately with `--default-capacity`, `--low` and `--capacity` for default, 3 × 3 and 32768 × 32 tests. Repeat with `--binary` for M5d1, `--stream` for M5c, `--raw` for M5b, `--raw-save` for the disposable dirty-save regression, `--bind` for M5a, `--reload` for M4c, `--edits` for local editing and `--saves` for the BASIC listings, native saves, fault injection and independent SQLite verification. The save tests use temporary writable databases. Repeat the ROM command with `--writes` to test a newly created temporary fixture, and with `--console-only` to verify separate permissions. Use `--noalias` for a diagnostics-only service. Run --managed for the empty catalog workflow and lost CREATE/DROP receipts. Run --gate=0, --gate=1, --gate=2 and --gate=3 separately for paired console/Q checks with read, admin, managed writes and both respectively. Add --bootstrap=read, --bootstrap=missing or --bootstrap=unsafe to separate runs for root handling without aliases. The harness strips inherited FujiNet settings.
+Run the ROM command separately with `--default-capacity`, `--low` and `--capacity` for default, 3 × 3 and 32768 × 32 tests. Repeat with `--async` for M6a, `--binary` for M5d1, `--stream` for M5c, `--raw` for M5b, `--raw-save` for the disposable dirty-save regression, `--bind` for M5a, `--reload` for M4c, `--edits` for local editing and `--saves` for the BASIC listings, native saves, fault injection and independent SQLite verification. The save tests use temporary writable databases. Repeat the ROM command with `--writes` to test a newly created temporary fixture, and with `--console-only` to verify separate permissions. Use `--noalias` for a diagnostics-only service. Run --managed for the empty catalog workflow and lost CREATE/DROP receipts. Run --gate=0, --gate=1, --gate=2 and --gate=3 separately for paired console/Q checks with read, admin, managed writes and both respectively. Add --bootstrap=read, --bootstrap=missing or --bootstrap=unsafe to separate runs for root handling without aliases. The harness strips inherited FujiNet settings.
 
 Set CC65_HOME to the cc65 share directory. The test requires py65 1.2.0 and your own Rev C and XL OS Rev 2 images. It starts a temporary loopback server and checks actual OS CIO and the assembled installer. ROMs and DOS disks are not distributed. [Wire contract and measurements](../docs/q-cio-m1.md).
 
@@ -488,7 +513,7 @@ The [FujiNet N handler](https://github.com/FujiNetWIFI/fujinet-nhandler) was rev
 
 ## Edit a snapshot
 
-Use the disposable books fixture with normal read-only access. Boot v1.15 and enter NEW, ENTER "D:EDIT.LST", then RUN. Try the other listings the same way. None of these examples writes SQLite.
+Use the disposable books fixture with normal read-only access. Boot v1.16 and enter NEW, ENTER "D:EDIT.LST", then RUN. Try the other listings the same way. None of these examples writes SQLite.
 
 |Listing|What to look for|
 |---|---|
@@ -539,7 +564,7 @@ Use XIO 69,#1,A,B,"Q:" then INPUT #1;N for a numeric scalar. Use a string for an
 
 **These programs change the database.** Use the [disposable books setup](#try-direct-sql-writes-on-disposable-data) with FUJINET_QUERY_WRITES=disposable and a fresh books-demo.db. The default connection is read-only. Do not use a real library or an exposed NetSIO hub. For managed files the separate managed writes grant applies. Do not add 2 to OPEN flags when saving.
 
-Cold boot FujiQ-v1.15.atr. Use NEW, ENTER "D:SAVE.LST" and RUN. Use the same sequence with each other filename. Start from the original sample data to reproduce the counts. Repeating an identical edit on a saved field correctly saves zero rows.
+Cold boot FujiQ-v1.16.atr. Use NEW, ENTER "D:SAVE.LST" and RUN. Use the same sequence with each other filename. Start from the original sample data to reproduce the counts. Repeating an identical edit on a saved field correctly saves zero rows.
 
 |Listing|Expected result on a fresh fixture|
 |---|---|
@@ -587,7 +612,7 @@ Use TRAP for 135 (write permission), 171 (missing position or reselection), 132 
 
 ## Reload a query
 
-On the v1.15 disk type `NEW`, `ENTER "D:RELOAD.LST"`, then `RUN`. [reload.bas](../examples/atari/q/reload.bas) uses read-only sequential mode. It reads a price, reaches EOF and restarts the same SELECT. With a fresh fixture the last line reads `BEFORE 7.99 AFTER 7.99`. Add `145 STOP` and use CONT after another connection commits a different price to see the new value. A$ keeps its old copy.
+On the v1.16 disk type `NEW`, `ENTER "D:RELOAD.LST"`, then `RUN`. [reload.bas](../examples/atari/q/reload.bas) uses read-only sequential mode. It reads a price, reaches EOF and restarts the same SELECT. With a fresh fixture the last line reads `BEFORE 7.99 AFTER 7.99`. Add `145 STOP` and use CONT after another connection commits a different price to see the new value. A$ keeps its old copy.
 
 |BASIC command|What to read next|
 |---|---|
@@ -604,7 +629,7 @@ Error 171 means you need an ordinary result first. A dirty record anywhere block
 
 ## Bind SQL parameters
 
-Boot the v1.15 disk with the M5d1 PC service. At READY type `NEW`, `ENTER "D:BIND.LST"` and `RUN`. All three listings use read-only access. [BIND.LST](../examples/atari/q/bind.bas) returns `O'Connor text` and, with the sample books, `BOOK Da Vinci Code,The`. [BINDCHK.LST](../examples/atari/q/bindchk.bas) shows `null AND text`, a deliberately trapped `REJECT 144`, then `1984 text`.
+Boot the v1.16 disk with the M6a PC service. At READY type `NEW`, `ENTER "D:BIND.LST"` and `RUN`. All three listings use read-only access. [BIND.LST](../examples/atari/q/bind.bas) returns `O'Connor text` and, with the sample books, `BOOK Da Vinci Code,The`. [BINDCHK.LST](../examples/atari/q/bindchk.bas) shows `null AND text`, a deliberately trapped `REJECT 144`, then `1984 text`.
 
 Use a placeholder wherever the SQL expression needs a value. Leave the marker unquoted. The next PRINT after XIO 74 supplies the value, so apostrophes, SQL keywords and semicolons in that data cannot change the statement.
 
@@ -650,7 +675,7 @@ Expect `009BFF`. A zero length finishes at the fourth header byte. Maximum BLOB 
 
 ## Read typed rows
 
-Boot v1.15 with the matching PC service. Enter `NEW`, `ENTER "D:BINARY.LST"` and `RUN`. [binary.bas](../examples/atari/q/binary.bas) should print COUNT 1, TYPE 4, LENGTH 3 and the bytes 0, 155 and 255. This is a small example for a known BLOB. BASIC numbers cannot represent every INTEGER or REAL exactly.
+Boot v1.16 with the matching PC service. Enter `NEW`, `ENTER "D:BINARY.LST"` and `RUN`. [binary.bas](../examples/atari/q/binary.bas) should print COUNT 1, TYPE 4, LENGTH 3 and the bytes 0, 155 and 255. This is a small example for a known BLOB. BASIC numbers cannot represent every INTEGER or REAL exactly.
 
 Add 8 to AUX2 for ordinary binary output. Use 8 for explicit, 9 for sequential, 10 for forced read-only or 24 for nontrapping explicit. Keep OPEN mode 12. Mask 32 conflicts with 8. The special @ endpoints stay textual. Use `XIO 70,#1,2,8,"Q:"` to switch a writable channel and `XIO 70,#1,2,0,"Q:"` to return to CSV. Include any other flags you want to retain. A change restarts the selected row. Read-only access stays fixed.
 
@@ -670,9 +695,9 @@ The entire row including headers must fit 8192 bytes. A 4096-byte BLOB fits here
 
 ## Read raw fields
 
-**Upgrade from v1.13 before using RAW.** That release could report a successful SAVE, SAVE_ALL or RELOAD while reading raw data. It released the field without performing the requested operation. Use the v1.15 disk and cold-start. The v1.13.1 disk also contains this correction for M5b users. Finish raw mode explicitly before saving and check the saved result.
+**Upgrade from v1.13 before using RAW.** That release could report a successful SAVE, SAVE_ALL or RELOAD while reading raw data. It released the field without performing the requested operation. Use the v1.16 disk and cold-start. The v1.13.1 disk also contains this correction for M5b users. Finish raw mode explicitly before saving and check the saved result.
 
-Use v1.15 with the M5d1 PC service. No write option is required. Boot the new disk, type `NEW`, then `ENTER "D:RAW.LST"` and `RUN`. Repeat with each listing.
+Use v1.16 with the M6a PC service. No write option is required. Boot the new disk, type `NEW`, then `ENTER "D:RAW.LST"` and `RUN`. Repeat with each listing.
 
 |Listing|Expected result|
 |---|---|
@@ -698,9 +723,9 @@ Native callers use CIOV command 7 with a destination and nonzero ICBLL/H count. 
 
 ## Stream a field
 
-Use QHANDLER v1.15 with the M5d1 PC service. **FINISH changes your local result. SAVE or SAVE_ALL writes it to the database.** You can try the first two programs on a read-only connection.
+Use QHANDLER v1.16 with the M6a PC service. **FINISH changes your local result. SAVE or SAVE_ALL writes it to the database.** You can try the first two programs on a read-only connection.
 
-Mount FujiQ-v1.15.atr, cold boot with BASIC enabled, then enter the following commands. Use NEW again before trying another listing.
+Mount FujiQ-v1.16.atr, cold boot with BASIC enabled, then enter the following commands. Use NEW again before trying another listing.
 
 ```basic
 NEW

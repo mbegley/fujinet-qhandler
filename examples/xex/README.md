@@ -1,5 +1,7 @@
 # Atari example executables
 
+For SQL Manager disable BASIC and boot [FujiConsole.atr](../atari/console.md#boot-sql-manager-from-disk) from D1, or boot console.xex directly. Generate the disk in `../fujinet-firmware/build/fuji-demo/` from the Fuji root with a local licensed DOS 2.5 template. The image stays out of Git.
+
 [QHANDLER](../../qhandler/README.md) and its [product XEX](../../qhandler/QHANDLER.XEX) live in the product directory.
 
 | Executable | Purpose | Source and setup |

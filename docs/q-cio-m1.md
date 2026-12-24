@@ -1,4 +1,4 @@
-# Q: M1 through M5d2 • PC profile • wire 2.0
+# Q: M1 through M6a • PC profile • wire 2.0
 
 2026-12-24. This page fixes the implemented subset of the [allocation draft](q-cio-m0-abi.md). [M0 decisions](../chat_to_chat/00013-chatgpt.md) govern future work. [Boot, BASIC example and rebuild](../qhandler/README.md).
 
@@ -8,12 +8,22 @@ The loader reports installation or failure through CIO channel 0 and restores it
 
 ## Host surface
 
-Handler v1.15 maps IOCB n directly to transport slot n. Leave occupied IOCBs alone, including the editor on #0. Q: and Q1: are equivalent. Fold only ASCII A–Z in the logical name, then validate `[a-z][a-z0-9_]{0,15}`. The books alias requires FUJINET_CONSOLE_DB. The optional archive alias requires an additional absolute path in FUJINET_QUERY_ARCHIVE_DB. Preserve path spelling. No default, fallback, host paths in requests or implicit creation. Managed names require explicit operator configuration. A matching managed filename ignoring ASCII case blocks that alias at OPEN. Only mode 12 and flags 0–3, 8–11, 16–19, 24–27, 32–35 or 48–51. Mask 32 selects field text. Bit 0 enables sequential reads. Bit 1 forces read-only. Read-only unless confirmed OPEN and the server both permit writes. Commands 3, 5, 7, 9, 11, 12, 13, POINT 37, NOTE 38, NAV 64, selectors 65–68, META 69, CONFIG 70, GUARD 71, BIND 74, EDIT 75, EDITFIELDS 76, REVERT 77, SAVE 78, SAVE_ALL 79, RELOAD 80, raw reads 81–84, streamed edits 85–86, FINISH 87, and SPECIAL 72 with AUX 2,0 or 4,0 and empty Q: or Q1: suffix. Other approved allocations remain reserved.
+Handler v1.16 maps IOCB n directly to transport slot n. Leave occupied IOCBs alone, including the editor on #0. Q: and Q1: are equivalent. Fold only ASCII A–Z in the logical name, then validate `[a-z][a-z0-9_]{0,15}`. The books alias requires FUJINET_CONSOLE_DB. The optional archive alias requires an additional absolute path in FUJINET_QUERY_ARCHIVE_DB. Preserve path spelling. No default, fallback, host paths in requests or implicit creation. Managed names require explicit operator configuration. A matching managed filename ignoring ASCII case blocks that alias at OPEN. Only mode 12. Ordinary channels accept flags 0–63 except combinations of 8 and 32. Mask 4 requests async SQL. Mask 32 selects field text. Bit 0 enables sequential reads. Bit 1 forces read-only. Read-only unless confirmed OPEN and the server both permit writes. Commands 3, 5, 7, 9, 11, 12, 13, POINT 37, NOTE 38, NAV 64, selectors 65–68, META 69, CONFIG 70, GUARD 71, WAIT 73, BIND 74, EDIT 75, EDITFIELDS 76, REVERT 77, SAVE 78, SAVE_ALL 79, RELOAD 80, raw reads 81–84, streamed edits 85–86, FINISH 87, and SPECIAL 72 with AUX 2,0 or 4,0 and empty Q: or Q1: suffix. Other approved allocations remain reserved.
 
 The complete materialized result stays on the worker. A nonempty result first selects row 1. Successful SELECT replaces it and resets the delivered position. Failed SQL retains the preceding row and offset. Explicit exhaustion gives boundary 144. Empty result gives sticky EOF 136. T15 supports SQL parameters. The tested CSV escaping and numeric formats follow the allocation draft. For text, GET and INPUT share the byte position. ATASCII $9B completes SQL or a staged list or value and terminates each returned text record. Use CONTROL ABANDON to discard a partial or poisoned upload. The handler owns cursor advancement, so a replayed page never consumes anything on the peripheral.
 
 DVSTAT reports SQL state in v1.5 and last terminal request state in earlier versions, local flags and prepared unread bytes. For field text bit 6 can latch before bit 7. In typed rows both latch at completion. Before the first GET the handler has no prepared bytes. A call to STATUS may report zero without EOF. The final-page bit is distinct from consumption. On SQL failure the old result flags remain usable. The 2.0 channel accepts a new operation after synchronous completion. No async observation contract is advertised.
 
+
+## M6a asynchronous SQL
+
+[Usage and recovery](../qhandler/README.md#run-sql-asynchronously) · [Evidence](../chat_to_chat/00053-codex.md). QHANDLER v1.16.0 requires H bits 0–36 before START. H byte 16 adds $08 and $10, logical features 41 and 42. T23 extends T22 with ordinary SQL async mask 4 in OPEN and CONFIG. T22 keeps wide limits and its original mask and discovery. Earlier profiles retain their ceilings. Wire 2.0, service 1.0.0 and permissions are unchanged.
+
+Only final T4 can return on queue acceptance. Each IOCB keeps the exact 20-byte identity and the previous SQL state with bit 7 set in parked byte 11. The cursor survives shared frame eviction. While pending, only STATUS, local WAIT 73, valid result access and draining CLOSE may observe. Busy STATUS returns 1,0,0,0 in DVSTAT. A valid GET observes only a successful row publication, including an empty result. Other terminals require STATUS or WAIT.
+
+U with state 1 never confirms. Every async T4 terminal fences successor T and Y until exact K action 1, including read-only, SQL error and refusal. A duplicate identical T is replay-safe. The handler checks identity, state, error and outcome before K, retains U separately and applies once after confirmation. Outcome 0 means refusal with native error and prior history. Outcome 1 adopts a new publication if present. Outcome 2 records SQL state 3, returned normally by STATUS and trapping on WAIT unless mask 16. Lost U is observable again. Unresolved T or K or stale identity fences the slot with local outcome 4. This is distinct from any future cancellation state.
+
+WAIT uses the low 16 bits of RTCLOK modulo 65536 and PALNTS at $62. Count elapsed ticks at 20 ms PAL or 16,17,17 ms NTSC. Round the requested duration up to ticks, with start phase uncertain by one tick. Check BREAK between busy replies. A local deadline stops further polls, without cancelling. In-flight SIO and retry, SQLite deadlines and session expiry are independent. CLOSE drains without a local deadline and never sends a successor over an unresolved terminal.
 
 ## M5d2 PC capacity
 
@@ -27,7 +37,7 @@ A candidate is charged for each row (two length bytes, three bytes per cell, act
 
 [Program and build](../qhandler/README.md#read-typed-rows) · [Review](../chat_to_chat/00047-codex.md). Wire 2.0 and service 1.0.0. Handler 1.15.0 requires H bits 0–34 (byte 16 mask $07) before START. Logical feature 35 corresponds to H bit 34. T22 extends T20 with the same two-byte OPEN prefix, flags OR $C0 and a zero byte. T21 remains stream data. Older OPEN profiles cannot activate mask 8 through OPEN or CONFIG. The installed signature advances from $1F to $20 to distinguish the resident versions.
 
-On ordinary query channels mask 8 selects binary. Reject 8 combined with field mask 32, or on @errors, @system and @catalog. Masks 4, 64 and 128 remain unavailable to CIO callers. Keep the fixed permission and masks 1, 2 and 16 as before. SQL and edit input, binds and XIO 85–87 retain their existing encodings.
+On ordinary query channels mask 8 selects binary. Reject 8 combined with field mask 32, or on @errors, @system and @catalog. At T22 masks 4, 64 and 128 are unavailable to CIO callers. T23 adds 4. Keep the fixed permission and masks 1, 2 and 16 as before. SQL and edit input, binds and XIO 85–87 retain their existing encodings.
 
 Ordinary Y carries u16le visible count followed by that many (u8 actual class, u32le byte length, payload) tuples in projection order. NULL 0 is empty, INTEGER 1 is signed int64le, REAL 2 is IEEE binary64le, TEXT 3 and BLOB 4 preserve bytes. Empty values retain their class. No EOL. Decode canonical numeric spool text with checked locale-independent conversion. Include all headers in the 8192-byte limit. The worker preflights the chosen encoding. A text preview or a switch to text can fail independently. Failed rendering keeps the earlier publication. Changing representation restarts the logical selection under the existing deferred and sticky EOF rules.
 
@@ -255,7 +265,7 @@ Available on v1.8 ordinary, catalog and @system channels using the regular seven
 |13|Retained edit charge in v1.9, unsupported 146 in v1.8|
 |14|FILE backing policy for ordinary snapshots, unknown on @system|
 |15,16|4096 bytes SQL and 4096 bytes selector list|
-|17|16 with T15, T19, T20 or T22, otherwise unsupported 146|
+|17|16 with T15, T19, T20, T22 or T23, otherwise unsupported 146|
 |18,19|2097152 Q admission bytes and current Q charge including metadata, offsets and payload|
 |20|Eight channels including special endpoints|
 |21,22|One diagnostic per domain, 128 bytes of engine message storage including terminator. Fixed summaries and encoded CSV are separate.|
@@ -281,9 +291,10 @@ The replacement candidate is limited to 1 MiB with old snapshots still charged. 
 |35|Typed rows (v1.15)|
 |36–38,46|Raw read, seek/tell, logical chunks, raw UTF-8 (v1.13)|
 |39,40|Streamed replacement and append (v1.14)|
+|41,42|Async SQL and local WAIT (v1.16)|
 |44,45,47|Indexed diagnostics, resource reporting, block I/O|
 
-Logical IDs are distinct from H bits. RETURNING and async remain unsupported. The discovery endpoints do not expose host configuration or filesystem paths.
+Logical IDs are distinct from H bits. RETURNING and cancellation remain unsupported. The discovery endpoints do not expose host configuration or filesystem paths.
 
 ## M3b diagnostics
 
@@ -476,6 +487,8 @@ Atari SIO $79 unit 1, little-endian. No changes to v0/v1. Discovery H reads 32 b
 |$100000000|Streamed replacement|v1.14|
 |$200000000|Streamed append|v1.14|
 |$400000000|Typed ordinary rows|v1.15|
+|$800000000|Async T4|v1.16|
+|$1000000000|WAIT|v1.16|
 
 T writes one complete operation per frame, AUX = DBYT = 32..256. Common header offsets follow.
 
@@ -496,7 +509,7 @@ T writes one complete operation per frame, AUX = DBYT = 32..256. Common header o
 * T68 is selector-only APPEND, 1–224 printable bytes per handler transfer at the current staged offset. An inline nonempty suffix uses the same path. Never mix with SQL APPEND 8 or EXECUTE 4. XIO 68 initially arms local state only. Its final EOL flushes and commits as T67 with target minus one. XIO 65–67 commit as T65–67. The body is the logical record u32le followed by AUX1 and AUX2, offset zero. No EOL or identifier text in the commit. Empty suffixes omit staging. Validate and render before swapping. A completed rejected list is discarded. Invalid bytes or overflow during collection poison input until ABANDON or CLOSE. Uncertain transport invalidates its slot.
 * U reads a 64-byte status with AUX slot. Header identity as above. Byte 30 is 1 busy, 2 success, 3 failed. Ignore other body fields while busy. At terminal, offsets 20/24/28 contain staged length, published length (raw bytes for T81 and T83, binary framing for typed rows, otherwise including EOL) and 32. Byte 31 uses draft service classes. Offsets 32 flags, 33 effective flags (mask 2 read-only, mask 1 sequential, mask 8 binary, mask 32 field text), 34..35 publication or staging indicator where defined or T83 target, otherwise zero, 36/40 u32 position/count, 44/46 u16 column/count, 48..55 START echo or zero, 56 SQLite code u32, 60 outcome, 61 minor, 62 u16 effective idle minutes. For a selection, U reports publication position, full row count, starting column 1 and visible column count. These are publication values, not byte-delivery progress. Inspect does not consume data.
 * Y reads 256 bytes, AUX = slot × 4096 + zero-based page plus 0 for ordinary, 1024 for raw or 2048 for temporary text. Header identifies the **successful EXECUTE, POSITION, selector, edit, revert, save, RELOAD, RAW, META or CONFIG operation that published this row**, even after a later failure. Offset 20 absolute byte offset, 24 total row bytes, 28 actual payload length, 30 final flag. Up to 224 bytes from byte 32, zero padded. No descriptor prefix or FETCH/CONSUME through M3b. The row is immutable until replacement, expiry, CLOSE or START. Preserve the successful identity independently from U. The host retries the same SIO transfer once on transport failure except BREAK.
-* K accepts a 32-byte confirmation for the last completed request with matching first 20 bytes, 20..29 zero, 30 action 1, 31 zero. Required for writable EXECUTE, RELOAD, SAVE and SAVE_ALL. No cancellation or asynchronous capabilities. Last exact T bytes and terminal outcome persist until superseded. Reject stale identities and modified duplicates. See the M3a replay rules above.
+* K accepts a 32-byte confirmation for the last completed request with matching first 20 bytes, 20..29 zero, 30 action 1, 31 zero. Required for writable EXECUTE, RELOAD, SAVE and SAVE_ALL. Also required for every async EXECUTE. Last exact T bytes and terminal outcome persist until superseded. Reject stale identities and modified duplicates. See the M3a replay rules above.
 
 ## Typed storage and budgets
 

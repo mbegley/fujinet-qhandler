@@ -2,6 +2,19 @@
 
 For everyday use, see the [SQL Manager user guide](../../docs/sql-manager.md). It includes the [first query](../../docs/sql-manager.md#your-first-query), [command reference](../../docs/sql-manager.md#command-reference) and [troubleshooting](../../docs/sql-manager.md#troubleshooting).
 
+## Boot SQL Manager from disk
+
+Start [FujiNet-PC](#prepare-fujinet-pc) first. In Altirra disable BASIC, mount `../fujinet-firmware/build/fuji-demo/FujiConsole.atr` as D1 and cold-start with Shift+F5. On an XL, holding OPTION during cold boot disables built-in BASIC. DOS runs SQL Manager automatically. Wait for the `$` prompt. Try `select count(*) from books`. The sample returns 100. A DOS menu or “Not enough memory” can mean BASIC is still enabled. Keep the separate FujiQ disk for BASIC programs.
+
+To build this disk from the Fuji checkout, supply your own 720-sector, 128-byte-sector DOS 2.5 system ATR with DOS.SYS and DUP.SYS as its first two entries.
+
+```sh
+mkdir -p ../fujinet-firmware/build/fuji-demo
+python3 examples/atari/package-console.py /path/to/DOS.atr ../fujinet-firmware/build/fuji-demo/FujiConsole.atr
+```
+
+Choose a fresh output path. The builder preserves the boot sectors and system files, discards other template files in the new image and installs [console.xex](../xex/console.xex) unchanged as AUTORUN.SYS. It checks directory entries, contents, sector chains and allocation. The original template stays unchanged. The resulting image contains licensed DOS files and stays outside Git. Alternatively, with BASIC disabled, use **File → Boot Image** to start the XEX directly. Both routes use direct SIO to $79 without QHANDLER.
+
 ## Prepare FujiNet-PC
 
 Use the private fork's sibling firmware checkout. Save your personal BOIP configuration outside the generated dist directory before a build. For example, from the firmware checkout with an existing known-good dist config, create a private working directory once.

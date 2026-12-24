@@ -1,6 +1,8 @@
 # Q: Atari CIO database handler — implementation specification
 
-2026-12-20 | Agreed design with [M0 review decisions](../chat_to_chat/00013-chatgpt.md). Only the [M1 through M5d2 PC subset](q-cio-m1.md) has been implemented.
+[M6a PC profile](q-cio-m1.md#m6a-asynchronous-sql) implements H bits 35–36, logical IDs 41–42, T23 OPEN, mask 4 for direct SQL, nonblocking STATUS and local WAIT 73. Cancellation and deeper lifecycle recovery remain deferred.
+
+2026-12-20 | Agreed design with [M0 review decisions](../chat_to_chat/00013-chatgpt.md). Only the [M1 through M6a PC subset](q-cio-m1.md) has been implemented.
 
 The [M5b profile](q-cio-m1.md#m5b-pinned-raw-reads) implements read-only raw TEXT, BLOB and NULL, local logical windows and one nested inspection. [M5d1](q-cio-m1.md#m5d1-typed-rows) delivers counted typed rows with mask 8 and CIO 7. Persistent projection changes the binary row. Temporary previews remain textual. Both consumption flags latch at the last row byte. The [product guide](../qhandler/README.md#read-typed-rows) includes a BASIC GET example.
 
@@ -180,7 +182,7 @@ Reset/warm/cold reboot/power loss: handler init establishes fresh session, inval
 
 Lost replies: outcomes success/failure/unknown, distinguish transport failure from definitive SQL failure. Unique mutating operation identity scoped to session/channel/sequence (or equivalent collision-free scheme). Identical retry recovers cached outcome, never reexecutes operation; different bytes for same identity/stale IDs rejected. Reuse existing v1 replay design, extend carefully for multiplexing, bounded retained recent outcomes and status/reply identity. No implicit retry under new identity after uncertain commit, reset or eviction. If outcome irrecoverable report original transport error and UNKNOWN metadata when communication resumes, application decides. In-memory only initially; no exactly-once promise across reboot. Apply to DML, DDL, SAVE, COMMIT, manager creates/drops, etc. Read transfer replay must not duplicate consumption.
 
-[M5d2 PC Q limits](q-cio-m1.md#m5d2-pc-capacity) default to 4096 rows and 16 columns. T22 permits operator selection up to 32768 and 32 within existing byte and time budgets. Discover effective values per channel. EDITFIELDS batches and SQL bind slots remain independently limited to 16.
+[M5d2 PC Q limits](q-cio-m1.md#m5d2-pc-capacity) default to 4096 rows and 16 columns. T22 and T23 permit operator selection up to 32768 and 32 within existing byte and time budgets. Discover effective values per channel. EDITFIELDS batches and SQL bind slots remain independently limited to 16.
 
 Existing v1 limits (not permanent public ABI): 8 snapshots, 4096 rows/result, 16 columns, 4096 bytes/value, 8192 encoded row bytes, 4 MiB aggregate spool including offsets, 256 KiB edited/saved encoded budget per snapshot, 512-byte SIO request including overhead; labels share 256 bytes. Aggregate spool is file-backed in current PC implementation, not necessarily RAM; excludes SQLite working memory. Existing deadlines cooperative, not hard OS call deadlines. Measure actual RAM/PSRAM and storage separately. Quotas configurable/discoverable with per-channel and global accounting; clean failure preserves old result/edits, no silent truncation/eviction; account for building candidate replacement alongside old result. PC and physical limits may differ. Protocol indexing capacity is not resource promise. Resource/usage metadata above.
 

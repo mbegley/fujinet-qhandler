@@ -41,7 +41,7 @@ def read_file(image, index, used):
     return name, data
 
 
-def package(template, output):
+def boot_disk(template, output, executable, samples=()):
     image = bytearray(template.read_bytes())
     if len(image) != offset(721) or image[:6] != bytes.fromhex('96 02 80 16 80 00'):
         raise ValueError('Expected a 720-sector, 128-byte ATR')
@@ -50,12 +50,13 @@ def package(template, output):
     files = [read_file(image, i, used) for i in range(2)]
     if [name for name, _ in files] != [b'DOS     SYS', b'DUP     SYS']:
         raise ValueError('First two entries must be DOS.SYS and DUP.SYS')
-    files.extend([(b'AUTORUN SYS', (HERE/'QHANDLER.XEX').read_bytes()), (b'MEM     SAV', b'')])
-    for name, src in listings():
+    files.extend([(b'AUTORUN SYS', executable.read_bytes()), (b'MEM     SAV', b'')])
+    for name, src in samples:
         files.append((f'{name:<8}LST'.encode('ascii'), src.read_text('ascii').replace('\n','\x9b').encode('latin1')))
     if len(files) > 64 or len(dict(files)) != len(files):
         raise ValueError('Directory full or duplicate filename')
 
+    system = image[:offset(4)]
     # Keep the boot sectors and original DOS and DUP chains at their physical addresses.
     image[offset(361)+32:offset(369)] = bytes(992)
     free = [n for n in range(1,720) if n not in used]
@@ -76,6 +77,8 @@ def package(template, output):
     struct.pack_into('<BHH',image,vtoc,2,707,len(free))
     for n in free:
         image[vtoc+10+n//8] |= 128 >> (n%8)
+    if image[:offset(4)] != system:
+        raise ValueError('Boot sectors changed')
     seen = reserved.copy()
     for i, expected in enumerate(files):
         if read_file(image,i,seen) != expected:
@@ -86,6 +89,10 @@ def package(template, output):
     with output.open('xb') as disk:
         disk.write(image)
     print(f'{output}: {len(files)-4} listings, {len(free)} free sectors')
+
+
+def package(template, output):
+    boot_disk(template, output, HERE/'QHANDLER.XEX', listings())
 
 
 if __name__ == '__main__':

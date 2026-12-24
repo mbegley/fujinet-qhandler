@@ -2,6 +2,8 @@
 
 Follow the [QHANDLER guide](../../../qhandler/README.md) for the PC service, disk build, permissions and recovery. Start with HELLO or try [binary GET](../../../qhandler/README.md#read-typed-rows). On the packaged disk type `NEW`, `ENTER "D:BINARY.LST"`, then `RUN`. Substitute the DOS name below for another example. Check the guide before running write examples and use a disposable database.
 
+Run [ASYNC.LST](async.bas) for [STATUS, WAIT and error recovery](../../../qhandler/README.md#run-sql-asynchronously).
+
 Check the [PC limits](../../../qhandler/README.md#choose-pc-result-limits) with [SYSTEM.LST](system.bas) and browse a wide result with [NAMES.LST](names.bas).
 
 Older handoffs link here for these sections of the product guide.

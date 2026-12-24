@@ -11,11 +11,12 @@ For byte-exact TEXT and BLOB access from BASIC, see the separate Q: examples for
 ## Start the manager
 
 1. Start the NetSIO hub and one database-enabled FujiNet-PC instance. For first-time setup, see [Prepare FujiNet-PC](../examples/atari/console.md#prepare-fujinet-pc).
-2. In Altirra choose **File → Boot Image** and open `fuji/examples/xex/console.xex`.
+2. **Disable BASIC** in Altirra. Mount `fujinet-firmware/build/fuji-demo/FujiConsole.atr` as D1 and cold-start with Shift+F5. DOS starts SQL Manager automatically. Alternatively use **File → Boot Image** to open `fuji/examples/xex/console.xex` directly. See [disk creation](../examples/atari/console.md#boot-sql-manager-from-disk) for the local DOS 2.5 requirement. Use the separate FujiQ disk when running BASIC programs.
 3. Look for the `$` prompt. Type one command per line and press **RETURN**. Leave out the prompt itself. Long commands wrap automatically.
 
 | Startup message | What you can do |
 |---|---|
+| DOS menu or `Not enough memory` | Disable BASIC before cold boot. The console needs RAM above $A000. Check D1 for the console disk. |
 | `Books - read only` | Browse, query and try edits in memory. Saves and SQL writes are blocked. |
 | `Books - disposable writes` | Save edits and execute SQL writes. **Changes persist in the database file.** |
 | `No console on $79` or offline | Check the [connection](#troubleshooting), then enter `reconnect`. |
