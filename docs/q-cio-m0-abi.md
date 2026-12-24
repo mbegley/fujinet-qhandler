@@ -1,6 +1,8 @@
 # Q: M0 allocation review • draft 2.0 • 2026-12-20
 
-The [M0 review](../chat_to_chat/00013-chatgpt.md) approved XIO 64–87 and the architecture. The [M1–M5d1 profile](q-cio-m1.md) supersedes draft layouts for implemented operations. All other payloads and capability details remain provisional. Read with the [contract](q-cio-specification.md), [milestones](q-cio-implementation-plan.md), [deferred register](q-cio-deferred.md) and [M0 evidence and review questions](../chat_to_chat/00011-codex.md). Keep [v0/v1](fujinet-protocol.md) frozen. Generate ca65, C, Fuji and selective BASIC Q-prefixed constants from one reviewed table after approval. BASIC has a limited variable budget.
+The [M0 review](../chat_to_chat/00013-chatgpt.md) approved XIO 64–87 and the architecture. The [M1–M5d2 profile](q-cio-m1.md) supersedes draft layouts for implemented operations. All other payloads and capability details remain provisional. Read with the [contract](q-cio-specification.md), [milestones](q-cio-implementation-plan.md), [deferred register](q-cio-deferred.md) and [M0 evidence and review questions](../chat_to_chat/00011-codex.md). Keep [v0/v1](fujinet-protocol.md) frozen. Generate ca65, C, Fuji and selective BASIC Q-prefixed constants from one reviewed table after approval. BASIC has a limited variable budget.
+
+[M5d2](q-cio-m1.md#m5d2-pc-capacity) preserves all allocations. Discover effective rows and columns with META 7,1–2. T22 supports up to 32768 and 32 on PC. The 16-target edit batch and 16 SQL bind slots are independent.
 
 ## Atari interface
 

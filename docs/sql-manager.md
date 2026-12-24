@@ -4,6 +4,8 @@ Use the Atari keyboard to query a SQLite database on FujiNet-PC, browse the resu
 
 [Start](#start-the-manager) · [First query](#your-first-query) · [Keyboard](#keyboard-and-history) · [Commands](#command-reference) · [Records](#keep-a-record-or-copy-a-value) · [Editing](#edit-records-and-save-changes) · [Joined edits](#save-changes-through-a-join) · [Databases](#manage-databases) · [Troubleshooting](#troubleshooting)
 
+The [Q service capacity settings](../qhandler/README.md#choose-pc-result-limits) leave SQL Manager at 4096 rows, 16 columns and a 4 MiB aggregate spool limit.
+
 For byte-exact TEXT and BLOB access from BASIC, see the separate Q: examples for [typed binary rows](../qhandler/README.md#read-typed-rows), [raw reads](../qhandler/README.md#read-raw-fields) and [streamed edits](../qhandler/README.md#stream-a-field). SQL Manager continues to use its direct SIO protocol.
 
 ## Start the manager

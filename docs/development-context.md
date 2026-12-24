@@ -4,7 +4,7 @@ This is the project handoff, not a frozen specification. Use the [language speci
 
 ## QHANDLER
 
-The [resident Atari handler](../qhandler/README.md) is a separate working deliverable. Its source, binary, build and packaging tools live together. [BASIC programs](../examples/atari/q/README.md) exercise the product.
+The [resident Atari handler](../qhandler/README.md) is a separate working deliverable. Its source, binary, build and packaging tools live together. [BASIC programs](../examples/atari/q/README.md) exercise the product. M5d2 adds [PC result limits](../qhandler/README.md#choose-pc-result-limits) to the service. Keep the canonical v1.15 binary. Check META 7,1–2 before assuming a limit.
 
 ## Purpose
 

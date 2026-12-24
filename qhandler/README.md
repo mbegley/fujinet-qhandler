@@ -25,6 +25,31 @@ Substitute your working NetSIO test configuration. Use a single FujiNet-PC on th
 
 To expose a second file, set `export FUJINET_QUERY_ARCHIVE_DB="/absolute/path/ArchiveMixed.DB"` before starting FujiNet-PC. Keep FUJINET_CONSOLE_DB set. Use an existing file that everyone on this bus may read. Open it as Q:ARCHIVE. Neither name accepts paths or creates files. A conflicting managed name blocks OPEN with error 170.
 
+## Choose PC result limits
+
+The normal limits are 4096 rows and 16 result columns. For a wider query service set either or both variables in the shell that starts the updated FujiNet-PC, before running it.
+
+```sh
+export FUJINET_QUERY_MAX_ROWS=32768
+export FUJINET_QUERY_MAX_COLUMNS=32
+```
+
+Use decimal digits only, from 1 to the values above. An invalid or empty setting disables Q at startup. To restore defaults, run `unset FUJINET_QUERY_MAX_ROWS FUJINET_QUERY_MAX_COLUMNS` and restart. This does not enable writes. Keep the same v1.15 disk. Older disks are capped at their original limits even on a larger server.
+
+Run [SYSTEM.LST](../examples/atari/q/system.bas) to check MAX ROWS. To see both settings on your own channel, try this with an open books database.
+
+```basic
+10 OPEN #1,12,2,"Q:BOOKS"
+20 XIO 69,#1,7,1,"Q:":INPUT #1,R
+30 STATUS #1,S:XIO 69,#1,7,2,"Q:":INPUT #1,C
+40 PRINT "ROWS ";R;" COLUMNS ";C
+50 CLOSE #1
+```
+
+Use [NAMES.LST](../examples/atari/q/names.bas) to page through wide results. EDITFIELDS accepts up to 16 fields at once, including fields 17–32. For more, make separate local edits and issue SAVE after checking the entire row. Each batch changes the local row independently. The SQL parameter limit stays 16.
+
+A limit is a ceiling. A wide or long query can still give 144 before reaching it. Each value can hold 4096 bytes, the encoded row 8192 bytes and a new snapshot at most 1 MiB. The previous result counts toward the shared 2 MiB while its replacement is prepared. Narrow the SELECT, add LIMIT or close an unused channel after saving or reverting edits. Check [resource accounting](../docs/q-cio-m1.md#m5d2-pc-capacity) for details.
+
 ## Boot the handler
 
 1. Use an expendable, writable Atari DOS 2.5 disk image with DOS.SYS and DUP.SYS. Keep the original disk intact. In DOS, use [option N to create MEM.SAV](https://www.atarimania.com/8bit/files/Atari_DOS_2.5%20_1050_Disk_Drive_Owners_Manual.pdf#page=65) on D1 before installing. Leave space for DOS to save memory. Without MEM.SAV, entering DOS can overwrite Q and leave an invalid handler registered.
@@ -167,7 +192,7 @@ Use variables for POINT. For example, given a requested record N, check the rang
 260 REM CONTINUE
 ```
 
-Rev C rejects negative R and can truncate B=256 to zero. Decimal XIO accepts digits 1 through 16777215. Both methods require an existing record. The current snapshot limit is 4096 rows, sometimes fewer due to size limits. Invalid positions raise 171 and preserve the previous byte position. No wraparound.
+Rev C rejects negative R and can truncate B=256 to zero. Decimal XIO accepts digits 1 through 16777215. Both methods require an existing record. The default snapshot limit is 4096 rows, sometimes fewer due to size limits. Invalid positions raise 171 and preserve the previous byte position. No wraparound.
 
 At a fresh READY prompt, use ENTER and RUN as above with any of these files. Use NEW before loading a different listing.
 
@@ -409,7 +434,7 @@ Keep the root path for subsequent restarts. Creating another temporary root give
 
 Boot FujiQ-v1.15.atr with BASIC. Start each example with NEW, ENTER "D:CATALOG.LST" (substitute the filename), then RUN.
 
-1. [SYSTEM.LST](../examples/atari/q/system.bas) reports handler 1.15.0, LIST support 1 and max rows 4096. Support is independent of authorization.
+1. [SYSTEM.LST](../examples/atari/q/system.bas) reports handler 1.15.0, LIST support 1 and max rows 4096 by default. Support is independent of authorization.
 2. [CATALOG.LST](../examples/atari/q/catalog.bas) prints DATABASES 0 on the fresh root.
 3. [CREATE.LST](../examples/atari/q/create.bas) requires both grants and an unused name email. It explicitly creates the database, opens it by name, creates messages and reads back Hello from Atari. Repeat CATALOG.LST to see email.
 4. [DROP.LST](../examples/atari/q/drop.bas) **permanently deletes email**. Run only on the scratch database just created. A second IOCB holds it open during the first attempt. Expect BLOCKED 144 and BUSY. The listing closes that IOCB and sends a separate confirmed DROP. It proceeds only for BUSY. Check with CATALOG.LST.
@@ -455,7 +480,7 @@ sqlite3 -bail demo.db < "$ex/demo.sql"
 python3 ../../../fuji/tests/q-cio-m1/rom_test.py /path/to/ATARIBAS.ROM /path/to/ATARIXL.ROM
 ```
 
-Run the ROM command separately with `--binary` for M5d1, `--stream` for M5c, `--raw` for M5b, `--raw-save` for the disposable dirty-save regression, `--bind` for M5a, `--reload` for M4c, `--edits` for local editing and `--saves` for the BASIC listings, native saves, fault injection and independent SQLite verification. The save tests use temporary writable databases. Repeat the ROM command with `--writes` to test a newly created temporary fixture, and with `--console-only` to verify separate permissions. Use `--noalias` for a diagnostics-only service. Run --managed for the empty catalog workflow and lost CREATE/DROP receipts. Run --gate=0, --gate=1, --gate=2 and --gate=3 separately for paired console/Q checks with read, admin, managed writes and both respectively. Add --bootstrap=read, --bootstrap=missing or --bootstrap=unsafe to separate runs for root handling without aliases. The harness strips inherited FujiNet settings.
+Run the ROM command separately with `--default-capacity`, `--low` and `--capacity` for default, 3 × 3 and 32768 × 32 tests. Repeat with `--binary` for M5d1, `--stream` for M5c, `--raw` for M5b, `--raw-save` for the disposable dirty-save regression, `--bind` for M5a, `--reload` for M4c, `--edits` for local editing and `--saves` for the BASIC listings, native saves, fault injection and independent SQLite verification. The save tests use temporary writable databases. Repeat the ROM command with `--writes` to test a newly created temporary fixture, and with `--console-only` to verify separate permissions. Use `--noalias` for a diagnostics-only service. Run --managed for the empty catalog workflow and lost CREATE/DROP receipts. Run --gate=0, --gate=1, --gate=2 and --gate=3 separately for paired console/Q checks with read, admin, managed writes and both respectively. Add --bootstrap=read, --bootstrap=missing or --bootstrap=unsafe to separate runs for root handling without aliases. The harness strips inherited FujiNet settings.
 
 Set CC65_HOME to the cc65 share directory. The test requires py65 1.2.0 and your own Rev C and XL OS Rev 2 images. It starts a temporary loopback server and checks actual OS CIO and the assembled installer. ROMs and DOS disks are not distributed. [Wire contract and measurements](../docs/q-cio-m1.md).
 

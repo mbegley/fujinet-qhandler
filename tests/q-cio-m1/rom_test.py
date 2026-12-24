@@ -30,6 +30,9 @@ binding = reloading and "--v111" not in sys.argv
 raw = binding and "--v112" not in sys.argv
 streaming = raw and "--v113" not in sys.argv
 binary_rows = streaming and "--v114" not in sys.argv
+capacity = next((limits for option,limits in [
+    ('--capacity',(32768,32)), ('--low',(3,3)), ('--default-capacity',(4096,16))
+] if option in sys.argv), None)
 writes = "--writes" in sys.argv
 old_server = "--old-server" in sys.argv
 
@@ -136,7 +139,7 @@ class Handler:
             assert cpu.y == expected, (command, cpu.y, expected)
             return bytes(mem[0x5000:0x5000+cpu.WordAt(base+8)])
 
-        if "--binary" in sys.argv or "--stream" in sys.argv or "--raw-save" in sys.argv or "--raw" in sys.argv or '--bind' in sys.argv or '--saves' in sys.argv or '--reload' in sys.argv:
+        if capacity or "--binary" in sys.argv or "--stream" in sys.argv or "--raw-save" in sys.argv or "--raw" in sys.argv or '--bind' in sys.argv or '--saves' in sys.argv or '--reload' in sys.argv:
             self.saves(mem,call)
             print('Native write stack delta excluding SIOV',entry-lowest)
             return
@@ -765,6 +768,121 @@ class Handler:
             call(12,channel=2)
             call(12,expected=144)
             return
+        if capacity:
+            rows, columns = capacity
+            for ch in (1,2):
+                for key,limit in enumerate((rows,columns,4096,8192),1):
+                    meta(7,key,limit,ch=ch)
+            meta(7,17,16)
+            xio(74,17,1,error=171)
+            xio(70,2,0)
+            put("SELECT 'abc'")
+            assert call(7,length=1)==b'a'
+            for sql in ('SELECT '+','.join(['1']*(columns+1)),
+                        f'SELECT v FROM tall ORDER BY id LIMIT {rows+1}'):
+                call(11,sql.encode()+end,expected=144)
+                meta(1,1,1)
+            assert call(5,length=8)==b'bc'+end
+            if columns == 32:
+                middle = [f'{n} AS c{n}' for n in range(2,31)]
+                put("SELECT X'009BFF',"+','.join(['0']*31))
+                xio(81,1)
+                assert call(7,length=3)==bytes((0,155,255))
+                xio(87)
+                middle[0:4] = ['NULL AS dup','2 AS DUP','1.5 AS c4','b.price+1 AS c5']
+                sql = ('SELECT b.id,'+','.join(middle)+',a.first_name,b.title FROM books b '
+                       'JOIN authors a ON b.author=a.id WHERE b.id=1')
+                put(sql)
+                meta(3,1,32)
+                meta(3,5,'title',b'c=32')
+                meta(3,16,1,b'c=32')
+                meta(3,16,0,b'c=5')
+                xio(69,3,2,b's=31,n=2')
+                for item in ('2','0','first_name','title'):
+                    assert call(5,length=64)==item.encode()+end
+                xio(66,0,0,b'dup',170)
+                xio(67,1,0,b'TITLE,#31')
+                assert call(5,length=100)==b'"Da Vinci Code,The",Dan'+end
+                xio(70,2,32)
+                assert call(5,length=100)==b'Da Vinci Code,The'+end
+                xio(67,2)
+                xio(70,2,8)
+                assert call(7,length=2)==struct.pack('<H',32)
+                for i in range(1,33):
+                    tag,n = struct.unpack('<BI',call(7,length=5))
+                    data = call(7,length=n) if n else b''
+                    if i in (2,3,32):
+                        assert (tag,data)=={2:(0,b''),3:(1,struct.pack('<q',2)),32:(3,b'Da Vinci Code,The')}[i]
+                xio(76,0,0,b','.join(f'#{i}'.encode() for i in range(1,18)),144)
+                xio(72,2)
+                xio(76,0,0,b'#31,#32')
+                put('Daniel')
+                put('Revised')
+                xio(77,1,0,b'#32')
+                edit('New',32)
+                xio(79)
+                xio(80)
+                xio(81,32)
+                assert call(7,length=3)==b'New'
+                xio(87)
+                xio(70,2,0)
+            started = time.monotonic()
+            put(f'SELECT v FROM tall ORDER BY id LIMIT {rows}')
+            print('Materialize',rows,time.monotonic()-started,flush=True)
+            meta(1,1,rows)
+            xio(69,7,19,ch=2)
+            print('Pool with two channels',call(5,length=32,channel=2))
+            fd = Path(f'/proc/{self.pid}/fd')
+            def spools():
+                return sorted((f.stat().st_size,f.stat().st_blocks*512) for f in fd.iterdir()
+                              if os.readlink(f).endswith(' (deleted)'))
+            if fd.exists():
+                print('Anonymous files (logical, allocated)',spools())
+            if rows == 32768:
+                put("SELECT 'abcdefghijkl' FROM tall LIMIT 32768",2)
+                xio(69,7,19,ch=2)
+                print('Two snapshots',call(5,length=32,channel=2))
+                if fd.exists():
+                    print('With peer',spools())
+                xio(80,error=144)
+                meta(1,1,rows)
+                assert call(5,length=4)==b'x'+end
+                assert call(5,length=16,channel=2)==b'abcdefghijkl'+end
+                call(12,channel=2)
+                call(3,b'Q:books'+end,mode=2,channel=2)
+            for n in ([4096,4097,32767,32768] if rows==32768 else [rows]):
+                mem[860:863] = [n%256,n//256%128,n//32768]
+                before = len(self.calls)
+                call(37)
+                assert call(5,length=4)==(b'z' if n==32768 else b'x')+end
+                call(38)
+                assert mem[860:863]==[n%256,n//256%128,n//32768]
+                print('POINT, INPUT, NOTE',n,''.join(self.calls[before:]))
+            xio(64,6,0,str(rows+1).encode(),171)
+            xio(64,6,0,str(rows).encode())
+            xio(81,1)
+            assert call(7,length=1)==(b'z' if rows==32768 else b'x')
+            xio(87)
+            edit('y')
+            xio(77,3)
+            edit('q')
+            xio(78)
+            xio(80)
+            xio(70,2,1)
+            xio(64,6,0,str(rows-1).encode())
+            assert call(5,length=4)==b'x'+end
+            assert call(5,length=4)==b'q'+end
+            call(7,length=1,expected=136)
+            call(7,length=1,expected=136)
+            call(38)
+            assert mem[860:863]==[rows%256,rows//256%128,rows//32768]
+            call(12)
+            meta(7,19,40960,ch=2)
+            call(12,channel=2)
+            if fd.exists():
+                print('After close',spools())
+            return
+
         if '--binary' in sys.argv:
             def get(n, error=1):
                 return call(7,length=n,expected=error)
@@ -2287,7 +2405,13 @@ class NavigationHandler(NativeHandler):
     pass
 
 
-def exercise(catalog):
+def exercise(catalog, pid):
+    if capacity:
+        handler = NativeHandler()
+        handler.loss_op = 0
+        handler.pid = pid
+        probe.run('',handler=handler)
+        return
     if '--binary' in sys.argv:
         program = (root/'examples/atari/q/binary.bas').read_text()
         text,_,_ = probe.run(program+'RUN',handler=Handler(),limit=12000000)
@@ -2563,6 +2687,10 @@ def main():
         books = Path(folder)/'books-demo.db'
         with sqlite3.connect(books) as conn:
             conn.executescript((root/'examples/atari/books.sql').read_text().replace('.bail on',''))
+            if capacity:
+                conn.execute("CREATE TABLE tall(id INTEGER PRIMARY KEY,v TEXT)")
+                conn.executemany("INSERT INTO tall VALUES(?,?)",
+                                 ((i,'z' if i==32768 else 'x') for i in range(1,32770)))
             if '--raw' in sys.argv:
                 conn.execute('CREATE TABLE raw_test(data,big)')
                 conn.execute('INSERT INTO raw_test VALUES(?,?)',(bytes(range(256))*2,'A'*4096))
@@ -2588,7 +2716,11 @@ def main():
         if managed:
             env = {k:v for k,v in env.items() if not k.startswith('FUJINET_')}
             env.update(FUJINET_CONSOLE_ROOT=str(catalog), FUJINET_QUERY_CATALOG='1', FUJINET_QUERY_MANAGED_WRITES='1')
-        if writes or '--binary' in sys.argv or '--stream' in sys.argv or '--raw-save' in sys.argv or '--bind' in sys.argv or '--edits' in sys.argv or '--reload' in sys.argv or '--saves' in sys.argv:
+        if '--wide-server' in sys.argv:
+            env.update(FUJINET_QUERY_MAX_ROWS='32768', FUJINET_QUERY_MAX_COLUMNS='32')
+        if capacity and '--default-capacity' not in sys.argv:
+            env.update(FUJINET_QUERY_MAX_ROWS=str(capacity[0]), FUJINET_QUERY_MAX_COLUMNS=str(capacity[1]))
+        if capacity or writes or '--binary' in sys.argv or '--stream' in sys.argv or '--raw-save' in sys.argv or '--bind' in sys.argv or '--edits' in sys.argv or '--reload' in sys.argv or '--saves' in sys.argv:
             env['FUJINET_QUERY_WRITES'] = 'disposable'
         if bootstrap:
             assert bootstrap in ('missing','unsafe','read')
@@ -2612,14 +2744,20 @@ def main():
                 assert loopback.receive()[0] == 0xc1
                 loopback.send(0xc7,100)
                 time.sleep(.15)
-                exercise(catalog)
+                exercise(catalog, proc.pid)
                 status = Path(f'/proc/{proc.pid}/status')
                 if status.exists():
                     print(next(line for line in status.read_text().splitlines() if line.startswith('VmHWM:')))
             finally:
                 proc.terminate()
                 proc.wait(5)
-        if '--binary' in sys.argv:
+        if capacity:
+            with sqlite3.connect(books) as conn:
+                assert conn.execute("SELECT id FROM tall WHERE v='q'").fetchall()==[(capacity[0],)]
+                if capacity[1]==32:
+                    assert conn.execute('SELECT title,first_name FROM books JOIN authors ON author=authors.id '
+                                        'WHERE books.id=1').fetchone()==('New','Daniel')
+        elif '--binary' in sys.argv:
             with sqlite3.connect(books) as conn:
                 assert conn.execute('SELECT title FROM books WHERE id=1').fetchone()==(bytes(range(256))*16,)
         elif '--stream' in sys.argv:
