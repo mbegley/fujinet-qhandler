@@ -160,7 +160,7 @@ print:
 saved: .res 16,0
 result: .byte 0
 message: .byte 0
-messages: .byte "FUJI Q: HANDLER V1.17",155
+messages: .byte "FUJI Q: HANDLER V1.17.1",155
 success: .byte "Q: INSTALLED",155
 present: .byte "Q: ALREADY INSTALLED",155
 offline: .byte "ERROR: NO DATABASE SERVICE ON $79",155

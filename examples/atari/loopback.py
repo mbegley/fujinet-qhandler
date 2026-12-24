@@ -12,9 +12,12 @@ dist = Path("../dist").resolve()
 sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 sock.bind(("127.0.0.1", 0))
 sock.settimeout(5)
+trace = None
 
 
 def send(*values):
+    if trace is not None:
+        trace.append((time.monotonic_ns(), 'tx', values[0], len(values)))
     sock.sendto(bytes(values), peer)
 
 
@@ -24,6 +27,10 @@ def receive():
     while time.monotonic() < deadline:
         packet, peer = sock.recvfrom(2048)
         code = packet[0]
+        if trace is not None:
+            trace.append((time.monotonic_ns(), 'rx', code, len(packet),
+                          packet[3] if code == 0x81 and len(packet)>3 else
+                          packet[1] if code == 2 and len(packet)==2 else None))
         if code in (0xc2, 0xc4):
             send(code + 1)
         elif code == 0xc6:
@@ -41,6 +48,8 @@ def checked(data):
 
 
 def sio(device, cmd, aux, length, payload=None, fault=None):
+    if trace is not None:
+        trace.append((time.monotonic_ns(), 'command', device, cmd, aux, length))
     send(0xc7, 100)
     send(0x11)
     send(2, *checked(struct.pack("<BBH", device, cmd, aux)), 0)
@@ -69,6 +78,8 @@ def sio(device, cmd, aux, length, payload=None, fault=None):
             return False
         assert ack[3] == ord("A"), ack
     done = receive()
+    if done == b"\x02E" and fault == "reject":
+        return False
     assert done == b"\x02C", done
     if length and payload is None:
         data = bytearray()

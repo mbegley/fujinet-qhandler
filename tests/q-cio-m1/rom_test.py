@@ -38,6 +38,7 @@ capacity = next((limits for option,limits in [
 ] if option in sys.argv), None)
 asynchronous = binary_rows and "--v115" not in sys.argv
 cancellation = asynchronous and "--v116" not in sys.argv
+maintenance = cancellation and "--v117" not in sys.argv
 writes = "--writes" in sys.argv
 old_server = "--old-server" in sys.argv
 
@@ -151,7 +152,7 @@ class Handler:
             cpu.pc = 0xe456
             cpu.stPushWord(0x1233)
             for _ in range(1000000):
-                if '--async' in sys.argv and _ % 200 == 199:
+                if ('--async' in sys.argv or '--recovery' in sys.argv) and _ % 200 == 199:
                     mem[19:21] = ((mem[19]*256+mem[20]+1)%65536).to_bytes(2,'big')
                 lowest = min(lowest, cpu.sp)
                 if cpu.pc == 0x1234:
@@ -165,6 +166,10 @@ class Handler:
             assert cpu.y == expected, (command, cpu.y, expected)
             return bytes(mem[0x5000:0x5000+cpu.WordAt(base+8)])
 
+        if '--recovery' in sys.argv:
+            self.recovery(cpu,call)
+            print('Recovery stack delta',entry-lowest)
+            return
         if capacity or "--async" in sys.argv or "--binary" in sys.argv or "--stream" in sys.argv or "--raw-save" in sys.argv or "--raw" in sys.argv or '--bind' in sys.argv or '--saves' in sys.argv or '--reload' in sys.argv:
             self.saves(mem,call)
             print('Native write stack delta excluding SIOV',entry-lowest)
@@ -2650,6 +2655,8 @@ class Handler:
                                                 missing += (536870912,)
                 messages = {'start_loss': messages['offline'], **messages}
             messages = {**dict.fromkeys(missing, messages['incompatible']), **messages}
+        if '--recovery' in sys.argv:
+            messages = {'wrong_start': messages['offline'], **messages}
         if old_server:
             messages = {'install': messages['incompatible']}
         for attempt, expected in messages.items():
@@ -2686,6 +2693,11 @@ class Handler:
                 elif cpu.pc == 0xe459:
                     if attempt == 'offline':
                         cpu.y = 138
+                    elif attempt == 'wrong_start':
+                        cpu.y = Handler.sio(self,mem)
+                        if mem[770]==ord('U') and mem[cpu.WordAt(772)+30]!=1:
+                            mem[cpu.WordAt(772)+16] ^= 1
+                        self.calls.clear()
                     elif attempt == 'start_loss':
                         if mem[0x302] == ord('H'):
                             buf = cpu.WordAt(0x304)
@@ -2712,7 +2724,7 @@ class Handler:
                 else:
                     cpu.step()
             assert cpu.pc == 0x1234
-            version = "1.17" if cancellation else "1.16" if asynchronous else "1.15" if binary_rows else "1.14" if streaming else "1.13.1" if raw else "1.12" if binding else "1.11" if reloading else "1.10" if saving else "1.9" if editing else "1.8" if discovery else "1.7" if diagnostics else '1.6' if confirmed else '1.5' if metadata else '1.1' if legacy_xex else ('1.4.1' if field_mode else '1.3' if navigation else '1.2')
+            version = "1.17.1" if maintenance else "1.17" if cancellation else "1.16" if asynchronous else "1.15" if binary_rows else "1.14" if streaming else "1.13.1" if raw else "1.12" if binding else "1.11" if reloading else "1.10" if saving else "1.9" if editing else "1.8" if discovery else "1.7" if diagnostics else '1.6' if confirmed else '1.5' if metadata else '1.1' if legacy_xex else ('1.4.1' if field_mode else '1.3' if navigation else '1.2')
             assert screen == [f'FUJI Q: HANDLER V{version}', expected], (attempt, screen)
             assert mem[0x340:0x350] == editor
             if old_server:
@@ -2745,6 +2757,46 @@ class NavigationHandler(NativeHandler):
 
 
 def exercise(catalog, pid):
+    if '--recovery' in sys.argv:
+        from recovery import Faults
+        class RecoveryHandler(Faults, NativeHandler):
+            pass
+        class LostReceipt(Faults, Handler):
+            def sio(self, mem):
+                result = super().sio(mem)
+                if mem[770] == ord("U"):
+                    mem[20] = (mem[20]+1) % 256  # No VBI in the ROM probe.
+                return result
+
+            slot = 1
+            original = None
+            fault = ('K','after')
+            remaining = 2
+
+        program = '''10 DIM A$(8)
+20 OPEN #1,12,4,"Q:BOOKS"
+30 PRINT #1;"UPDATE WRITE_TEST SET PRICE=PRICE+1"
+40 TRAP 100
+50 XIO 73,#1,0,0,"Q:"
+60 PRINT "NO TRAP":END
+100 E=PEEK(195):TRAP 40000
+110 XIO 69,#1,4,7,"Q:":INPUT #1;A$
+120 PRINT "TRAP ";E;" OUTCOME ";A$
+130 XIO 69,#1,4,1,"Q:":INPUT #1;A$
+140 PRINT "KNOWN ";A$:END
+RUN'''
+        handler = LostReceipt()
+        text,_,_ = probe.run(program,handler=handler,limit=12000000)
+        print(text,flush=True)
+        assert not handler.fault and 'TRAP 138 OUTCOME 4' in text and r'KNOWN \N' in text
+        with sqlite3.connect(catalog.parent/'books-demo.db') as db:
+            assert db.execute('SELECT price FROM write_test').fetchone()==(6,)
+        for scenario in ('transport','pages','malformed','sync','close','warm'):
+            handler = RecoveryHandler()
+            handler.scenario = scenario
+            handler.fixture = catalog.parent/'books-demo.db'
+            probe.run('',handler=handler)
+        return
     if capacity:
         handler = NativeHandler()
         handler.loss_op = 0
@@ -2904,7 +2956,7 @@ RUN'''
     if diagnostics:
         cases = [('failed', ('OPEN ERROR 170', 'Database unavailable'))]
         if discovery:
-            cases.append(('system', ('HANDLER 1.17.0' if cancellation else 'HANDLER 1.16.0' if asynchronous else 'HANDLER 1.15.0' if binary_rows else 'HANDLER 1.14.0' if streaming else 'HANDLER 1.13.1' if raw else 'HANDLER 1.12.0' if binding else 'HANDLER 1.11.0' if reloading else 'HANDLER 1.10.0' if saving else 'HANDLER 1.9.0' if editing else 'HANDLER 1.8.0', 'LIST SUPPORT 1', 'MAX ROWS 32768' if binary_rows and '--wide-server' in sys.argv else 'MAX ROWS 4096')))
+            cases.append(('system', ('HANDLER 1.17.1' if maintenance else 'HANDLER 1.17.0' if cancellation else 'HANDLER 1.16.0' if asynchronous else 'HANDLER 1.15.0' if binary_rows else 'HANDLER 1.14.0' if streaming else 'HANDLER 1.13.1' if raw else 'HANDLER 1.12.0' if binding else 'HANDLER 1.11.0' if reloading else 'HANDLER 1.10.0' if saving else 'HANDLER 1.9.0' if editing else 'HANDLER 1.8.0', 'LIST SUPPORT 1', 'MAX ROWS 32768' if binary_rows and '--wide-server' in sys.argv else 'MAX ROWS 4096')))
         if managed:
             cases.extend([('catalog', ('DATABASES 0',)), ('create', ('Hello from Atari',)),
                           ('catalog', ('DATABASES 1', 'email')), ('drop', ('BLOCKED 144', 'BUSY', 'DROPPED EMAIL'))])
@@ -3080,7 +3132,7 @@ def main():
             if '--raw' in sys.argv:
                 conn.execute('CREATE TABLE raw_test(data,big)')
                 conn.execute('INSERT INTO raw_test VALUES(?,?)',(bytes(range(256))*2,'A'*4096))
-            if writes and confirmed:
+            if (writes or '--recovery' in sys.argv) and confirmed:
                 conn.executescript('CREATE TABLE write_test(id INTEGER PRIMARY KEY,price INTEGER);'
                                    'INSERT INTO write_test VALUES(1,5);')
         conn.close()
@@ -3109,7 +3161,7 @@ def main():
             env.update(FUJINET_QUERY_MAX_ROWS='32768', FUJINET_QUERY_MAX_COLUMNS='32')
         if capacity and '--default-capacity' not in sys.argv:
             env.update(FUJINET_QUERY_MAX_ROWS=str(capacity[0]), FUJINET_QUERY_MAX_COLUMNS=str(capacity[1]))
-        if capacity or writes or '--async' in sys.argv or '--binary' in sys.argv or '--stream' in sys.argv or '--raw-save' in sys.argv or '--bind' in sys.argv or '--edits' in sys.argv or '--reload' in sys.argv or '--saves' in sys.argv:
+        if '--recovery' in sys.argv or capacity or writes or '--async' in sys.argv or '--binary' in sys.argv or '--stream' in sys.argv or '--raw-save' in sys.argv or '--bind' in sys.argv or '--edits' in sys.argv or '--reload' in sys.argv or '--saves' in sys.argv:
             env['FUJINET_QUERY_WRITES'] = 'disposable'
         if bootstrap:
             assert bootstrap in ('missing','unsafe','read')
@@ -3146,6 +3198,9 @@ def main():
                 if capacity[1]==32:
                     assert conn.execute('SELECT title,first_name FROM books JOIN authors ON author=authors.id '
                                         'WHERE books.id=1').fetchone()==('New','Daniel')
+        elif '--recovery' in sys.argv:
+            with sqlite3.connect(books) as db:
+                assert db.execute('PRAGMA integrity_check').fetchone()==('ok',)
         elif '--async' in sys.argv:
             with sqlite3.connect(books) as conn:
                 assert conn.execute('SELECT price FROM books WHERE id=1').fetchone()==(price+1,)

@@ -1,8 +1,8 @@
 # Q: Atari CIO database handler — implementation specification
 
-[M6b PC profile](q-cio-m1.md#m6b-cooperative-cancellation) extends T23 with T24 OPEN, H bit 37 and logical feature 43. CONTROL 72 AUX 1,0 requests cancellation of pending async SQL via K action 2. Observe with STATUS or WAIT and acknowledge with K1. Confirmed cancellation is U state 4, error 5, outcome 3 and no publication. Local outcome 4 remains UNKNOWN. Systematic recovery is deferred to M6c.
+[M6c recovery](q-cio-m1.md#m6c-recovery) preserves the ABI and allocation. The [M6b PC profile](q-cio-m1.md#m6b-cooperative-cancellation) extends T23 with T24 OPEN, H bit 37 and logical feature 43. CONTROL 72 AUX 1,0 requests cancellation of pending async SQL via K action 2. Observe with STATUS or WAIT and acknowledge with K1. Confirmed cancellation is U state 4, error 5, outcome 3 and no publication. Local outcome 4 remains UNKNOWN. Systematic recovery is deferred to M6c.
 
-2026-12-20 | Agreed design with [M0 review decisions](../chat_to_chat/00013-chatgpt.md). Only the [M1 through M6b PC subset](q-cio-m1.md) has been implemented.
+2026-12-20 | Agreed design with [M0 review decisions](../chat_to_chat/00013-chatgpt.md). Only the [M1 through M6c PC subset](q-cio-m1.md) has been implemented.
 
 The [M5b profile](q-cio-m1.md#m5b-pinned-raw-reads) implements read-only raw TEXT, BLOB and NULL, local logical windows and one nested inspection. [M5d1](q-cio-m1.md#m5d1-typed-rows) delivers counted typed rows with mask 8 and CIO 7. Persistent projection changes the binary row. Temporary previews remain textual. Both consumption flags latch at the last row byte. The [product guide](../qhandler/README.md#read-typed-rows) includes a BASIC GET example.
 

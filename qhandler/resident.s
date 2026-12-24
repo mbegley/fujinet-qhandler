@@ -9,7 +9,7 @@ DCB = $300
 vectors:
     .word open-1, close-1, get-1, put-1, status-1, special-1
     jmp warm
-    .byte "FUJIQ",$22  ; installer signature, independent of wire version
+    .byte "FUJIQ",$23  ; installer signature, independent of wire version
 install:
     stx slot
     lda DOSINI
@@ -2348,6 +2348,7 @@ start:
     inc frame+34
     lda #17
     sta frame+36
+    inc frame+38
     lda #Q_START
     ldx #8
     jsr request
@@ -2465,22 +2466,7 @@ poll:
     ldx #64
     ldy identity+2
     jsr readreply
-    bmi observationError
-    lda identity+2
-    cmp #8
-    bne normal
-    lda reply
-    cmp #Q_VERSION
-    jne lost
-    lda reply+2
-    cmp #8
-    jne lost
-    lda reply+3
-    cmp #Q_START
-    jne lost
-    ldy #1
-    rts
-observationError:
+    bpl normal
     ldx active
     bmi :+
     lda parked+11,x
@@ -2492,6 +2478,14 @@ normal:
 :   lda reply,x
     cmp identity,x
     bne stale
+    cpx #12
+    bne compareNext
+    lda identity+2
+    cmp #8
+    bne compareNext
+    ; START returns a new token. The challenge echo is checked separately.
+    ldx #4
+compareNext:
     dex
     bpl :-
     lda reply+31
@@ -2499,14 +2493,52 @@ normal:
     beq stale
     lda reply+30
     cmp #1
-    bne :+
+    bne completedStatus
     lda reply+31
     ora reply+60
     bne stale
-:   ldy #1
+    beq statusValid
+completedStatus:
+    ; Reject malformed terminal evidence before any receipt or publication.
+    lda reply+28
+    eor #32
+    ora reply+29
+    ora reply+61
+    bne stale
+    lda reply+32
+    and #$c1
+    bne stale
+    lda reply+30
+    cmp #2
+    bne :+
+    lda reply+31
+    bne stale
+    beq checkPublication
+:   lda reply+31
+    beq stale
+    cmp #21
+    bcs stale
+checkPublication:
+    lda identity+3
+    cmp #Q_EXECUTE
+    bne statusValid
+    lda reply+33
+    cmp mode
+    bne stale
+    lda reply+35
+    bne stale
+    lda reply+34
+    beq statusValid
+    cmp #1
+    bne stale
+    lda reply+31
+    bne stale
+statusValid:
+    ldy #1
     rts
 stale:
     ldx active
+    bmi lost
     lda parked+11,x
     jmi badOutcome
 lost:
