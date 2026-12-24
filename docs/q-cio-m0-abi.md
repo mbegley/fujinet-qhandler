@@ -1,6 +1,6 @@
 # Q: M0 allocation review • draft 2.0 • 2026-12-20
 
-The [M0 review](../chat_to_chat/00013-chatgpt.md) approved XIO 64–87 and the architecture. The [M1–M5c profile](q-cio-m1.md) supersedes draft layouts for implemented operations. All other payloads and capability details remain provisional. Read with the [contract](q-cio-specification.md), [milestones](q-cio-implementation-plan.md), [deferred register](q-cio-deferred.md) and [M0 evidence and review questions](../chat_to_chat/00011-codex.md). Keep [v0/v1](fujinet-protocol.md) frozen. Generate ca65, C, Fuji and selective BASIC Q-prefixed constants from one reviewed table after approval. BASIC has a limited variable budget.
+The [M0 review](../chat_to_chat/00013-chatgpt.md) approved XIO 64–87 and the architecture. The [M1–M5d1 profile](q-cio-m1.md) supersedes draft layouts for implemented operations. All other payloads and capability details remain provisional. Read with the [contract](q-cio-specification.md), [milestones](q-cio-implementation-plan.md), [deferred register](q-cio-deferred.md) and [M0 evidence and review questions](../chat_to_chat/00011-codex.md). Keep [v0/v1](fujinet-protocol.md) frozen. Generate ca65, C, Fuji and selective BASIC Q-prefixed constants from one reviewed table after approval. BASIC has a limited variable budget.
 
 ## Atari interface
 
@@ -127,6 +127,8 @@ Unit 1. Independent service, handler and wire versions. New low-bit commands che
 [M4b](q-cio-m1.md#m4b-confirmed-saves) adds T13 OPEN using the marked $C0 envelope. H bits 21–24 respectively indicate confirmed saves, joins, mixed expressions and persistability with indexed save diagnostics. v1.10 requires $01FFFFFF. T78 and T79 use four little-endian bytes of explicit publication position, zero permitted only for T79. Their XIO AUX1 and AUX2 are zero and the suffix empty. Same T/U/K fence as writable T4. Feature IDs 27–30, no 31. META 4,6 counts selected dirty result positions. META 5,10 d=2 uses one-based result row and full SELECT ordinal.
 
 [M4c](q-cio-m1.md#m4c-reload-and-sql-history) adds H bit 25 and T14 with the same marked OPEN body. Logical feature 31 covers XIO 80 with zero AUX and empty suffix, T80 with zero offset and empty body, and suffix-free META 1,10 reloadable, 1,12 result SQL and 4,10 execution SQL. Use ordinary U and writable K. Both SQL scalars allow 8193 bytes including EOL over existing Y pages. All other text limits stand.
+
+[M5d1](q-cio-m1.md#m5d1-typed-rows) assigns H bit 34, logical feature 35 and T22 OPEN to [QHANDLER v1.15](../qhandler/README.md). AUX2 mask 8 enables typed ordinary output on query channels. CIO 7 alone delivers those bytes. Bits 6 and 7 latch together at row end. No new XIO or SIO command.
 
 [M5c](q-cio-m1.md#m5c-streamed-local-writes) uses H bits 32–33, T20 OPEN, T68 selector, T85 start, T86 length, T21 fragments and T87 local publication. T9 abandons all windows.
 

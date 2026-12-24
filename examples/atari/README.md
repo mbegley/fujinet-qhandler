@@ -1,6 +1,6 @@
 # Atari database demonstration
 
-For BASIC with QHANDLER v1.14, see the [Q build and test commands](q/README.md#build-and-reproduce), [streamed edits](q/README.md#stream-a-field), [raw reads](q/README.md#read-raw-fields), [parameter binding](q/README.md#bind-sql-parameters), [read-only reload](q/reload.bas) and [disposable save examples](q/README.md#save-edits). These require the M5c PC service.
+For BASIC with QHANDLER v1.15, see [all Q listings](q/README.md), [typed rows](q/binary.bas), the [Q build and test commands](../../qhandler/README.md#build-and-reproduce), [streamed edits](../../qhandler/README.md#stream-a-field), [raw reads](../../qhandler/README.md#read-raw-fields), [parameter binding](../../qhandler/README.md#bind-sql-parameters), [read-only reload](q/reload.bas) and [disposable save examples](../../qhandler/README.md#save-edits). These require the M5d1 PC service.
 
 For the interactive console, see the [SQL Manager user guide](../../docs/sql-manager.md) and [setup instructions](console.md). This page covers the original Hello demo.
 

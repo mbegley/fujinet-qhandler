@@ -4,7 +4,7 @@ Use the Atari keyboard to query a SQLite database on FujiNet-PC, browse the resu
 
 [Start](#start-the-manager) · [First query](#your-first-query) · [Keyboard](#keyboard-and-history) · [Commands](#command-reference) · [Records](#keep-a-record-or-copy-a-value) · [Editing](#edit-records-and-save-changes) · [Joined edits](#save-changes-through-a-join) · [Databases](#manage-databases) · [Troubleshooting](#troubleshooting)
 
-For byte-exact TEXT and BLOB access from BASIC, see the separate Q: examples for [raw reads](../examples/atari/q/README.md#read-raw-fields) and [streamed edits](../examples/atari/q/README.md#stream-a-field). SQL Manager continues to use its direct SIO protocol.
+For byte-exact TEXT and BLOB access from BASIC, see the separate Q: examples for [typed binary rows](../qhandler/README.md#read-typed-rows), [raw reads](../qhandler/README.md#read-raw-fields) and [streamed edits](../qhandler/README.md#stream-a-field). SQL Manager continues to use its direct SIO protocol.
 
 ## Start the manager
 
@@ -259,7 +259,7 @@ sql.rows_affected
 rollback
 ```
 
-Replace `rollback` with `commit` only when you want to keep the transaction. A Q: SAVE on another connection leaves SQL Manager results unchanged. [Q: RELOAD](../examples/atari/q/README.md#reload-a-query) refreshes only its own CIO channel. The [XIO 74 parameter examples](../examples/atari/q/README.md#bind-sql-parameters) also run in BASIC on Q:. They do not change SQL Manager syntax. In SQL Manager, keep any edits you need before replacing a result. Requery to see committed changes and resolve any stale-value conflicts before retrying a save. Finish a transaction before using `.save`, `.save_all` or switching databases. SQL rollback does not discard pending in-memory edits. Rerun a SELECT to see changes from direct SQL.
+Replace `rollback` with `commit` only when you want to keep the transaction. A Q: SAVE on another connection leaves SQL Manager results unchanged. [Q: RELOAD](../qhandler/README.md#reload-a-query) refreshes only its own CIO channel. The [XIO 74 parameter examples](../qhandler/README.md#bind-sql-parameters) also run in BASIC on Q:. They do not change SQL Manager syntax. In SQL Manager, keep any edits you need before replacing a result. Requery to see committed changes and resolve any stale-value conflicts before retrying a save. Finish a transaction before using `.save`, `.save_all` or switching databases. SQL rollback does not discard pending in-memory edits. Rerun a SELECT to see changes from direct SQL.
 
 ## Manage databases
 

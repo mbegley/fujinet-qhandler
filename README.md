@@ -6,6 +6,10 @@ Fuji is a proposed native-compiled, C-like language for retrocomputers, initiall
 
 The first substantial demonstration is an email client that delegates synchronization, storage and querying to FujiNet while the Atari handles presentation.
 
+## QHANDLER for Atari
+
+The [QHANDLER guide](qhandler/README.md) covers installation, configuration and usage of the resident Q: SQLite device for FujiNet-PC. [Download QHANDLER.XEX](qhandler/QHANDLER.XEX) or browse the [BASIC listings](examples/atari/q/README.md).
+
 ## Documentation
 
 - [SQL Manager user guide for Atari](docs/sql-manager.md) · [Setup and build](examples/atari/console.md)

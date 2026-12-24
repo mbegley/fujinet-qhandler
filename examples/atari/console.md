@@ -40,7 +40,7 @@ mkdir -m 700 -p ../fuji-demo/catalog
 export FUJINET_CONSOLE_ROOT="$(realpath ../fuji-demo/catalog)"
 ```
 
-On the PC use an existing canonical POSIX root owned by the service user, mode 0700. The [Q service](q/README.md#managed-databases-and-discovery) shares this directory and checks open users in both interfaces. Its permissions are separate. The root is optional for edits and ordinary SQL writes. Check the startup banner before writing. Unset `FUJINET_CONSOLE_WRITES` and `FUJINET_CONSOLE_ROOT` before returning to read-only use.
+On the PC use an existing canonical POSIX root owned by the service user, mode 0700. The [Q service](../../qhandler/README.md#managed-databases-and-discovery) shares this directory and checks open users in both interfaces. Its permissions are separate. The root is optional for edits and ordinary SQL writes. Check the startup banner before writing. Unset `FUJINET_CONSOLE_WRITES` and `FUJINET_CONSOLE_ROOT` before returning to read-only use.
 
 ## Edit records and save changes
 

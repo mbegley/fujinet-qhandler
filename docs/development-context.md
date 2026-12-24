@@ -2,6 +2,10 @@
 
 This is the project handoff, not a frozen specification. Use the [language specification](language-specification.md), [architecture](architecture.md), [protocol draft](fujinet-protocol.md), [roadmap](roadmap.md), and [ADRs](adr/) for durable design decisions, and [development log](development-log.md) for implementation evidence. If code and documents disagree, identify the discrepancy rather than silently changing the design.
 
+## QHANDLER
+
+The [resident Atari handler](../qhandler/README.md) is a separate working deliverable. Its source, binary, build and packaging tools live together. [BASIC programs](../examples/atari/q/README.md) exercise the product.
+
 ## Purpose
 
 Fuji is a proposed C/Pascal-like procedural language for retrocomputers. Develop and compile on a modern PC, but execute native code on the retrocomputer. Atari 8-bit/6502 first; other 6502 platforms and eventually Z80 and other CPUs are candidates. The goal is portable source through hardware libraries without sacrificing access to platform-specific capabilities. FujiNet acts as an optional intelligent data/processing coprocessor, not a prerequisite for ordinary local programs.

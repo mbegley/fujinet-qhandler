@@ -9,7 +9,7 @@ DCB = $300
 vectors:
     .word open-1, close-1, get-1, put-1, status-1, special-1
     jmp warm
-    .byte "FUJIQ",$1f  ; installer signature, independent of wire version
+    .byte "FUJIQ",$20  ; installer signature, independent of wire version
 install:
     stx slot
     lda DOSINI
@@ -132,7 +132,7 @@ tryopen:
     cmp #12
     jne invalid
     lda $2b
-    and #$cc
+    and #$c4
     jne unsupported
     jsr pathlimit
     cmp #4
@@ -218,7 +218,7 @@ named:
     ldx namelen
     inx
     inx
-    lda #Q_OPEN_STREAM
+    lda #Q_OPEN_BINARY
     jsr request
     jmi return
     lda reply+33
@@ -1092,7 +1092,7 @@ descriptor:
     jeq park
     lda mode
     eor reply+33
-    and #33
+    and #41
     ldx reply+33
     stx mode
     cmp #0
@@ -1734,6 +1734,17 @@ get:
     sta parked+14,x
     pla
     rts
+binaryMode:
+    ldy active
+    lda parked,y
+    bmi textual
+    lda mode
+    and #Q_BINARY
+    rts
+textual:
+    lda #0
+    rts
+
 getByte:
     lda parked,x
     cmp #64
@@ -1765,6 +1776,11 @@ getByte:
     ora unread+1,x
     jeq busy
     bne readbyte
+:   jsr binaryMode
+    beq :+
+    lda $22
+    cmp #7
+    jne unsupported
 :   lda flags
     and #2
     jne eof
@@ -1831,6 +1847,8 @@ textByte:
     lda left
     ora left+1
     beq rowend
+    jsr binaryMode
+    jne delivered
     pla
     pha
     cmp #155
@@ -1880,7 +1898,7 @@ ordinary:
     lda flags
     ora #$c1
     sta flags
-    ; EOL is already delivered. Never do SIO on this return path.
+    ; Final byte is already delivered. Never do SIO on this return path.
     lda mode
     and #1
     beq delivered
@@ -2102,7 +2120,7 @@ start:
     dex
     bpl :-
     inc frame+34
-    lda #14
+    lda #15
     sta frame+36
     lda #Q_START
     ldx #8
@@ -2319,6 +2337,8 @@ short:
     lda streamop
     cmp #Q_RAW
     beq :+
+    jsr binaryMode
+    bne :+
     lda frame+31,x
     cmp #155
     jne lost

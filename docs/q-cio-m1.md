@@ -1,6 +1,6 @@
-# Q: M1 through M5c • PC profile • wire 2.0
+# Q: M1 through M5d1 • PC profile • wire 2.0
 
-2026-12-23. This page fixes the implemented subset of the [allocation draft](q-cio-m0-abi.md). [M0 decisions](../chat_to_chat/00013-chatgpt.md) govern future work. [Boot, BASIC example and rebuild](../examples/atari/q/README.md).
+2026-12-24. This page fixes the implemented subset of the [allocation draft](q-cio-m0-abi.md). [M0 decisions](../chat_to_chat/00013-chatgpt.md) govern future work. [Boot, BASIC example and rebuild](../qhandler/README.md).
 
 ## Handler v1.1 compatibility update
 
@@ -8,16 +8,30 @@ The loader reports installation or failure through CIO channel 0 and restores it
 
 ## Host surface
 
-Handler v1.14 maps IOCB n directly to transport slot n. Leave occupied IOCBs alone, including the editor on #0. Q: and Q1: are equivalent. Fold only ASCII A–Z in the logical name, then validate `[a-z][a-z0-9_]{0,15}`. The books alias requires FUJINET_CONSOLE_DB. The optional archive alias requires an additional absolute path in FUJINET_QUERY_ARCHIVE_DB. Preserve path spelling. No default, fallback, host paths in requests or implicit creation. Managed names require explicit operator configuration. A matching managed filename ignoring ASCII case blocks that alias at OPEN. Only mode 12 and flags 0–3, 16–19, 32–35 or 48–51. Mask 32 selects field text. Bit 0 enables sequential reads. Bit 1 forces read-only. Read-only unless confirmed OPEN and the server both permit writes. Commands 3, 5, 7, 9, 11, 12, 13, POINT 37, NOTE 38, NAV 64, selectors 65–68, META 69, CONFIG 70, GUARD 71, BIND 74, EDIT 75, EDITFIELDS 76, REVERT 77, SAVE 78, SAVE_ALL 79, RELOAD 80, raw reads 81–84, streamed edits 85–86, FINISH 87, and SPECIAL 72 with AUX 2,0 or 4,0 and empty Q: or Q1: suffix. Other approved allocations remain reserved.
+Handler v1.15 maps IOCB n directly to transport slot n. Leave occupied IOCBs alone, including the editor on #0. Q: and Q1: are equivalent. Fold only ASCII A–Z in the logical name, then validate `[a-z][a-z0-9_]{0,15}`. The books alias requires FUJINET_CONSOLE_DB. The optional archive alias requires an additional absolute path in FUJINET_QUERY_ARCHIVE_DB. Preserve path spelling. No default, fallback, host paths in requests or implicit creation. Managed names require explicit operator configuration. A matching managed filename ignoring ASCII case blocks that alias at OPEN. Only mode 12 and flags 0–3, 8–11, 16–19, 24–27, 32–35 or 48–51. Mask 32 selects field text. Bit 0 enables sequential reads. Bit 1 forces read-only. Read-only unless confirmed OPEN and the server both permit writes. Commands 3, 5, 7, 9, 11, 12, 13, POINT 37, NOTE 38, NAV 64, selectors 65–68, META 69, CONFIG 70, GUARD 71, BIND 74, EDIT 75, EDITFIELDS 76, REVERT 77, SAVE 78, SAVE_ALL 79, RELOAD 80, raw reads 81–84, streamed edits 85–86, FINISH 87, and SPECIAL 72 with AUX 2,0 or 4,0 and empty Q: or Q1: suffix. Other approved allocations remain reserved.
 
-The complete materialized result stays on the worker. A nonempty result first selects row 1. Successful SELECT replaces it and resets the delivered position. Failed SQL retains the preceding row and offset. Explicit exhaustion gives boundary 144. Empty result gives sticky EOF 136. T15 supports SQL parameters. The tested CSV escaping and numeric formats follow the allocation draft. GET and INPUT share the byte position. ATASCII $9B completes SQL or a staged list or value and terminates each returned row. Use CONTROL ABANDON to discard a partial or poisoned upload. The handler owns cursor advancement, so a replayed page never consumes anything on the peripheral.
+The complete materialized result stays on the worker. A nonempty result first selects row 1. Successful SELECT replaces it and resets the delivered position. Failed SQL retains the preceding row and offset. Explicit exhaustion gives boundary 144. Empty result gives sticky EOF 136. T15 supports SQL parameters. The tested CSV escaping and numeric formats follow the allocation draft. For text, GET and INPUT share the byte position. ATASCII $9B completes SQL or a staged list or value and terminates each returned text record. Use CONTROL ABANDON to discard a partial or poisoned upload. The handler owns cursor advancement, so a replayed page never consumes anything on the peripheral.
 
-DVSTAT reports SQL state in v1.5 and last terminal request state in earlier versions, local flags and prepared unread bytes. In this subset bits 6 and 7 latch together at row completion. Before the first GET the handler has no prepared bytes. A call to STATUS may report zero without EOF. The final-page bit is distinct from consumption. On SQL failure the old result flags remain usable. The 2.0 channel accepts a new operation after synchronous completion. No async observation contract is advertised.
+DVSTAT reports SQL state in v1.5 and last terminal request state in earlier versions, local flags and prepared unread bytes. For field text bit 6 can latch before bit 7. In typed rows both latch at completion. Before the first GET the handler has no prepared bytes. A call to STATUS may report zero without EOF. The final-page bit is distinct from consumption. On SQL failure the old result flags remain usable. The 2.0 channel accepts a new operation after synchronous completion. No async observation contract is advertised.
 
+
+## M5d1 typed rows
+
+[Program and build](../qhandler/README.md#read-typed-rows) · [Review](../chat_to_chat/00047-codex.md). Wire 2.0 and service 1.0.0. Handler 1.15.0 requires H bits 0–34 (byte 16 mask $07) before START. Logical feature 35 corresponds to H bit 34. T22 extends T20 with the same two-byte OPEN prefix, flags OR $C0 and a zero byte. T21 remains stream data. Older OPEN profiles cannot activate mask 8 through OPEN or CONFIG. The installed signature advances from $1F to $20 to distinguish the resident versions.
+
+On ordinary query channels mask 8 selects binary. Reject 8 combined with field mask 32, or on @errors, @system and @catalog. Masks 4, 64 and 128 remain unavailable to CIO callers. Keep the fixed permission and masks 1, 2 and 16 as before. SQL and edit input, binds and XIO 85–87 retain their existing encodings.
+
+Ordinary Y carries u16le visible count followed by that many (u8 actual class, u32le byte length, payload) tuples in projection order. NULL 0 is empty, INTEGER 1 is signed int64le, REAL 2 is IEEE binary64le, TEXT 3 and BLOB 4 preserve bytes. Empty values retain their class. No EOL. Decode canonical numeric spool text with checked locale-independent conversion. Include all headers in the 8192-byte limit. The worker preflights the chosen encoding. A text preview or a switch to text can fail independently. Failed rendering keeps the earlier publication. Changing representation restarts the logical selection under the existing deferred and sticky EOF rules.
+
+CIO 5 returns 146 on ordinary typed output before delivery. CIO 7 counts opaque bytes across 224-byte Y payloads. Only the final delivered byte sets STATUS bits 6 and 7, META 3,13 and 2,7. An explicit overread returns 144 and a sequential final overread returns 136. Save actual ICBLL/H before STATUS or CLOSE. A sequential block can contain multiple rows. Temporary FIELD, FIELDNAME, FIELDS, META and CONFIG GET still return text. RAW remains unframed. The parked cursor survives frame eviction and temporary completion or ABANDON.
+
+META 2,3 includes the two-byte count once. COLUMN 3,11 includes five bytes per tuple plus payload. During the count, column 1 is current with 3,17 zero and 3,12 the full tuple size. The offset then counts tag, length and data. At the exclusive end, including an empty tuple's fifth byte, advance to the next column or apply the usual row exhaustion rules. Properties 2,2 and 3,10 still measure decoded spool bytes, including the stored decimal spelling for numbers. Use the wire length for the numeric eight bytes. RAW metadata remains field-relative.
+
+Linked 6650 bytes (5714 vectors/code and 936 data), 6656 reserved, 6804 with DOS alignment. Eight 64-byte contexts and one 256-byte frame. No additional persistent worker rendering or increased quotas.
 
 ## M5c streamed local writes
 
-[Programs and recovery](../examples/atari/q/README.md#stream-a-field) · [Review](../chat_to_chat/00044-codex.md). The 1.14.0 installer requires H bytes 12–15 all FF and byte 16 masked with 3 equal to 3. H bits 32 and 33 cover replace and append. START payload 00 00 01 00 0E 00 00 00. T20 opts into the T19 features plus logical IDs 39 and 40. Wire 2.0, service 1.0.0 and previous profiles remain compatible. No new SIO command.
+[Programs and recovery](../qhandler/README.md#stream-a-field) · [Review](../chat_to_chat/00044-codex.md). The 1.14.0 installer requires H bytes 12–15 all FF and byte 16 masked with 3 equal to 3. H bits 32 and 33 cover replace and append. START payload 00 00 01 00 0E 00 00 00. T20 opts into the T19 features plus logical IDs 39 and 40. Wire 2.0, service 1.0.0 and previous profiles remain compatible. No new SIO command.
 
 |T operation|Frame body and validation|
 |---|---|
@@ -38,7 +52,7 @@ QueryEdits holds one typed value (3-byte header plus up to 4096 data bytes) insi
 
 [Correction 1.13.1](../chat_to_chat/00042-codex.md) fixes RAW dispatch. After handling permitted inspection and read operations the handler requires opcode 87 for normal release. CONTROL 2,0 still abandons a layer. Other zero-AUX commands including 78–80 return 144 locally with the pin and window intact. Original 1.13 could incorrectly acknowledge them as FINISH. Existing wire 2.0, T19 and H capabilities are unchanged.
 
-[Atari examples](../examples/atari/q/README.md#read-raw-fields) · [Review](../chat_to_chat/00040-codex.md). PC handler 1.13.1 checks H bytes 12–15 all FF before START (00 00 01 00 0D 00 01 00). H bit 29 covers both raw bytes and unmodified TEXT, bit 30 seek/tell, bit 31 chunks. No changes to older OPEN profiles or the v2.0 frame header.
+[Atari examples](../qhandler/README.md#read-raw-fields) · [Review](../chat_to_chat/00040-codex.md). PC handler 1.13.1 checks H bytes 12–15 all FF before START (00 00 01 00 0D 00 01 00). H bit 29 covers both raw bytes and unmodified TEXT, bit 30 seek/tell, bit 31 chunks. No changes to older OPEN profiles or the v2.0 frame header.
 
 |Operation|Wire contract|
 |---|---|
@@ -56,7 +70,7 @@ The worker charges 48 KiB while pinned against the existing pool, including admi
 
 ## M5a SQL parameters
 
-[Examples and recovery](../examples/atari/q/README.md#bind-sql-parameters) · [Review](../chat_to_chat/00038-codex.md). This section supersedes earlier no-parameter restrictions for T15 and later clients. Handler 1.12.0, service 1.0.0, wire 2.0. No new SIO command.
+[Examples and recovery](../qhandler/README.md#bind-sql-parameters) · [Review](../chat_to_chat/00038-codex.md). This section supersedes earlier no-parameter restrictions for T15 and later clients. Handler 1.12.0, service 1.0.0, wire 2.0. No new SIO command.
 
 ### Negotiation and framing
 
@@ -92,7 +106,7 @@ At most 16 slots, 4096 decoded bytes per value, 16384 encoded text bytes or 4100
 
 ## M4c reload and SQL history
 
-[Read-only BASIC listing](../examples/atari/q/reload.bas) · [Usage and recovery](../examples/atari/q/README.md#reload-a-query) · [Review](../chat_to_chat/00036-codex.md). This section extends the earlier profiles. Wire 2.0, service 1.0.0, handler 1.11.0.
+[Read-only BASIC listing](../examples/atari/q/reload.bas) · [Usage and recovery](../qhandler/README.md#reload-a-query) · [Review](../chat_to_chat/00036-codex.md). This section extends the earlier profiles. Wire 2.0, service 1.0.0, handler 1.11.0.
 
 ### Negotiation and publication
 
@@ -130,7 +144,7 @@ Charge raw origin bytes to each active and candidate result. Reserve 40 KiB from
 
 ## M4b confirmed saves
 
-[Atari examples](../examples/atari/q/README.md#save-edits) · [Review evidence](../chat_to_chat/00034-codex.md). This section supersedes earlier milestone restrictions for clients using T13. QHANDLER v1.10 requires the low 25 H bits ($01FFFFFF) and eight slots before START. No new SIO command. T13 OPEN requires the v1.9 flags OR $C0, NUL, logical name envelope. Legacy T2 and T10 retain their behavior. Only a connection with an existing write grant can save. No change to the console W/V wire or the operator opt-ins.
+[Atari examples](../qhandler/README.md#save-edits) · [Review evidence](../chat_to_chat/00034-codex.md). This section supersedes earlier milestone restrictions for clients using T13. QHANDLER v1.10 requires the low 25 H bits ($01FFFFFF) and eight slots before START. No new SIO command. T13 OPEN requires the v1.9 flags OR $C0, NUL, logical name envelope. Legacy T2 and T10 retain their behavior. Only a connection with an existing write grant can save. No change to the console W/V wire or the operator opt-ins.
 
 |CIO|Body following the 32-byte T header|Meaning|
 |---|---|---|
@@ -172,7 +186,7 @@ One MiB result candidate, two MiB pooled Q and six MiB combined limits remain. C
 
 ## M4a local edits
 
-[Examples and BASIC command table](../examples/atari/q/README.md#edit-a-snapshot) · [Review](../chat_to_chat/00032-codex.md). Wire 2.0. v1.9 checks all low 21 H bits before START. T10 carries flags OR $C0, NUL, name. Only this form enables the extension. $40 alone is invalid, $80 alone retains v1.8 behavior. Neither marker belongs in CIO AUX2. Service and wire version numbers confer no grants. All three special endpoints reject editing and GUARD. LIST is ineligible even where ordinary result META is available.
+[Examples and BASIC command table](../qhandler/README.md#edit-a-snapshot) · [Review](../chat_to_chat/00032-codex.md). Wire 2.0. v1.9 checks all low 21 H bits before START. T10 carries flags OR $C0, NUL, name. Only this form enables the extension. $40 alone is invalid, $80 alone retains v1.8 behavior. Neither marker belongs in CIO AUX2. Service and wire version numbers confer no grants. All three special endpoints reject editing and GUARD. LIST is ineligible even where ordinary result META is available.
 
 |Wire T|Body and effect|
 |---|---|
@@ -208,7 +222,7 @@ The SQLite authorizer runs first. A permitted row-producing statement is rejecte
 
 ## M3c managed databases
 
-This section extends the older profiles. [Setup, endpoint matrix and BASIC listings](../examples/atari/q/README.md#managed-databases-and-discovery) · [Review and measurements](../chat_to_chat/00030-codex.md).
+This section extends the older profiles. [Setup, endpoint matrix and BASIC listings](../qhandler/README.md#managed-databases-and-discovery) · [Review and measurements](../chat_to_chat/00030-codex.md).
 
 Wire 2.0 H adds independent $2000 managed name, $4000 catalog and $8000 discovery bits. v1.8 requires all $FFFF and eight slots before START. It sets wire-only bit $80 in the flags byte of marked T10, then NUL and name. CIO still rejects AUX2 128. Firmware strips the marker before storing permissions. Unmarked T10, the v1.7 marker alone and T2 cannot enter managed databases or new endpoints. No version-derived grants. No new bus commands.
 
@@ -233,7 +247,7 @@ Available on v1.8 ordinary, catalog and @system channels using the regular seven
 |13|Retained edit charge in v1.9, unsupported 146 in v1.8|
 |14|FILE backing policy for ordinary snapshots, unknown on @system|
 |15,16|4096 bytes SQL and 4096 bytes selector list|
-|17|16 with T15, T19 or T20, otherwise unsupported 146|
+|17|16 with T15, T19, T20 or T22, otherwise unsupported 146|
 |18,19|2097152 Q admission bytes and current Q charge including metadata, offsets and payload|
 |20|Eight channels including special endpoints|
 |21,22|One diagnostic per domain, 128 bytes of engine message storage including terminator. Fixed summaries and encoded CSV are separate.|
@@ -256,15 +270,16 @@ The replacement candidate is limited to 1 MiB with old snapshots still charged. 
 |27–30|SAVE, SAVE_ALL, joined save and mixed projections (v1.10)|
 |31|RELOAD and SQL provenance (v1.11)|
 |32–34|Ordinal BIND, named SQL parameters and BLOB input (v1.12)|
+|35|Typed rows (v1.15)|
 |36–38,46|Raw read, seek/tell, logical chunks, raw UTF-8 (v1.13)|
 |39,40|Streamed replacement and append (v1.14)|
 |44,45,47|Indexed diagnostics, resource reporting, block I/O|
 
-Logical IDs are distinct from H bits. RETURNING, typed rows and async remain unsupported. The discovery endpoints do not expose host configuration or filesystem paths.
+Logical IDs are distinct from H bits. RETURNING and async remain unsupported. The discovery endpoints do not expose host configuration or filesystem paths.
 
 ## M3b diagnostics
 
-This section takes precedence over the historical profiles below. See [BASIC examples and property numbers](../examples/atari/q/README.md#handle-sql-errors). v1.7 requires all $1FFF and eight slots before START. H reports facilities independently of permission. T2 and unmarked T10 retain their existing behavior including classification of denied writes. Marked T10 carries flags, a zero byte, then the alias. The marker is unambiguous because a valid alias cannot begin with NUL. Only marked clients get the new semantics.
+This section takes precedence over the historical profiles below. See [BASIC examples and property numbers](../qhandler/README.md#handle-sql-errors). v1.7 requires all $1FFF and eight slots before START. H reports facilities independently of permission. T2 and unmarked T10 retain their existing behavior including classification of denied writes. Marked T10 carries flags, a zero byte, then the alias. The marker is unambiguous because a valid alias cannot begin with NUL. Only marked clients get the new semantics.
 
 |Operation|v1.7 behavior|
 |---|---|
@@ -297,7 +312,7 @@ Text is sanitized to fixed summaries. SQL, paths and identifiers are withheld. A
 
 ## M3a confirmed direct SQL
 
-[Decision and gate](../chat_to_chat/00025-chatgpt.md) · [Report](../chat_to_chat/00026-codex.md) · [Disposable setup and BASIC examples](../examples/atari/q/README.md#try-direct-sql-writes-on-disposable-data)
+[Decision and gate](../chat_to_chat/00025-chatgpt.md) · [Report](../chat_to_chat/00026-codex.md) · [Disposable setup and BASIC examples](../qhandler/README.md#try-direct-sql-writes-on-disposable-data)
 
 ### Authorization
 
@@ -330,7 +345,7 @@ v1.6 links 4520 bytes (3712 vectors/code, 808 data). It reuses a spare parking b
 
 ## M2d metadata and configuration
 
-Accepted v1.5 read-only baseline. The M3a additions above govern writable channels. [Runnable BASIC examples](../examples/atari/q/README.md#inspect-a-result). XIO 69 takes category A and property B separately. Record and visible column numbers start at 1, delivered offsets at 0. No selection is index 0. The table below covers M2d. M3a adds only EXECUTION 4,1 and 4,7.
+Accepted v1.5 read-only baseline. The M3a additions above govern writable channels. [Runnable BASIC examples](../qhandler/README.md#inspect-a-result). XIO 69 takes category A and property B separately. Record and visible column numbers start at 1, delivered offsets at 0. No selection is index 0. The table below covers M2d. M3a adds only EXECUTION 4,1 and 4,7.
 
 |A|B and returned value|Accepted suffix keys|
 |---|---|---|
@@ -368,7 +383,7 @@ Observed through XL CIOV with three fields `abc`, empty text, NULL and a second 
 |Names reply after both headers, LongName pending|2|69|9|ordinary row parked at byte 225|
 |Preview at EOF, then restored|2|4 then 215|0|ordinary EOF restored|
 
-XIO 70 with A=1,B=0 reads the effective flags as one temporary scalar. A=2 sets B, accepting only 0–3 or 32–35. No suffix. Bit 1 follows the fixed OPEN permission. Identical effective flags preserve delivery. A changed mode between calls renders the selected logical row before replacing its publication, even after partial delivery or explicit exhaustion. It keeps the snapshot and projection. At sticky EOF, before SELECT or on an empty result it only changes configuration. POINT or NAV can reselect a retained row. A failed change leaves the previous settings and data usable. Pending input, poison, a selector upload, another response or an uncertain channel blocks inspection and reconfiguration. A subsequent successful SQL resets projection and keeps the mode.
+XIO 70 with A=1,B=0 reads the effective flags as one temporary scalar. A=2 sets B, accepting 0–3 or 32–35 in M2d and the additional negotiated flags above in later profiles. No suffix. Bit 1 follows the fixed OPEN permission. Identical effective flags preserve delivery. A changed mode between calls renders the selected logical row before replacing its publication, even after partial delivery or explicit exhaustion. It keeps the snapshot and projection. At sticky EOF, before SELECT or on an empty result it only changes configuration. POINT or NAV can reselect a retained row. A failed change leaves the previous settings and data usable. Pending input, poison, a selector upload, another response or an uncertain channel blocks inspection and reconfiguration. A subsequent successful SQL resets projection and keeps the mode.
 
 ### M2d wire bodies
 
@@ -414,7 +429,7 @@ On eviction retain the successful sequence, page, absolute page offset, delivere
 
 ## Fixed wire exchanges
 
-Atari SIO $79 unit 1, little-endian. No changes to v0/v1. Discovery H reads 32 bytes, AUX zero. Bytes 0..1 QD, 2..3 major/minor 2,0, 4..11 challenge, 12..19 capabilities $FFFF (table below), 20 eight slots, 21 zero, 22..23 max frame 256, 24..29 service 1.0.0 as u16 triples, 30..31 minimum minor 0. v1.1 accepts the original $03 subset and always uses slot zero. v1.2 requires $07 and eight slots. v1.3 requires $0F and eight slots before START. v1.4 requires $7F and eight slots before START. v1.5 requires $01FF and eight slots before START. v1.6 requires $03FF and eight slots. No support inferred from version alone.
+Atari SIO $79 unit 1, little-endian. No changes to v0/v1. Discovery H reads 32 bytes, AUX zero. Bytes 0..1 QD, 2..3 major/minor 2,0, 4..11 challenge, 12..19 capabilities $7FFFFFFFF (table below), 20 eight slots, 21 zero, 22..23 max frame 256, 24..29 service 1.0.0 as u16 triples, 30..31 minimum minor 0. v1.1 accepts the original $03 subset and always uses slot zero. v1.2 requires $07 and eight slots. v1.3 requires $0F and eight slots before START. v1.4 requires $7F and eight slots before START. v1.5 requires $01FF and eight slots before START. v1.6 requires $03FF and eight slots. No support inferred from version alone.
 
 |H mask|Feature|First handler|
 |---|---|---|
@@ -452,6 +467,7 @@ Atari SIO $79 unit 1, little-endian. No changes to v0/v1. Discovery H reads 32 b
 |$80000000|Chunk reads|v1.13|
 |$100000000|Streamed replacement|v1.14|
 |$200000000|Streamed append|v1.14|
+|$400000000|Typed ordinary rows|v1.15|
 
 T writes one complete operation per frame, AUX = DBYT = 32..256. Common header offsets follow.
 
@@ -480,7 +496,7 @@ The worker owns independent connections with fixed OPEN permissions. One operati
 
 ResultSnapshot stores projected column order, label, declared type and available database, table and origin names, even for zero rows. Each value uses the internal SQL Manager tag and u16 byte count. N is NULL, I is exact signed decimal, F is finite binary64 round-trip decimal, T is UTF-8 bytes and B is literal blob bytes. The type is per cell. This storage has no typed host API. Validate each rendered text row on the worker using bounded scratch space. Keep one published text row per slot for replay. Flush the candidate files before swapping. No SQLite cursor or CSV reparse is needed to recover a value.
 
-SQL 4096 printable bytes, 16 columns, 4096 bytes per value, 8192 encoded bytes per row including EOL, 4096 rows and 1 MiB per candidate. All Q slots including old snapshots and replacement share 2 MiB. The combined limit with SQL Manager is 6 MiB. Count typed row payload, three bytes per cell, two bytes per row, native long index entries and metadata (column objects plus string lengths, capped at 16 KiB per snapshot). The legacy 4 MiB ceiling is unchanged. No upfront partition allocation. The spool includes native file offsets and row lengths. It excludes SQLite caches, temporary query structures and heap. Separate per-slot limits include 4096 staged SQL or selector bytes, 256 request replay bytes, 8192 ordinary and 8192 temporary published bytes. Allow additional space for status, START replay, candidate rendering, container capacity, file buffering and connections. The PC service uses a 100 ms SQLite busy timeout, cooperative two-second progress budget and VM step cap. A blocked OS call can outlast these. Expiry defaults to 60 minutes clean or 5 minutes with server staging. Positive u16 minute overrides via FUJINET_QUERY_IDLE_MINUTES and FUJINET_QUERY_UPLOAD_MINUTES. Upload applies the shorter limit. Terminal U reports effective minutes. Expired state class 13 invalidates only that generation.
+SQL 4096 printable bytes, 16 columns, 4096 bytes per value, 8192 encoded bytes per row including text EOLs or binary framing, 4096 rows and 1 MiB per candidate. All Q slots including old snapshots and replacement share 2 MiB. The combined limit with SQL Manager is 6 MiB. Count typed row payload, three bytes per cell, two bytes per row, native long index entries and metadata (column objects plus string lengths, capped at 16 KiB per snapshot). The legacy 4 MiB ceiling is unchanged. No upfront partition allocation. The spool includes native file offsets and row lengths. It excludes SQLite caches, temporary query structures and heap. Separate per-slot limits include 4096 staged SQL or selector bytes, 256 request replay bytes, 8192 ordinary and 8192 temporary published bytes. Allow additional space for status, START replay, candidate rendering, container capacity, file buffering and connections. The PC service uses a 100 ms SQLite busy timeout, cooperative two-second progress budget and VM step cap. A blocked OS call can outlast these. Expiry defaults to 60 minutes clean or 5 minutes with server staging. Positive u16 minute overrides via FUJINET_QUERY_IDLE_MINUTES and FUJINET_QUERY_UPLOAD_MINUTES. Upload applies the shorter limit. Terminal U reports effective minutes. Expired state class 13 invalidates only that generation.
 
 ## Handler v1.4.1 compatibility update
 

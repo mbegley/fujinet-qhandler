@@ -1,8 +1,8 @@
 # Q: Atari CIO database handler — implementation specification
 
-2026-12-20 | Agreed design with [M0 review decisions](../chat_to_chat/00013-chatgpt.md). Only the [M1 through M5c PC subset](q-cio-m1.md) has been implemented.
+2026-12-20 | Agreed design with [M0 review decisions](../chat_to_chat/00013-chatgpt.md). Only the [M1 through M5d1 PC subset](q-cio-m1.md) has been implemented.
 
-The [M5b profile](q-cio-m1.md#m5b-pinned-raw-reads) implements read-only raw TEXT, BLOB and NULL, local logical windows and one nested inspection. Typed binary rows remain future work.
+The [M5b profile](q-cio-m1.md#m5b-pinned-raw-reads) implements read-only raw TEXT, BLOB and NULL, local logical windows and one nested inspection. [M5d1](q-cio-m1.md#m5d1-typed-rows) delivers counted typed rows with mask 8 and CIO 7. Persistent projection changes the binary row. Temporary previews remain textual. Both consumption flags latch at the last row byte. The [product guide](../qhandler/README.md#read-typed-rows) includes a BASIC GET example.
 
 The [M3a profile](q-cio-m1.md#m3a-confirmed-direct-sql) adds separately authorized disposable writes and transactions with confirmed execution and local UNKNOWN recovery. [M3b](q-cio-m1.md#m3b-diagnostics) adds execution and request diagnostics, optional nontrapping SQL and failed OPEN inspection on @errors. [M3c](q-cio-m1.md#m3c-managed-databases) implements managed names, catalog lifecycle with cross-interface ownership, and system discovery on the PC. RETURNING remains deferred. Permission is fixed at OPEN.
 
@@ -108,7 +108,7 @@ When two AUX bytes represent one integer, AUX1 low, AUX2 high. Separate independ
 
 ## 6. Large values (20,22)
 
-The PC read profile pins one effective projected TEXT, BLOB or NULL value. See [working BASIC listings and status](../examples/atari/q/README.md#read-raw-fields) and the [wire profile](q-cio-m1.md#m5b-pinned-raw-reads). XIO 81 selects, 82 prepares an optional window, 83 seeks, 84 reports delivered offset and 87 finishes. GET and counted CIO 7 share that offset. There is no terminator. A final window can be prepared before the field ends. Explicit windows may span several pages. Current limits remain 4096 decoded bytes and an 8192-byte serialized row. Independent streaming beyond those limits requires future capacity review.
+The PC read profile pins one effective projected TEXT, BLOB or NULL value. See [working BASIC listings and status](../qhandler/README.md#read-raw-fields) and the [wire profile](q-cio-m1.md#m5b-pinned-raw-reads). XIO 81 selects, 82 prepares an optional window, 83 seeks, 84 reports delivered offset and 87 finishes. GET and counted CIO 7 share that offset. There is no terminator. A final window can be prepared before the field ends. Explicit windows may span several pages. Current limits remain 4096 decoded bytes and an 8192-byte serialized row. Independent streaming beyond those limits requires future capacity review.
 
 The [M5c write profile](q-cio-m1.md#m5c-streamed-local-writes) pins one explicitly selected snapshot row and full-result field. Replace starts empty. Append requires matching effective TEXT or BLOB and copies any pending edits. PUT supplies literal length-counted bytes. TEXT follows the lossless EDIT policy even for malformed UTF-8. FINISH applies one local edit. ABANDON discards staging. SAVE or SAVE_ALL remains separate. No random-access writes.
 

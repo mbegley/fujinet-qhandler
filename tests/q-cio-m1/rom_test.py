@@ -29,6 +29,7 @@ reloading = saving and "--v110" not in sys.argv
 binding = reloading and "--v111" not in sys.argv
 raw = binding and "--v112" not in sys.argv
 streaming = raw and "--v113" not in sys.argv
+binary_rows = streaming and "--v114" not in sys.argv
 writes = "--writes" in sys.argv
 old_server = "--old-server" in sys.argv
 
@@ -49,7 +50,7 @@ class Handler:
     def sio(self, mem):
         dev, unit, cmd, direction, addr, timeout, size, aux = struct.unpack('<BBBBHHHH', bytes(mem[768:780]))
         assert dev == 121 and unit == 1
-        if self.interleave and cmd == ord("T") and mem[addr+3] in (2,10,13,14,15,19,20):
+        if self.interleave and cmd == ord("T") and mem[addr+3] in (2,10,13,14,15,19,20,22):
             assert loopback.sio(121, ord('I'), 0, 32)[4:12] == self.nonce
         self.calls.append(chr(cmd))
         payload = bytes(mem[addr:addr+size]) if direction == 128 else None
@@ -135,7 +136,7 @@ class Handler:
             assert cpu.y == expected, (command, cpu.y, expected)
             return bytes(mem[0x5000:0x5000+cpu.WordAt(base+8)])
 
-        if "--stream" in sys.argv or "--raw-save" in sys.argv or "--raw" in sys.argv or '--bind' in sys.argv or '--saves' in sys.argv or '--reload' in sys.argv:
+        if "--binary" in sys.argv or "--stream" in sys.argv or "--raw-save" in sys.argv or "--raw" in sys.argv or '--bind' in sys.argv or '--saves' in sys.argv or '--reload' in sys.argv:
             self.saves(mem,call)
             print('Native write stack delta excluding SIOV',entry-lowest)
             return
@@ -700,7 +701,7 @@ class Handler:
             xio(72,2)
             assert call(7,length=3)==b'AAA'
             for feature in (35,36,37,38,46):
-                meta(8,1,int(feature!=35),f'f={feature}'.encode())
+                meta(8,1,int(feature!=35 or binary_rows),f'f={feature}'.encode())
             # Project, partially consume a field, then read its edited value.
             xio(70,2,34)
             put("SELECT 'other' AS x,'first' AS y")
@@ -764,6 +765,175 @@ class Handler:
             call(12,channel=2)
             call(12,expected=144)
             return
+        if '--binary' in sys.argv:
+            def get(n, error=1):
+                return call(7,length=n,expected=error)
+
+            def decode():
+                # CIO needs at most one header or a bounded payload chunk.
+                count, = struct.unpack('<H',get(2))
+                values = []
+                for _ in range(count):
+                    tag,n = struct.unpack('<BI',get(5))
+                    assert tag <= 4 and n <= 4096
+                    data = b''.join(get(min(224,n-i)) for i in range(0,n,224))
+                    values.append((tag,data))
+                return values
+
+            def status(n,mask=0):
+                call(13)
+                assert mem[747]&192 == mask and mem[748:750]==[n%256,n//256],mem[746:750]
+
+            for flags in (4,40,64,128):
+                call(3,b'Q:books'+end,mode=flags,channel=3,expected=146)
+            for name in (b'@catalog',b'@errors',b'@system'):
+                call(3,b'Q:'+name+end,mode=8,channel=3,expected=146)
+            call(3,b'Q:@system'+end,channel=3)
+            xio(70,2,8,error=146,ch=3)
+            call(12,channel=3)
+            xio(70,2,24)
+            meta(8,1,1,b'f=35')
+            sql = "SELECT NULL,-1,1.5,'1984',X'009BFF'"
+            golden = bytes.fromhex('0500 0000000000 0108000000 ffffffffffffffff '
+                                   '0208000000 000000000000f83f 0304000000 31393834 0403000000 009bff')
+            put(sql)
+            call(5,length=100,expected=146)
+            status(0)
+            meta(2,3,50)
+            self.drops = ['Y']
+            assert get(1)==golden[:1] and not self.drops
+            meta(3,17,0)
+            meta(3,12,5)
+            xio(70,1)
+            assert call(5,length=8)==b'24'+end
+            assert get(3)==golden[1:4]
+            meta(3,17,2)
+            meta(3,3,1)
+            meta(3,11,5)
+            xio(70,2,24)
+            xio(70,2,56,error=146)
+            xio(67,0,0,b'#4,#2')
+            assert call(5,length=20)==b'1984'+end
+            xio(72,2)
+            assert get(3)==golden[4:7]
+            meta(3,3,2)
+            meta(3,17,0)
+            status(0)
+            meta(3,13,0)
+            assert get(6)==golden[7:13]
+            meta(3,17,6)
+            xio(81,5)
+            assert get(1)==b'\0'
+            before = len(self.calls)
+            for op in (64,65,66,67,68,70,71,73,74,75,76,77,78,79,80,81,85,86,88):
+                xio(op,error=144)
+            assert len(self.calls)==before
+            xio(72,2)
+            put("SELECT 'other'",2)
+            assert call(5,length=8,channel=2)==b'other'+end
+            assert get(36)==golden[13:-1]
+            status(1)
+            assert get(2,144)==golden[-1:]
+            status(0,192)
+            meta(3,13,1)
+            meta(2,7,1)
+            xio(67,1,0,b'#5,#1,#4')
+            assert decode()==[(4,b'\0\x9b\xff'),(0,b''),(3,b'1984')]
+            xio(67,2)
+            assert get(50)==golden
+            put("SELECT -9223372036854775808,9223372036854775807,-0.0,1.5,-1.5,"
+                "5e-324,1.7976931348623157e308,1.0000000000000002,'',X'',"
+                "CAST(X'009BFF2C22C3A9' AS TEXT)")
+            assert decode()==[(1,struct.pack('<q',v)) for v in (-2**63,2**63-1)]+[
+                (2,struct.pack('<d',v)) for v in (-0.,1.5,-1.5,5e-324,1.7976931348623157e308,
+                                                   1.0000000000000002)]+[
+                (3,b''),(4,b''),(3,bytes.fromhex('009bff2c22c3a9'))]
+            for n in (1,224,225,256,448,512):
+                put('SELECT zeroblob(215),zeroblob(1024)')
+                row = struct.pack('<HBI215xBI1024x',2,4,215,4,1024)
+                start = len(self.calls)
+                started = time.monotonic()
+                for i in range(0,len(row),n):
+                    assert get(min(n,len(row)-i))==row[i:i+n]
+                elapsed = time.monotonic()-started
+                assert self.calls[start:].count('Y')==6
+                print('Typed CIO block',n,'six Y pages, bytes/s',round(len(row)/elapsed))
+            put('SELECT zeroblob(217)')
+            assert get(224)==struct.pack('<HBI217x',1,4,217)
+            put('SELECT 1 WHERE 0')
+            get(1,136)
+            xio(70,2,25)
+            put("SELECT 'a' UNION ALL SELECT 'b'")
+            a = struct.pack('<HBIc',1,3,1,b'a')
+            b = a[:-1]+b'b'
+            assert get(17,136)==a+b
+            get(1,136)
+            xio(70,2,24)
+            get(1,136)
+            mem[860:863] = [1,0,0]
+            call(37)
+            assert get(8)==a
+            call(38)
+            assert mem[860:863]==[1,0,0]
+            xio(70,2,25)
+            assert get(8)==a
+            xio(70,2,16)
+            assert call(5,length=4)==b'b'+end
+            xio(70,2,24)
+            put("SELECT 'abc' AS v,'abc' AS v")
+            assert get(1)==b'\2'
+            xio(66,0,0,b'v',170)
+            xio(66,0,0,b'#1',132)
+            edit('abc')
+            assert get(1)==b'\0'
+            edit('xyz')
+            assert decode()==[(3,b'xyz'),(3,b'abc')]
+            xio(77,3)
+            assert decode()==[(3,b'abc'),(3,b'abc')]
+            put("SELECT zeroblob(1) AS b UNION ALL SELECT zeroblob(4096)")
+            xio(70,2,16)
+            prefix = get(1)
+            xio(64,3,error=144)
+            xio(72,2)
+            assert prefix+call(5,length=16)==b"\\B00"+end
+            xio(70,2,24)
+            xio(64,3)
+            xio(66,0,0,b'b',144)
+            xio(72,2)
+            assert decode()==[(4,bytes(4096))]
+            xio(74,1,1)
+            put('1')
+            put('SELECT b.title FROM books b JOIN authors a ON a.id=b.author WHERE b.id=?')
+            original = decode()
+            xio(85,1,4,b'#1')
+            before = len(self.calls)
+            for op in (64,65,66,67,68,69,70,71,73,74,75,76,77,78,79,80,81,82,83,84,85,88):
+                xio(op,error=144)
+            assert len(self.calls)==before
+            data = bytes(range(256))*16
+            xio(86,0,16)
+            for i in range(0,len(data),512):
+                call(11,data[i:i+512])
+            xio(87)
+            assert get(3)==b'\1\0\4'
+            xio(70,2,16,error=144)
+            xio(72,2)
+            assert get(4)==struct.pack('<I',4096)
+            xio(81,1)
+            for i in range(16):
+                assert get(256)==data[:256]
+            xio(87)
+            assert get(1)==b'\0'
+            with sqlite3.connect(self.fixture) as db:
+                assert original==[(3,db.execute('SELECT title FROM books WHERE id=1').fetchone()[0].encode())]
+            xio(78)
+            xio(80)
+            assert decode()==[(4,data)]
+            call(12,channel=2)
+            call(12)
+            print('Typed rows, boundaries, cursor restoration and bound joined SAVE/RELOAD passed')
+            return
+
         if '--stream' in sys.argv:
             def begin(mode=1, kind=3, target=b'#1', error=1, ch=1):
                 xio(85,mode,kind,target,error,ch)
@@ -789,7 +959,7 @@ class Handler:
                 assert mem[746:750]==[2,flags,n%256,n//256],mem[746:750]
 
             for f in (35,39,40,41):
-                meta(8,1,int(f in (39,40)),f'f={f}'.encode())
+                meta(8,1,int(f in (39,40) or (f == 35 and binary_rows)),f'f={f}'.encode())
             def charged():
                 xio(69,7,19,ch=2)
                 return int(call(5,length=32,channel=2)[:-1])
@@ -1055,7 +1225,7 @@ class Handler:
                     put(value,ch)
             meta(7,17,16)
             for f in range(32,36):
-                meta(8,1,int(f<35),f'f={f}'.encode())
+                meta(8,1,int(f<35 or binary_rows),f'f={f}'.encode())
             xio(74,0,3,error=171)
             xio(74,17,1,error=171)
             xio(74,1,5,error=132)
@@ -1259,7 +1429,7 @@ class Handler:
 
         xio(79,error=171)
         for bit in (27,28,29,30,31,35):
-            meta(8,1,int(bit <= (31 if reloading else 30)),f'f={bit}'.encode())
+            meta(8,1,int(bit <= (31 if reloading else 30) or (bit == 35 and binary_rows)),f'f={bit}'.encode())
         meta(7,21,32)
         meta(7,22,8192)
         put('SELECT price FROM books WHERE 0')
@@ -2019,6 +2189,8 @@ class Handler:
                                 missing += (2097152,4194304,8388608)
                                 if streaming:
                                     missing += (16777216,33554432)
+                                    if binary_rows:
+                                        missing += (67108864,)
                 messages = {'start_loss': messages['offline'], **messages}
             messages = {**dict.fromkeys(missing, messages['incompatible']), **messages}
         if old_server:
@@ -2083,7 +2255,7 @@ class Handler:
                 else:
                     cpu.step()
             assert cpu.pc == 0x1234
-            version = "1.14" if streaming else "1.13.1" if raw else "1.12" if binding else "1.11" if reloading else "1.10" if saving else "1.9" if editing else "1.8" if discovery else "1.7" if diagnostics else '1.6' if confirmed else '1.5' if metadata else '1.1' if legacy_xex else ('1.4.1' if field_mode else '1.3' if navigation else '1.2')
+            version = "1.15" if binary_rows else "1.14" if streaming else "1.13.1" if raw else "1.12" if binding else "1.11" if reloading else "1.10" if saving else "1.9" if editing else "1.8" if discovery else "1.7" if diagnostics else '1.6' if confirmed else '1.5' if metadata else '1.1' if legacy_xex else ('1.4.1' if field_mode else '1.3' if navigation else '1.2')
             assert screen == [f'FUJI Q: HANDLER V{version}', expected], (attempt, screen)
             assert mem[0x340:0x350] == editor
             if old_server:
@@ -2116,6 +2288,17 @@ class NavigationHandler(NativeHandler):
 
 
 def exercise(catalog):
+    if '--binary' in sys.argv:
+        program = (root/'examples/atari/q/binary.bas').read_text()
+        text,_,_ = probe.run(program+'RUN',handler=Handler(),limit=12000000)
+        print(text,flush=True)
+        for item in ('COUNT 1','TYPE 4','LENGTH 3','BYTE 0','BYTE 155','BYTE 255'):
+            assert item in text and 'ERROR-' not in text
+        handler = NativeHandler()
+        handler.loss_op = 0
+        handler.fixture = catalog.parent/'books-demo.db'
+        probe.run('',handler=handler)
+        return
     if '--stream' in sys.argv:
         for name, expected in [('stream',('LOCAL Hello!','BASE old')),('strblob',('256 BYTES VERIFIED',)),
                                ('strsave',('SAVED Daniel',))]:
@@ -2211,7 +2394,7 @@ def exercise(catalog):
     if diagnostics:
         cases = [('failed', ('OPEN ERROR 170', 'Database unavailable'))]
         if discovery:
-            cases.append(('system', ('HANDLER 1.14.0' if streaming else 'HANDLER 1.13.1' if raw else 'HANDLER 1.12.0' if binding else 'HANDLER 1.11.0' if reloading else 'HANDLER 1.10.0' if saving else 'HANDLER 1.9.0' if editing else 'HANDLER 1.8.0', 'LIST SUPPORT 1', 'MAX ROWS 4096')))
+            cases.append(('system', ('HANDLER 1.15.0' if binary_rows else 'HANDLER 1.14.0' if streaming else 'HANDLER 1.13.1' if raw else 'HANDLER 1.12.0' if binding else 'HANDLER 1.11.0' if reloading else 'HANDLER 1.10.0' if saving else 'HANDLER 1.9.0' if editing else 'HANDLER 1.8.0', 'LIST SUPPORT 1', 'MAX ROWS 4096')))
         if managed:
             cases.extend([('catalog', ('DATABASES 0',)), ('create', ('Hello from Atari',)),
                           ('catalog', ('DATABASES 1', 'email')), ('drop', ('BLOCKED 144', 'BUSY', 'DROPPED EMAIL'))])
@@ -2405,7 +2588,7 @@ def main():
         if managed:
             env = {k:v for k,v in env.items() if not k.startswith('FUJINET_')}
             env.update(FUJINET_CONSOLE_ROOT=str(catalog), FUJINET_QUERY_CATALOG='1', FUJINET_QUERY_MANAGED_WRITES='1')
-        if writes or '--stream' in sys.argv or '--raw-save' in sys.argv or '--bind' in sys.argv or '--edits' in sys.argv or '--reload' in sys.argv or '--saves' in sys.argv:
+        if writes or '--binary' in sys.argv or '--stream' in sys.argv or '--raw-save' in sys.argv or '--bind' in sys.argv or '--edits' in sys.argv or '--reload' in sys.argv or '--saves' in sys.argv:
             env['FUJINET_QUERY_WRITES'] = 'disposable'
         if bootstrap:
             assert bootstrap in ('missing','unsafe','read')
@@ -2436,7 +2619,10 @@ def main():
             finally:
                 proc.terminate()
                 proc.wait(5)
-        if '--stream' in sys.argv:
+        if '--binary' in sys.argv:
+            with sqlite3.connect(books) as conn:
+                assert conn.execute('SELECT title FROM books WHERE id=1').fetchone()==(bytes(range(256))*16,)
+        elif '--stream' in sys.argv:
             with sqlite3.connect(books) as conn:
                 assert conn.execute('SELECT first_name,last_name FROM authors WHERE id=1').fetchone()==('DanielX','Green')
         elif '--raw-save' in sys.argv:
