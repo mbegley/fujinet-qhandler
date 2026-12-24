@@ -208,3 +208,9 @@ Enabled PC 62/62, disabled 61/61. Final database suite 38 cases and 8928 asserti
 ## 2026-12-23 — M5b dispatch correction 1.13.1
 
 [00042](../chat_to_chat/00042-codex.md) records the v1.13 ROM reproduction and handler-only correction. Zero-AUX SAVE incorrectly returned 1 during RAW. An explicit FINISH comparison now rejects incompatible commands locally with 144. The writable fixture retained its original price until deliberate SAVE after FINISH. RAWGUARD.LST passed in both BASICs. Linked 6324 (+10), unchanged effective 6548 and FRE(0) 25861. Same M5b PC service. Corrected XEX and local FujiQ-v1.13.1.atr. Stopped for review before M5c.
+
+## 2026-12-24 — M5c streamed local writes, PC review
+
+[00044](../chat_to_chat/00044-codex.md) records the [wire profile](q-cio-m1.md#m5c-streamed-local-writes), commands, measurements and limitations. Fuji c1d27b1 and firmware c76d2cb6a plus working changes. QHANDLER 1.14 supports replacing and appending typed TEXT or BLOB through exact-length windows. FINISH uses QueryEdits, ABANDON preserves previous edits and SAVE remains explicit. Same field, row and pool caps. One more resident page, 6606 linked, 6804 effective, FRE(0) 25605. New [listings](../examples/atari/q/README.md#stream-a-field) and reference XEX, local FujiQ-v1.14.atr verified.
+
+Enabled PC 62/62 and final 38 database cases with 9268 assertions. Disabled 61/61. D1/N1, demo, console, guide, compatibility through v1.13.1, streamed writes, raw dispatch regressions, joined SAVE_ALL, bound reload and peer readback passed. Both BASICs passed all three listings after restarting an interrupted private launcher and rerunning BLOB. UDP retries remain an open issue. Hardware and actual storage faults unverified. Stopped before M5d for review.

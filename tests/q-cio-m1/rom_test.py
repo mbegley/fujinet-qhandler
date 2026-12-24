@@ -28,6 +28,7 @@ saving = editing and "--v19" not in sys.argv
 reloading = saving and "--v110" not in sys.argv
 binding = reloading and "--v111" not in sys.argv
 raw = binding and "--v112" not in sys.argv
+streaming = raw and "--v113" not in sys.argv
 writes = "--writes" in sys.argv
 old_server = "--old-server" in sys.argv
 
@@ -48,7 +49,7 @@ class Handler:
     def sio(self, mem):
         dev, unit, cmd, direction, addr, timeout, size, aux = struct.unpack('<BBBBHHHH', bytes(mem[768:780]))
         assert dev == 121 and unit == 1
-        if self.interleave and cmd == ord("T") and mem[addr+3] in (2,10,13,14,15,19):
+        if self.interleave and cmd == ord("T") and mem[addr+3] in (2,10,13,14,15,19,20):
             assert loopback.sio(121, ord('I'), 0, 32)[4:12] == self.nonce
         self.calls.append(chr(cmd))
         payload = bytes(mem[addr:addr+size]) if direction == 128 else None
@@ -134,7 +135,7 @@ class Handler:
             assert cpu.y == expected, (command, cpu.y, expected)
             return bytes(mem[0x5000:0x5000+cpu.WordAt(base+8)])
 
-        if "--raw-save" in sys.argv or "--raw" in sys.argv or '--bind' in sys.argv or '--saves' in sys.argv or '--reload' in sys.argv:
+        if "--stream" in sys.argv or "--raw-save" in sys.argv or "--raw" in sys.argv or '--bind' in sys.argv or '--saves' in sys.argv or '--reload' in sys.argv:
             self.saves(mem,call)
             print('Native write stack delta excluding SIOV',entry-lowest)
             return
@@ -762,6 +763,254 @@ class Handler:
             meta(3,13,1,ch=2)
             call(12,channel=2)
             call(12,expected=144)
+            return
+        if '--stream' in sys.argv:
+            def begin(mode=1, kind=3, target=b'#1', error=1, ch=1):
+                xio(85,mode,kind,target,error,ch)
+
+            def window(n,error=1,ch=1):
+                xio(86,n%256,n//256,error=error,ch=ch)
+
+            def send(data,ch=1):
+                window(len(data),ch=ch)
+                call(11,data,channel=ch)
+                base = 0x348+16*ch
+                assert int.from_bytes(mem[base:base+2],'little')==len(data)
+
+            def check(data,col=1,ch=1):
+                xio(81,col,ch=ch)
+                if data:
+                    assert call(7,length=len(data),channel=ch)==data
+                call(7,length=1,expected=136,channel=ch)
+                xio(87,ch=ch)
+
+            def status(n,flags=4):
+                call(13)
+                assert mem[746:750]==[2,flags,n%256,n//256],mem[746:750]
+
+            for f in (35,39,40,41):
+                meta(8,1,int(f in (39,40)),f'f={f}'.encode())
+            def charged():
+                xio(69,7,19,ch=2)
+                return int(call(5,length=32,channel=2)[:-1])
+
+            begin(error=171)
+            put("SELECT 'a,\"b' AS X,NULL AS Y,3 AS n,X'00' AS B")
+            assert call(7,length=4)==b'"a,"'
+            for name,code in [(b'',132),(b'#0',171),(b'x,y',132),(b'missing',170)]:
+                begin(target=name,error=code)
+            for name in (b'y',b'n',b'b'):
+                begin(2,target=name,error=144)
+            base = charged()
+            begin()
+            assert charged()==base+256*1024
+            window(512)
+            status(512)
+            call(11,b'a'*225)
+            status(287)
+            xio(72,2)
+            assert charged()==base
+            begin(0,error=132)
+            begin(kind=2,error=132)
+            begin(target=b'x')
+            status(0)
+            before = len(self.calls)
+            for op in (64,65,66,67,68,69,70,71,73,74,75,76,77,78,79,80,81,82,83,84,85,88):
+                for a in (0,1):
+                    xio(op,a,error=144)
+            xio(87,1,error=132)
+            xio(87,suffix=b'x',error=132)
+            xio(86,1,suffix=b'x',error=132)
+            xio(72,4,error=144)
+            call(38)
+            call(7,length=1,expected=144)
+            assert len(self.calls)==before
+            window(0,132)
+            window(65535,144)
+            window(5)
+            call(11,b'ab')
+            status(3)
+            xio(87,error=144)
+            window(1,144)
+            put("SELECT 'peer'",2)
+            assert call(5,length=10,channel=2)==b'peer'+end
+            call(11,b'cde')
+            status(0)
+            xio(72,2)
+            assert call(7,length=4)==b'"b",'
+            begin()
+            call(11,b'SELECT 1'+end,expected=144)
+            xio(87,error=144)
+            xio(72,2)
+            begin()
+            window(2)
+            call(11,b'abc',expected=144)
+            assert int.from_bytes(mem[856:858],'little')==2
+            xio(87,error=144)
+            xio(72,2)
+            begin()
+            window(9)
+            call(11,b'123')
+            xio(72,2)
+            meta(1,5,0)
+            put("SELECT 'dup' AS x,'other' AS X")
+            begin(target=b'x',error=170)
+            xio(67,1,suffix=b'#2,#1')
+            begin(target=b'#1')
+            send(b'new')
+            xio(87)
+            assert call(5,length=32)==b'other,new'+end
+            check(b'new',2)
+            xio(77,3)
+            xio(67,2)
+            put("SELECT 'abc' AS x")
+            assert call(7,length=1)==b'a'
+            begin(2)
+            xio(87)
+            assert call(7,length=1)==b'b'
+            begin()
+            send(b'abc')
+            xio(87)
+            assert call(7,length=1)==b'c'
+            begin()
+            xio(87)
+            check(b'')
+            meta(3,7,'TEXT')
+            begin(kind=4)
+            xio(87)
+            meta(3,7,'BLOB')
+            begin()
+            send(b'abc')
+            xio(87)
+            meta(1,5,0)
+            edit('dirty')
+            base = charged()
+            begin(2)
+            assert charged()==base
+            self.drops = ['T','U']
+            send(b'\xc2')
+            assert not self.drops
+            send(b'\x9b\x00\xff')
+            self.drops = ['U']
+            xio(87)
+            assert not self.drops
+            check(b'dirty\xc2\x9b\x00\xff')
+            meta(1,5,1)
+            xio(80,error=144)
+            xio(77,3)
+            check(b'abc')
+            xio(74,1,3)
+            put('future')
+            for n in (1,224,225,256,448,512,4095,4096):
+                begin()
+                before = len(self.calls)
+                send(b'a'*n)
+                cost = len(self.calls)-before
+                print('Stream PUT',n,cost,flush=True)
+                assert cost < 60
+                xio(87)
+                check(b'a'*n)
+            begin(2)
+            window(1,144)
+            xio(72,2)
+            # A failed render must leave the old dirty value and byte offset intact.
+            assert call(7,length=2)==b'aa'
+            begin(kind=4)
+            send(b'x'*4096)
+            xio(87,error=144)
+            xio(72,2)
+            meta(3,17,2)
+            check(b'a'*4096)
+            xio(77,3)
+            put('SELECT ?')
+            assert call(5,length=20)==b'future'+end
+            put("SELECT 'a' UNION ALL SELECT 'b'",2)
+            xio(70,2,3,ch=2)
+            assert call(5,length=5,channel=2)==b'a'+end
+            begin(error=171,ch=2)
+            assert call(5,length=5,channel=2)==b'b'+end
+            begin(error=171,ch=2)
+            xio(64,1,ch=2)
+            begin(ch=2)
+            send(b'local',2)
+            xio(87,ch=2)
+            xio(78,error=135,ch=2)
+            check(b'local',ch=2)
+            xio(77,3,ch=2)
+            put("SELECT 'computed'")
+            begin()
+            send(b"DELETE FROM books")
+            xio(87)
+            xio(78,error=144)
+            check(b'DELETE FROM books')
+            xio(77,3)
+            def names():
+                with sqlite3.connect(self.fixture) as db:
+                    return db.execute('SELECT first_name,last_name FROM authors WHERE id=1').fetchone()
+            assert names()==('Daniel','Brown')
+            put('BEGIN')
+            put('SELECT first_name FROM authors WHERE id=1')
+            begin(2)
+            send(b'X')
+            xio(87)
+            xio(78,error=144)
+            xio(77,3)
+            put('ROLLBACK')
+            xio(74,1,1)
+            put('1')
+            sql = ('SELECT a.first_name,a.last_name,b.id FROM books b '
+                   'JOIN authors a ON b.author=a.id WHERE a.id=? ORDER BY b.id')
+            put(sql)
+            for index in (1,2):
+                if index==2:
+                    xio(64,3)
+                edit('Green',2)
+                begin(2,target=b'first_name')
+                window(1)
+                call(11,b'X')
+                assert names()==('Daniel','Brown')
+                xio(87)
+                check(b'DanielX')
+                check(b'Green',2)
+                assert names()==('Daniel','Brown')
+            meta(1,6,2)
+            xio(79)
+            assert names()==('DanielX','Green')
+            meta(1,5,0)
+            xio(80)
+            xio(64,2)
+            check(b'DanielX')
+            check(b'Green',2)
+            # Unrecoverable response loss fences only the affected slot.
+            for ch in (3,4,5):
+                call(3,b'Q:books'+end,channel=ch,mode=2)
+                put("SELECT 'old'",ch)
+                begin(ch=ch)
+                window(225,ch=ch)
+                if ch==3:
+                    self.drops = list('TT')
+                    call(11,b'a'*225,channel=ch,expected=138)
+                else:
+                    call(11,b'a'*224,channel=ch)
+                    if ch==4:
+                        self.drops = list('UU')
+                        call(11,b'z',channel=ch,expected=138)
+                    else:
+                        call(11,b'z',channel=ch)
+                        self.drops = list('UU')
+                        xio(87,error=138,ch=ch)
+                assert not self.drops
+                call(12,expected=144,channel=ch)
+                meta(6,6,1,ch=2)
+            begin()
+            window(10)
+            call(11,b'ab')
+            call(12)
+            call(3,b'Q:books'+end,mode=2)
+            put('SELECT first_name FROM authors WHERE id=1')
+            check(b'DanielX')
+            call(12)
+            call(12,channel=2)
             return
         if '--raw-save' in sys.argv:
             def price():
@@ -1768,6 +2017,8 @@ class Handler:
                             missing += (262144,524288,1048576)
                             if raw:
                                 missing += (2097152,4194304,8388608)
+                                if streaming:
+                                    missing += (16777216,33554432)
                 messages = {'start_loss': messages['offline'], **messages}
             messages = {**dict.fromkeys(missing, messages['incompatible']), **messages}
         if old_server:
@@ -1832,7 +2083,7 @@ class Handler:
                 else:
                     cpu.step()
             assert cpu.pc == 0x1234
-            version = "1.13.1" if raw else "1.12" if binding else "1.11" if reloading else "1.10" if saving else "1.9" if editing else "1.8" if discovery else "1.7" if diagnostics else '1.6' if confirmed else '1.5' if metadata else '1.1' if legacy_xex else ('1.4.1' if field_mode else '1.3' if navigation else '1.2')
+            version = "1.14" if streaming else "1.13.1" if raw else "1.12" if binding else "1.11" if reloading else "1.10" if saving else "1.9" if editing else "1.8" if discovery else "1.7" if diagnostics else '1.6' if confirmed else '1.5' if metadata else '1.1' if legacy_xex else ('1.4.1' if field_mode else '1.3' if navigation else '1.2')
             assert screen == [f'FUJI Q: HANDLER V{version}', expected], (attempt, screen)
             assert mem[0x340:0x350] == editor
             if old_server:
@@ -1865,6 +2116,19 @@ class NavigationHandler(NativeHandler):
 
 
 def exercise(catalog):
+    if '--stream' in sys.argv:
+        for name, expected in [('stream',('LOCAL Hello!','BASE old')),('strblob',('256 BYTES VERIFIED',)),
+                               ('strsave',('SAVED Daniel',))]:
+            handler = Handler()
+            program = (root/f'examples/atari/q/{name}.bas').read_text()
+            text,_,_ = probe.run(program+'RUN',handler=handler,limit=12000000)
+            print(text, ''.join(handler.calls),flush=True)
+            assert all(item in text for item in expected) and 'ERROR-' not in text
+        handler = NativeHandler()
+        handler.loss_op = 0
+        handler.fixture = catalog.parent/'books-demo.db'
+        probe.run('',handler=handler)
+        return
     if '--raw-save' in sys.argv:
         handler = NativeHandler()
         handler.loss_op = 0
@@ -1947,7 +2211,7 @@ def exercise(catalog):
     if diagnostics:
         cases = [('failed', ('OPEN ERROR 170', 'Database unavailable'))]
         if discovery:
-            cases.append(('system', ('HANDLER 1.13.1' if raw else 'HANDLER 1.12.0' if binding else 'HANDLER 1.11.0' if reloading else 'HANDLER 1.10.0' if saving else 'HANDLER 1.9.0' if editing else 'HANDLER 1.8.0', 'LIST SUPPORT 1', 'MAX ROWS 4096')))
+            cases.append(('system', ('HANDLER 1.14.0' if streaming else 'HANDLER 1.13.1' if raw else 'HANDLER 1.12.0' if binding else 'HANDLER 1.11.0' if reloading else 'HANDLER 1.10.0' if saving else 'HANDLER 1.9.0' if editing else 'HANDLER 1.8.0', 'LIST SUPPORT 1', 'MAX ROWS 4096')))
         if managed:
             cases.extend([('catalog', ('DATABASES 0',)), ('create', ('Hello from Atari',)),
                           ('catalog', ('DATABASES 1', 'email')), ('drop', ('BLOCKED 144', 'BUSY', 'DROPPED EMAIL'))])
@@ -2141,7 +2405,7 @@ def main():
         if managed:
             env = {k:v for k,v in env.items() if not k.startswith('FUJINET_')}
             env.update(FUJINET_CONSOLE_ROOT=str(catalog), FUJINET_QUERY_CATALOG='1', FUJINET_QUERY_MANAGED_WRITES='1')
-        if writes or '--raw-save' in sys.argv or '--bind' in sys.argv or '--edits' in sys.argv or '--reload' in sys.argv or '--saves' in sys.argv:
+        if writes or '--stream' in sys.argv or '--raw-save' in sys.argv or '--bind' in sys.argv or '--edits' in sys.argv or '--reload' in sys.argv or '--saves' in sys.argv:
             env['FUJINET_QUERY_WRITES'] = 'disposable'
         if bootstrap:
             assert bootstrap in ('missing','unsafe','read')
@@ -2172,7 +2436,10 @@ def main():
             finally:
                 proc.terminate()
                 proc.wait(5)
-        if '--raw-save' in sys.argv:
+        if '--stream' in sys.argv:
+            with sqlite3.connect(books) as conn:
+                assert conn.execute('SELECT first_name,last_name FROM authors WHERE id=1').fetchone()==('DanielX','Green')
+        elif '--raw-save' in sys.argv:
             with sqlite3.connect(books) as conn:
                 assert conn.execute('SELECT price FROM books WHERE id=1').fetchone()==(12.5,)
         elif '--bind' in sys.argv:

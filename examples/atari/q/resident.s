@@ -9,7 +9,7 @@ DCB = $300
 vectors:
     .word open-1, close-1, get-1, put-1, status-1, special-1
     jmp warm
-    .byte "FUJIQ",$1e  ; installer signature, independent of wire version
+    .byte "FUJIQ",$1f  ; installer signature, independent of wire version
 install:
     stx slot
     lda DOSINI
@@ -218,7 +218,7 @@ named:
     ldx namelen
     inx
     inx
-    lda #Q_OPEN_RAW
+    lda #Q_OPEN_STREAM
     jsr request
     jmi return
     lda reply+33
@@ -361,6 +361,9 @@ dispatch:
     jeq controlcmd
     ldx active
     ldy parked,x
+    cpy #26
+    jeq writeCommand
+    cpy #0
     jne busy
     cmp #Q_POINT
     jeq point
@@ -384,7 +387,72 @@ dispatch:
     jcc selection
     cmp #Q_RAW
     jeq inspect
+    cmp #Q_STREAMWRITE
+    jeq selection
     jmp unsupported
+; State 26 shares the length counter with binary BIND. Only CONTROL 2,
+; NOTE, WRITECHUNK and FINISH are allowed through SPECIAL.
+writeCommand:
+    ldy poison
+    jne busy
+    ldy parked+1,x
+    jne busy
+    ldy parked+2,x
+    jne busy
+    cmp #Q_WRITECHUNK
+    beq writeWindow
+    cmp #Q_FINISH
+    jne busy
+    lda $2a
+    ora $2b
+    jne invalid
+    jsr prefix
+    cmp #155
+    jne invalid
+    ldx #0
+    stx cursor
+    lda #Q_FINISH
+    jsr request
+    jmi failed
+    lda #0
+    sta staged
+    sta staged+1
+    jmp editReply
+writeWindow:
+    jsr prefix
+    cmp #155
+    jne invalid
+    lda $2a
+    sta frame+32
+    lda $2b
+    sta frame+33
+    ora $2a
+    jeq invalid
+    lda #0
+    sta cursor
+    ldx #2
+    lda #Q_WRITECHUNK
+    jsr request
+    jmi return
+    ldx active
+    lda $2a
+    sta parked+1,x
+    lda $2b
+    sta parked+2,x
+    jmp ok
+writeStarted:
+    ldx active
+    lda #26
+    sta parked,x
+    lda #0
+    sta parked+1,x
+    sta parked+2,x
+    lda reply+20
+    sta staged
+    lda reply+21
+    sta staged+1
+    jmp ok
+
 ; Preserve the original publication separately so META can still use park.
 rawStart:
     ldx active
@@ -1043,6 +1111,8 @@ selection:
     ora poison
     jne busy
     lda $22
+    cmp #Q_STREAMWRITE
+    beq requireSelection
     cmp #Q_FIELD
     beq arguments
     cmp #Q_EDIT
@@ -1078,6 +1148,8 @@ needrow:
 path:
     jsr prefix
     ldx $22
+    cpx #Q_STREAMWRITE
+    beq inline
     cpx #Q_SAVE
     bcc :+
     cmp #155
@@ -1200,6 +1272,8 @@ commitlist:
     sta frame+33
     sta frame+34
 :   lda selector
+    cmp #Q_STREAMWRITE
+    beq :+
     cmp #Q_SAVE
     bcc :+
     ldx #4
@@ -1222,6 +1296,8 @@ commitlist:
     rts
 :
     lda selector
+    cmp #Q_STREAMWRITE
+    jeq writeStarted
     cmp #Q_EDIT
     jcs editReply
     cmp #Q_FIELD
@@ -1350,6 +1426,11 @@ flush:
     ldy active
     lda parked,y
     beq sqlpart
+    cmp #26
+    bne :+
+    lda #Q_STREAM_PART
+    bne sendPart
+:
     cmp #20
     bcc :+
     lda #Q_BIND_PART
@@ -1384,7 +1465,13 @@ failed:
     tya
     rts
 binary:
-    cmp #25
+    cmp #26
+    bne :+
+    lda parked+1,x
+    ora parked+2,x
+    jeq bad
+    bne payload
+:   cmp #25
     beq payload
     inc parked,x
     cmp #21
@@ -1449,7 +1536,13 @@ checkBlock:
 sendValue:
     ldx active
     lda parked,x
-    cmp #20
+    cmp #26
+    bne :+
+    ldx buffered
+    jsr flush
+    jmi failed
+    jmp written
+:   cmp #20
     lda #Q_VALUE
     bcc :+
     lda #Q_BIND_FINAL
@@ -1829,7 +1922,17 @@ status:
     ldx active
     lda parked+11,x
     sta DVSTAT
-    lda streamop
+    lda parked,x
+    cmp #26
+    bne :+
+    lda flags
+    and #46
+    sta DVSTAT+1
+    lda parked+2,x
+    sta DVSTAT+3
+    lda parked+1,x
+    jmp reportCount
+:   lda streamop
     cmp #Q_RAW
     bne standardStatus
     lda flags
@@ -1983,6 +2086,10 @@ start:
     lda reply+15
     cmp #255
     jne unsupported
+    lda reply+16
+    and #Q_REQUIRED_HIGH
+    cmp #Q_REQUIRED_HIGH
+    jne unsupported
     lda #Q_VERSION
     sta identity
     lda #8
@@ -1995,9 +2102,8 @@ start:
     dex
     bpl :-
     inc frame+34
-    lda #13
+    lda #14
     sta frame+36
-    inc frame+38
     lda #Q_START
     ldx #8
     jsr request

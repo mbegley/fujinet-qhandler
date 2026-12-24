@@ -1,4 +1,4 @@
-# Q: M1 through M5b • PC profile • wire 2.0
+# Q: M1 through M5c • PC profile • wire 2.0
 
 2026-12-23. This page fixes the implemented subset of the [allocation draft](q-cio-m0-abi.md). [M0 decisions](../chat_to_chat/00013-chatgpt.md) govern future work. [Boot, BASIC example and rebuild](../examples/atari/q/README.md).
 
@@ -8,12 +8,31 @@ The loader reports installation or failure through CIO channel 0 and restores it
 
 ## Host surface
 
-Handler v1.13.1 maps IOCB n directly to transport slot n. Leave occupied IOCBs alone, including the editor on #0. Q: and Q1: are equivalent. Fold only ASCII A–Z in the logical name, then validate `[a-z][a-z0-9_]{0,15}`. The books alias requires FUJINET_CONSOLE_DB. The optional archive alias requires an additional absolute path in FUJINET_QUERY_ARCHIVE_DB. Preserve path spelling. No default, fallback, host paths in requests or implicit creation. Managed names require explicit operator configuration. A matching managed filename ignoring ASCII case blocks that alias at OPEN. Only mode 12 and flags 0–3, 16–19, 32–35 or 48–51. Mask 32 selects field text. Bit 0 enables sequential reads. Bit 1 forces read-only. Read-only unless confirmed OPEN and the server both permit writes. Commands 3, 5, 7, 9, 11, 12, 13, POINT 37, NOTE 38, NAV 64, selectors 65–68, META 69, CONFIG 70, GUARD 71, BIND 74, EDIT 75, EDITFIELDS 76, REVERT 77, SAVE 78, SAVE_ALL 79, RELOAD 80, raw operations 81–84 and 87, and SPECIAL 72 with AUX 2,0 or 4,0 and empty Q: or Q1: suffix. Other approved allocations remain reserved.
+Handler v1.14 maps IOCB n directly to transport slot n. Leave occupied IOCBs alone, including the editor on #0. Q: and Q1: are equivalent. Fold only ASCII A–Z in the logical name, then validate `[a-z][a-z0-9_]{0,15}`. The books alias requires FUJINET_CONSOLE_DB. The optional archive alias requires an additional absolute path in FUJINET_QUERY_ARCHIVE_DB. Preserve path spelling. No default, fallback, host paths in requests or implicit creation. Managed names require explicit operator configuration. A matching managed filename ignoring ASCII case blocks that alias at OPEN. Only mode 12 and flags 0–3, 16–19, 32–35 or 48–51. Mask 32 selects field text. Bit 0 enables sequential reads. Bit 1 forces read-only. Read-only unless confirmed OPEN and the server both permit writes. Commands 3, 5, 7, 9, 11, 12, 13, POINT 37, NOTE 38, NAV 64, selectors 65–68, META 69, CONFIG 70, GUARD 71, BIND 74, EDIT 75, EDITFIELDS 76, REVERT 77, SAVE 78, SAVE_ALL 79, RELOAD 80, raw reads 81–84, streamed edits 85–86, FINISH 87, and SPECIAL 72 with AUX 2,0 or 4,0 and empty Q: or Q1: suffix. Other approved allocations remain reserved.
 
 The complete materialized result stays on the worker. A nonempty result first selects row 1. Successful SELECT replaces it and resets the delivered position. Failed SQL retains the preceding row and offset. Explicit exhaustion gives boundary 144. Empty result gives sticky EOF 136. T15 supports SQL parameters. The tested CSV escaping and numeric formats follow the allocation draft. GET and INPUT share the byte position. ATASCII $9B completes SQL or a staged list or value and terminates each returned row. Use CONTROL ABANDON to discard a partial or poisoned upload. The handler owns cursor advancement, so a replayed page never consumes anything on the peripheral.
 
 DVSTAT reports SQL state in v1.5 and last terminal request state in earlier versions, local flags and prepared unread bytes. In this subset bits 6 and 7 latch together at row completion. Before the first GET the handler has no prepared bytes. A call to STATUS may report zero without EOF. The final-page bit is distinct from consumption. On SQL failure the old result flags remain usable. The 2.0 channel accepts a new operation after synchronous completion. No async observation contract is advertised.
 
+
+## M5c streamed local writes
+
+[Programs and recovery](../examples/atari/q/README.md#stream-a-field) · [Review](../chat_to_chat/00044-codex.md). The 1.14.0 installer requires H bytes 12–15 all FF and byte 16 masked with 3 equal to 3. H bits 32 and 33 cover replace and append. START payload 00 00 01 00 0E 00 00 00. T20 opts into the T19 features plus logical IDs 39 and 40. Wire 2.0, service 1.0.0 and previous profiles remain compatible. No new SIO command.
+
+|T operation|Frame body and validation|
+|---|---|
+|20 OPEN|Same flags, NUL and logical name as T19. No increase in write authority.|
+|68 then 85 STREAMWRITE|Stage selector text under T68 as for EDIT. T85 has header offset zero and six bytes, u32le current row, u8 mode (1 replace, 2 append), u8 type (3 TEXT, 4 BLOB). Validate position and resolve exactly one full-result list entry. The handler also checks the explicit selection latch before sending. U+20 returns initial byte offset, zero or effective length.|
+|86 WRITECHUNK|u16le nonzero W. Require previous window complete and cumulative offset + W ≤ 4096.|
+|21 STREAM_PART|1–224 literal bytes, at most remaining W. Exact exhaustion completes that window. No separate end marker.|
+|87 FINISH|Empty. Require complete windows. Apply one typed EDIT. U+34 = 1 republishes ordinary Y at byte zero, 0 retains prior publication and delivered cursor. In RAW read mode T87 keeps its T19 release semantics.|
+|9 ABANDON|Empty, zero offset. Discard the entire pending transfer only. CLOSE also discards prior unsaved edits.|
+
+T86, T21 and write T87 use the cumulative decoded length in the header offset, including any initial append bytes. U+20 tracks accepted bytes while staging. Session, slot, generation, ordered T sequence and the active operation identify the pinned snapshot, target and sole current window. No competing operation can replace the snapshot. Use the existing exact last-request replay. A gap or excess payload poisons the stage. Repeated loss or an identity mismatch fences the IOCB. No K for staging or FINISH. Existing SQL, SAVE, SAVE_ALL and RELOAD confirmation rules continue unchanged.
+
+Handler state 26 reuses the BIND counter, staged offset and one shared frame. STATUS 746 preserves SQL state. Byte 747 retains masks 2/4/8/32, clears 1/16/64/128. Bytes 748–749 report how many more bytes the caller must supply. The worker has no byte-delivery inference from STATUS. NOTE retains the logical row. CHECKCLOSE returns 144. GET, META, navigation, binding and SQL are blocked. Treat an interrupted or poisoned transfer as incomplete until ABANDON or CLOSE. Full chunks remain private even across IOCB frame eviction.
+
+QueryEdits holds one typed value (3-byte header plus up to 4096 data bytes) inside its existing 256 KiB per active or dirty channel allowance. Staged input, source copy, candidate, full and projected rendering, overlay copies and replay fit the reserved 128 KiB scratch portion. A dirty channel pays the edit reservation once. Existing provenance, binding and separate RAW charges still apply. A raw pin cannot overlap a streamed edit on one IOCB. Existing 8192-byte row, 4096 rows, 1 MiB candidate, 2 MiB Q pool and 6 MiB combined limits remain. TEXT preserves all bytes under the existing EDIT/BIND policy. A character may span windows and malformed sequences survive. FINISH validates framing, storage type, length and renderability without Unicode normalization.
 
 ## M5b pinned raw reads
 
@@ -214,7 +233,7 @@ Available on v1.8 ordinary, catalog and @system channels using the regular seven
 |13|Retained edit charge in v1.9, unsupported 146 in v1.8|
 |14|FILE backing policy for ordinary snapshots, unknown on @system|
 |15,16|4096 bytes SQL and 4096 bytes selector list|
-|17|16 with T15 or T19, otherwise unsupported 146|
+|17|16 with T15, T19 or T20, otherwise unsupported 146|
 |18,19|2097152 Q admission bytes and current Q charge including metadata, offsets and payload|
 |20|Eight channels including special endpoints|
 |21,22|One diagnostic per domain, 128 bytes of engine message storage including terminator. Fixed summaries and encoded CSV are separate.|
@@ -238,9 +257,10 @@ The replacement candidate is limited to 1 MiB with old snapshots still charged. 
 |31|RELOAD and SQL provenance (v1.11)|
 |32–34|Ordinal BIND, named SQL parameters and BLOB input (v1.12)|
 |36–38,46|Raw read, seek/tell, logical chunks, raw UTF-8 (v1.13)|
+|39,40|Streamed replacement and append (v1.14)|
 |44,45,47|Indexed diagnostics, resource reporting, block I/O|
 
-Logical IDs are distinct from H bits. RETURNING, typed rows, streamed writes and async remain unsupported. The discovery endpoints do not expose host configuration or filesystem paths.
+Logical IDs are distinct from H bits. RETURNING, typed rows and async remain unsupported. The discovery endpoints do not expose host configuration or filesystem paths.
 
 ## M3b diagnostics
 
@@ -430,6 +450,8 @@ Atari SIO $79 unit 1, little-endian. No changes to v0/v1. Discovery H reads 32 b
 |$20000000|Raw reads including UTF-8|v1.13|
 |$40000000|Seek and tell|v1.13|
 |$80000000|Chunk reads|v1.13|
+|$100000000|Streamed replacement|v1.14|
+|$200000000|Streamed append|v1.14|
 
 T writes one complete operation per frame, AUX = DBYT = 32..256. Common header offsets follow.
 

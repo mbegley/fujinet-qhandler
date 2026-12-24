@@ -16,8 +16,8 @@ codes.update(Q_DEVICE=121, Q_VERSION=2, Q_START=1, Q_OPEN=2, Q_CLOSE=3, Q_EXECUT
              Q_COLUMN_WRITABLE=16, Q_COLUMN_OFFSET=17, Q_COLUMN_WRITE_ERROR=18, Q_SAVED_COUNT=6,
              Q_CAP_RELOAD=0x2000000, Q_RESULT_RELOADABLE=10, Q_RESULT_SQL=12, Q_EXECUTION_SQL=10,
              Q_CAP_BIND=0x4000000, Q_CAP_NAMES=0x8000000, Q_CAP_BLOB=0x10000000,
-             Q_OPEN_RAW=19, Q_OPEN_BIND=15, Q_BIND_PART=16, Q_BIND_FINAL=17, Q_CLEAR_BINDS=18,
-             Q_REQUIRED_CAPS=0xffffffff, Q_EXECUTION=4, Q_DIAGNOSTIC=5, Q_FAILED_OPEN=9,
+             Q_OPEN_STREAM=20, Q_STREAM_PART=21, Q_OPEN_RAW=19, Q_OPEN_BIND=15, Q_BIND_PART=16, Q_BIND_FINAL=17, Q_CLEAR_BINDS=18,
+             Q_REQUIRED_CAPS=0xffffffff, Q_REQUIRED_HIGH=3, Q_EXECUTION=4, Q_DIAGNOSTIC=5, Q_FAILED_OPEN=9,
              Q_POSITION=7, Q_APPEND=8, Q_ABANDON=9, Q_OPEN_CONFIRMED=10, Q_OPEN_SAVE=13, Q_OPEN_RELOAD=14, Q_READONLY=2, Q_PAGE=224,
              Q_POINT=37, Q_NOTE=38, Q_POINT_RADIX=32768, Q_POINT_MAX=8388607,
              Q_NAV_ABSOLUTE=6, Q_NAV_MAX=16777215, Q_ABANDON_TRANSFER=2)
@@ -43,7 +43,7 @@ labels = {line.split()[2]: int(line.split()[1], 16)
           for line in (out/'resident.lbl').read_text().splitlines()}
 assert labels['.vectors'] == 0x4000 and labels['.install'] == 0x4015
 pages = (len(image)+255)//256
-assert pages <= 25
+assert pages <= 27
 (out/'reloc.inc').write_text(f'PAGES = {pages}\nSIZE = {len(image)}\n')
 (out/'payload.inc').write_text(
     ''.join('.byte '+','.join(map(str,image[i:i+32]))+'\n' for i in range(0,len(image),32))+
