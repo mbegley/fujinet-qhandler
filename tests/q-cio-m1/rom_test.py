@@ -13,6 +13,9 @@ sys.path[:0] = [str(root/'tests/q-cio-m0'), str(root/'examples/atari')]
 import loopback
 import probe
 
+if '--cancel' in sys.argv and '--async' not in sys.argv:
+    sys.argv.append('--async')
+
 legacy_xex = "--legacy" in sys.argv
 navigation = not legacy_xex and "--v12" not in sys.argv
 field_mode = navigation and "--v13" not in sys.argv
@@ -34,6 +37,7 @@ capacity = next((limits for option,limits in [
     ('--capacity',(32768,32)), ('--low',(3,3)), ('--default-capacity',(4096,16))
 ] if option in sys.argv), None)
 asynchronous = binary_rows and "--v115" not in sys.argv
+cancellation = asynchronous and "--v116" not in sys.argv
 writes = "--writes" in sys.argv
 old_server = "--old-server" in sys.argv
 
@@ -50,11 +54,13 @@ class Handler:
         self.loss_status = 138
         self.stale = None
         self.stale_status = False
+        self.bad_cancel = None
+        self.submitted = {}
 
     def sio(self, mem):
         dev, unit, cmd, direction, addr, timeout, size, aux = struct.unpack('<BBBBHHHH', bytes(mem[768:780]))
         assert dev == 121 and unit == 1
-        if self.interleave and cmd == ord("T") and mem[addr+3] in (2,10,13,14,15,19,20,22,23):
+        if self.interleave and cmd == ord("T") and mem[addr+3] in (2,10,13,14,15,19,20,22,23,24):
             assert loopback.sio(121, ord('I'), 0, 32)[4:12] == self.nonce
         self.calls.append(chr(cmd))
         if cmd == ord('U') and getattr(self, 'gate', False):
@@ -64,6 +70,10 @@ class Handler:
         payload = bytes(mem[addr:addr+size]) if direction == 128 else None
         if payload and cmd == ord('T') and payload[3] == 4:
             self.gated = payload[:20]
+            self.submitted[payload[2]] = self.gated
+        if payload and cmd == ord('K') and payload[30] == 2:
+            assert size == aux == 32
+            assert payload == self.submitted[payload[2]] + bytes(10) + bytes([2,0])
         # Leave a short inter-command gap on the local UDP hub.
         time.sleep(.002)
         reply = loopback.sio(dev, cmd, aux, size, payload)
@@ -72,6 +82,13 @@ class Handler:
             self.drops.pop(0)
             mem[771] = self.loss_status
             return self.loss_status
+        if self.bad_cancel and cmd == ord('U') and reply[30]!=1:
+            index,value = self.bad_cancel
+            self.bad_cancel = None
+            reply = bytearray(reply)
+            reply[30:36] = [4,5,0,4,0,0]
+            reply[60] = 3
+            reply[index] = value
         if self.stale_status and cmd == ord('U'):
             reply = bytearray(reply)
             reply[16] ^= 1
@@ -591,6 +608,147 @@ class Handler:
             meta(8,1,1,b'f=41')
             meta(8,1,1,b'f=42')
             xio(70,2,6,ch=2)
+            if '--cancel' in sys.argv:
+                meta(8,1,1,b'f=43')
+                start = len(self.calls)
+                xio(72,1)
+                xio(72,1,1,error=132)
+                xio(72,1,suffix=b'x',error=132)
+                assert len(self.calls) == start
+                put("SELECT 'keep'")
+                xio(73)
+                assert call(7,length=1) == b'k'
+                # A locked peer holds the serialized worker until both submissions and K2.
+                for flags,observe in [(4,'status'), (4,'wait'), (20,'wait')]:
+                    xio(70,2,flags)
+                    xio(74,1,1)
+                    put('1')
+                    with sqlite3.connect(self.fixture) as lock:
+                        lock.execute('BEGIN EXCLUSIVE')
+                        put('SELECT count(*) FROM books',2)
+                        put('UPDATE books SET price=price+1 WHERE id=?')
+                        start = len(self.calls)
+                        t0 = time.perf_counter()
+                        xio(72,1)
+                        t1 = time.perf_counter()
+                        assert self.calls[start:] == ['K']
+                        self.drops = list('KK')
+                        xio(72,1,error=138)
+                        xio(72,1)
+                        assert self.calls[start:] == list('KKKK')
+                        xio(71,1,error=144)
+                    xio(73,ch=2)
+                    assert call(5,length=8,channel=2) == b'100'+end
+                    call(7,length=1,expected=144)
+                    if observe=='wait':
+                        xio(73,error=1 if flags & 16 else 144)
+                    call(13)
+                    assert mem[746] == 4,mem[746:750]
+                    print('Cancel receipt / observation ms',round((t1-t0)*1000,2),
+                          round((time.perf_counter()-t0)*1000,2))
+                    start = len(self.calls)
+                    xio(72,1)
+                    xio(73)
+                    assert len(self.calls)==start
+                    call(13)
+                    assert mem[746]==4
+                    for prop,want in [(7,3),(1,0),(2,r'\N'),(3,r'\N'),(4,0),(6,r'\N'),
+                                      (10,'UPDATE books SET price=price+1 WHERE id=?')]:
+                        meta(4,prop,want)
+                    for prop,want in [(1,'CANCELLED'),(2,144),(4,r'\N'),(5,r'\N')]:
+                        meta(5,prop,want,b'd=2')
+                    meta(6,4,0)
+                assert call(5,length=8)==b'eep'+end
+                xio(70,2,4)
+                put('SELECT 1')
+                # Read U directly to force completion before the handler sends K2.
+                for _ in range(100):
+                    if loopback.sio(121,ord('U'),1,64)[30]!=1:
+                        break
+                else:
+                    raise AssertionError('No terminal U')
+                self.drops=['K']
+                self.loss_status=128
+                xio(72,1,error=128)
+                self.drops=['U']
+                xio(73,error=128)
+                self.loss_status=138
+                xio(72,1)
+                xio(73)
+                assert call(5,length=8)==b'1'+end
+                call(11,b'SELECT ')
+                xio(72,1,error=144)
+                xio(72,2)
+                put("SELECT title FROM books WHERE id=1")
+                xio(73)
+                for action in (74,75,81,85,69):
+                    if action == 85:
+                        xio(85,1,4,b'#1')
+                    elif action == 69:
+                        xio(69,4,7)
+                    else:
+                        xio(action,1,3 if action==74 else 0)
+                    start = len(self.calls)
+                    xio(72,1,error=144)
+                    assert len(self.calls)==start
+                    xio(72,2)
+                # Retain the projection and exact
+                # delivered byte across eviction, dirty edits and a future binding.
+                for flags in (5,12,36):
+                    xio(70,2,flags)
+                    xio(74,1,1)
+                    put('1')
+                    origin = 'SELECT id,title FROM books WHERE id=?'
+                    put(origin)
+                    xio(73)
+                    xio(67,1,suffix=b'#2')
+                    edit('held')
+                    row = b'\x01\x00\x03\x04\0\0\0held' if flags & 8 else b'held'+end
+                    assert call(7,length=2)==row[:2]
+                    xio(74,1,1)
+                    put('2')
+                    with sqlite3.connect(self.fixture) as lock:
+                        lock.execute('BEGIN EXCLUSIVE')
+                        put('SELECT count(*) FROM books',2)
+                        put('SELECT title FROM books WHERE id=?')
+                        xio(72,1)
+                    xio(73,ch=2)
+                    call(13)
+                    assert mem[746]==4 and mem[747]&8,mem[746:750]
+                    meta(1,12,origin)
+                    assert call(7,length=len(row)-2)==row[2:]
+                    xio(77,3)
+                    xio(80)
+                    xio(70,2,4)
+                    assert b'Da Vinci' in call(5,length=80)
+                # SQLite cannot finish this read until we release the file lock.
+                with sqlite3.connect(self.fixture) as lock:
+                    lock.execute('BEGIN EXCLUSIVE')
+                    put('SELECT price FROM books WHERE id=1')
+                    call(13)
+                    assert mem[746]==1
+                    start = len(self.calls)
+                    t0 = time.perf_counter()
+                    xio(72,1)
+                    t1 = time.perf_counter()
+                xio(73,error=144)
+                print('Busy read receipt / WAIT ms',round((t1-t0)*1000,2),
+                      round((time.perf_counter()-t0)*1000,2),''.join(self.calls[start:]))
+                meta(4,7,3)
+                for mode in (0,4):
+                    call(3,b'Q:books'+end,channel=3,mode=mode)
+                    if not mode:
+                        xio(72,1,ch=3,error=146)
+                    else:
+                        put('BEGIN',3)
+                        xio(73,ch=3)
+                        put('UPDATE books SET price=price+1 WHERE id=1',3)
+                        xio(73,ch=3)
+                        put('SELECT bad FROM books',3)
+                        start=len(self.calls)
+                    call(12,channel=3)
+                    if mode:
+                        assert self.calls[start:][:2]==['K','U']
             # Hold SQLite independently of the bus. Observe both slots before release.
             with sqlite3.connect(self.fixture) as lock:
                 lock.execute('BEGIN EXCLUSIVE')
@@ -728,8 +886,28 @@ class Handler:
                     xio(73,ch=ch,error=144 if self.stale_status else 138)
                 meta(4,7,4,ch=ch)
                 call(12,channel=ch,expected=144)
+            if '--cancel' in sys.argv:
+                for ch,damage in [(6,(34,1)),(7,(60,2))]:
+                    call(3,b'Q:books'+end,channel=ch,mode=4)
+                    put('SELECT 1',ch)
+                    self.bad_cancel = damage
+                    start = len(self.calls)
+                    xio(73,ch=ch,error=144)
+                    assert 'K' not in self.calls[start:]
+                    meta(4,7,4,ch=ch)
+                    call(12,channel=ch,expected=144)
             put('SELECT 1')
-            call(12)
+            if '--cancel' in sys.argv:
+                self.drops = ['K']
+                self.loss_status = 128
+                start = len(self.calls)
+                call(12,expected=128)
+                assert self.calls[start:]==['K']
+                self.loss_status = 138
+                put('SELECT 1',2)
+                self.drops = list('KK')
+            else:
+                call(12)
             call(12,channel=2)
             print('Async SIO calls',len(self.calls))
             return
@@ -1234,7 +1412,7 @@ class Handler:
                 assert mem[746:750]==[2,flags,n%256,n//256],mem[746:750]
 
             for f in (35,39,40,41):
-                meta(8,1,int(f in (39,40) or (asynchronous and f in (41,42)) or (f == 35 and binary_rows)),f'f={f}'.encode())
+                meta(8,1,int(f in (39,40) or (cancellation and f == 43) or (asynchronous and f in (41,42)) or (f == 35 and binary_rows)),f'f={f}'.encode())
             def charged():
                 xio(69,7,19,ch=2)
                 return int(call(5,length=32,channel=2)[:-1])
@@ -2468,6 +2646,8 @@ class Handler:
                                         missing += (67108864,)
                                         if asynchronous:
                                             missing += (134217728,268435456)
+                                            if cancellation:
+                                                missing += (536870912,)
                 messages = {'start_loss': messages['offline'], **messages}
             messages = {**dict.fromkeys(missing, messages['incompatible']), **messages}
         if old_server:
@@ -2532,7 +2712,7 @@ class Handler:
                 else:
                     cpu.step()
             assert cpu.pc == 0x1234
-            version = "1.16" if asynchronous else "1.15" if binary_rows else "1.14" if streaming else "1.13.1" if raw else "1.12" if binding else "1.11" if reloading else "1.10" if saving else "1.9" if editing else "1.8" if discovery else "1.7" if diagnostics else '1.6' if confirmed else '1.5' if metadata else '1.1' if legacy_xex else ('1.4.1' if field_mode else '1.3' if navigation else '1.2')
+            version = "1.17" if cancellation else "1.16" if asynchronous else "1.15" if binary_rows else "1.14" if streaming else "1.13.1" if raw else "1.12" if binding else "1.11" if reloading else "1.10" if saving else "1.9" if editing else "1.8" if discovery else "1.7" if diagnostics else '1.6' if confirmed else '1.5' if metadata else '1.1' if legacy_xex else ('1.4.1' if field_mode else '1.3' if navigation else '1.2')
             assert screen == [f'FUJI Q: HANDLER V{version}', expected], (attempt, screen)
             assert mem[0x340:0x350] == editor
             if old_server:
@@ -2572,6 +2752,42 @@ def exercise(catalog, pid):
         probe.run('',handler=handler)
         return
     if '--async' in sys.argv:
+        if '--cancel' in sys.argv:
+            program = (root/'examples/atari/q/cancel.bas').read_text()
+            text,_,_ = probe.run(program+'RUN',handler=Handler(),limit=12000000)
+            print(text,flush=True)
+            assert 'CANCELLED' in text or 'COMPLETED 100' in text
+            assert 'ERROR' not in text
+            # Hold SQLite only between submission and K2, leaving CIO and
+            # BASIC's TRAP handler on their normal paths.
+            class LockedRead(Handler):
+                def sio(self, mem):
+                    op = mem[770]
+                    address = mem[772]+256*mem[773]
+                    if op == ord('T') and mem[address+3] == 4:
+                        lock.execute('BEGIN EXCLUSIVE')
+                    status = super().sio(mem)
+                    if op == ord("U"):
+                        # The ROM probe has no vertical blank interrupt to advance RTCLOK.
+                        mem[20] = (mem[20]+1) % 256
+                    if op == ord('K') and mem[address+30] == 2:
+                        lock.rollback()
+                    return status
+            program = '''10 OPEN #1,12,4,"Q:BOOKS"
+20 PRINT #1;"SELECT PRICE FROM BOOKS WHERE ID=1"
+30 XIO 72,#1,1,0,"Q:"
+40 TRAP 100
+50 XIO 73,#1,0,0,"Q:"
+60 PRINT "NO TRAP":END
+100 E=PEEK(195):TRAP 40000
+110 STATUS #1,S:A=PEEK(746)
+120 PRINT "TRAP ";E;" STATE ";A
+130 CLOSE #1:END
+RUN'''
+            with sqlite3.connect(catalog.parent/'books-demo.db') as lock:
+                text,_,_ = probe.run(program,handler=LockedRead(),limit=12000000)
+            print(text,flush=True)
+            assert 'TRAP 144 STATE 4' in text
         program = (root/'examples/atari/q/async.bas').read_text()
         text,_,_ = probe.run(program+'RUN',handler=Handler(),limit=12000000)
         print(text,flush=True)
@@ -2688,7 +2904,7 @@ def exercise(catalog, pid):
     if diagnostics:
         cases = [('failed', ('OPEN ERROR 170', 'Database unavailable'))]
         if discovery:
-            cases.append(('system', ('HANDLER 1.16.0' if asynchronous else 'HANDLER 1.15.0' if binary_rows else 'HANDLER 1.14.0' if streaming else 'HANDLER 1.13.1' if raw else 'HANDLER 1.12.0' if binding else 'HANDLER 1.11.0' if reloading else 'HANDLER 1.10.0' if saving else 'HANDLER 1.9.0' if editing else 'HANDLER 1.8.0', 'LIST SUPPORT 1', 'MAX ROWS 32768' if binary_rows and '--wide-server' in sys.argv else 'MAX ROWS 4096')))
+            cases.append(('system', ('HANDLER 1.17.0' if cancellation else 'HANDLER 1.16.0' if asynchronous else 'HANDLER 1.15.0' if binary_rows else 'HANDLER 1.14.0' if streaming else 'HANDLER 1.13.1' if raw else 'HANDLER 1.12.0' if binding else 'HANDLER 1.11.0' if reloading else 'HANDLER 1.10.0' if saving else 'HANDLER 1.9.0' if editing else 'HANDLER 1.8.0', 'LIST SUPPORT 1', 'MAX ROWS 32768' if binary_rows and '--wide-server' in sys.argv else 'MAX ROWS 4096')))
         if managed:
             cases.extend([('catalog', ('DATABASES 0',)), ('create', ('Hello from Atari',)),
                           ('catalog', ('DATABASES 1', 'email')), ('drop', ('BLOCKED 144', 'BUSY', 'DROPPED EMAIL'))])

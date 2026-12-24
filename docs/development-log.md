@@ -234,3 +234,11 @@ Fuji main a12c4970fa53aed984aad3f38b0484f9469adf19, personal firmware fuji-devel
 ## 2026-12-24 — M6a PC review
 
 Mike approved 28 resident pages. [00053](../chat_to_chat/00053-codex.md) records the source heads, build commands, lock test, retries and limits. QHANDLER v1.16 implements async direct SQL, STATUS observation, local WAIT 73 and confirmed results on read-only and writable channels. Linked 7165, reserved 7168. Both BASICs ran ASYNC.LST. CTest OFF 61/61, ON 62/62. Stop before M6b.
+
+## 2026-12-24 — M6b resident budget
+
+Mike approved one more page, raising the QHANDLER build limit to 29 pages (7424 bytes). After setting CC65_HOME, `python3 qhandler/build.py OUTPUT` reproduced v1.16 byte for byte (7165 linked, 28 pages reserved). A scratch copy padded by 259 bytes linked with 1184 fixups and a 10293-byte loader including payload, within the $6000–$9FFF staging area. One further byte triggered the guard. This checks capacity only. M6b cancellation still needs implementation and measurement.
+
+## 2026-12-24 — M6b cooperative cancellation on Atari PC
+
+[00055](../chat_to_chat/00055-codex.md) records base heads, commands, timings, hashes and retries. QHANDLER v1.17 T24 adds CONTROL 1, K2, confirmed cancellation and cancel-before-drain CLOSE. Worker tests distinguished a preserved transaction before step, rollback on SQLite interruption and a late stop after commit. 7282 linked, 7424 reserved, 7572 effective with DOS alignment. PC Channel remained 1032 bytes. CTest ON 62/62 and OFF 61/61. Rev C trapped 144 with state 4 under a controlled lock. Both isolated Altirra boots ran CANCEL.LST and completed the count first. Intermittent NetSIO failures passed on retry and remain open. Await review before M6c.

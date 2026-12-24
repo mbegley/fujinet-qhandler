@@ -9,7 +9,7 @@ DCB = $300
 vectors:
     .word open-1, close-1, get-1, put-1, status-1, special-1
     jmp warm
-    .byte "FUJIQ",$21  ; installer signature, independent of wire version
+    .byte "FUJIQ",$22  ; installer signature, independent of wire version
 install:
     stx slot
     lda DOSINI
@@ -218,7 +218,7 @@ named:
     ldx namelen
     inx
     inx
-    lda #Q_OPEN_ASYNC
+    lda #Q_OPEN_CANCEL
     jsr request
     jmi return
     lda reply+33
@@ -271,6 +271,9 @@ close:
     ldx active
     lda parked+11,x
     bpl :+
+    jsr cancelPending
+    cpy #128
+    beq return
     lda #0
     sta $2a
     sta $2b
@@ -362,6 +365,12 @@ dispatch:
     ldx active
     cmp #Q_WAIT
     jeq waitCommand
+    cmp #Q_CONTROL
+    bne :+
+    ldy $2a
+    cpy #1
+    jeq cancelCommand
+:
     ldy parked+11,x
     jmi busy
     ldy parked+12,x
@@ -1631,12 +1640,8 @@ receipt:
     bpl synchronous
     and #$7f
     sta parked+11,x
-    ldx #19
-:   lda identity,x
-    sta frame,x
-    dex
-    bpl :-
-    bmi confirm
+    jsr restoreIdentity
+    jmp confirm
 synchronous:
     lda mode
     and #2
@@ -1645,16 +1650,8 @@ confirm:
     ; K confirms this exact terminal request, including failures.
     tya
     pha
-    lda #0
-    ldx #11
-:   sta frame+20,x
-    dex
-    bpl :-
-    inc frame+30
-    ldx #32
-    ldy #32
-    lda #'K'
-    jsr frameio
+    lda #1
+    jsr sendK
     jmi confirmLost
     pla
     tay
@@ -1987,6 +1984,29 @@ eof:
     ldy #136
     rts
 
+restoreIdentity:
+    ldx #19
+:   lda identity,x
+    sta frame,x
+    dex
+    bpl :-
+    rts
+cancelPending:
+    jsr restoreIdentity
+    lda #2
+sendK:
+    sta frame+30
+    lda #0
+    sta frame+31
+    ldx #9
+:   sta frame+20,x
+    dex
+    bpl :-
+    ldx #32
+    ldy #32
+    lda #'K'
+    jmp frameio
+
 observe:
     ; Success requires outcome 1 and no error. A refusal has outcome 0.
     lda reply+30
@@ -1995,15 +2015,38 @@ observe:
     lda reply+31
     jne badOutcome
     beq checked
+:   cmp #4
+    bne :+
+    lda reply+31
+    cmp #5
+    jne badOutcome
+    lda reply+32
+    and #$d1          ; no local cursor flags or CAN_CLOSE before K1
+    ora reply+34
+    ora reply+35
+    jne badOutcome
+    lda reply+33
+    cmp mode
+    jne badOutcome
+    ldy #144
+    jmp applyReply
 :   cmp #3
     jne badOutcome
     lda reply+31
+    jeq badOutcome
+    cmp #5
     jeq badOutcome
 checked:
     lda reply+30
     jsr terminal
     jmp applyReply
 
+cancelCommand:
+    lda $2b
+    jne invalid
+    lda mode
+    and #4
+    jeq unsupported
 waitCommand:
     lda parked,x
     ora staged
@@ -2020,6 +2063,9 @@ waitCommand:
     ldx active
     lda parked+11,x
     jpl ok
+    lda $22
+    cmp #Q_CONTROL
+    jeq cancelPending
 waitStart:
     lda $2a
     sta dest
@@ -2300,7 +2346,7 @@ start:
     dex
     bpl :-
     inc frame+34
-    lda #16
+    lda #17
     sta frame+36
     lda #Q_START
     ldx #8

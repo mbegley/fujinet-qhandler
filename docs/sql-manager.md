@@ -6,7 +6,7 @@ Use the Atari keyboard to query a SQLite database on FujiNet-PC, browse the resu
 
 The [Q service capacity settings](../qhandler/README.md#choose-pc-result-limits) leave SQL Manager at 4096 rows, 16 columns and a 4 MiB aggregate spool limit.
 
-For byte-exact TEXT and BLOB access from BASIC, see the separate Q: examples for [typed binary rows](../qhandler/README.md#read-typed-rows), [raw reads](../qhandler/README.md#read-raw-fields) and [streamed edits](../qhandler/README.md#stream-a-field). SQL Manager continues to use its direct SIO protocol.
+For byte-exact TEXT and BLOB access from BASIC, see the separate Q: examples for [typed binary rows](../qhandler/README.md#read-typed-rows), [raw reads](../qhandler/README.md#read-raw-fields) and [streamed edits](../qhandler/README.md#stream-a-field). For BASIC programs with pending async SQL see [Q: CANCEL and WAIT](../qhandler/README.md#cancel-pending-sql). SQL Manager continues to use ESC and its direct SIO protocol.
 
 ## Start the manager
 
