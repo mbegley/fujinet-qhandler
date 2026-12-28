@@ -294,3 +294,7 @@ Two candidate core runs matched the pinned reference and each other. Current and
 [00067](../chat_to_chat/00067-codex.md) records the 27-page 1.17.1 candidate and independent comparisons. Reused all 24 RAW padding bytes for globals. Shared validation and operation tails plus short branches saved 151 code bytes. The static table broke even and was dropped. Kept the installer. DOS MEMLO 14336 and BASIC FRE 25358 on all four HELLO profiles. Only one byte of slack remains.
 
 Two complete matrix passes and the additional eight-slot and relocation probes passed. Both writable Altirra runs stored 12.5 and both native clients passed. No firmware changes. [M8d proposals](q-cio-offload.md) await review.
+
+## 2026-12-28 — M8d profile and selector experiments
+
+[ADR 0004](adr/0004-rolling-query-profiles.md) records rolling experimental pairs and the separate regression contracts. [00069](../chat_to_chat/00069-codex.md) records two clean passes on retained M8c and [sizing probes](q-m8d.md). Profile alone saved six linked bytes. Short selector framing saved one exchange but cost 29 bytes. Combined size exceeded 27 pages. Wire 2.0 remains canonical. Live loss testing confirmed accepted START replaces the previous session before U. A separate decision is required on when activation and rollback occur. No firmware changes or new release.

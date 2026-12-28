@@ -1,0 +1,66 @@
+--- a/resident.s
++++ b/resident.s
+@@ -1283,8 +1283,17 @@
+ commitlist:
+     ldx buffered
+-    beq :+
++    beq makeDescriptor
++    cpx #219
++    bcs flushList
++    lda selector
++    cmp #Q_FIELDNAME
++    beq makeDescriptor
++    cmp #Q_FIELDS
++    beq makeDescriptor
++flushList:
+     jsr flush
+     jmi failed
+-:   lda #0
++makeDescriptor:
++    lda #0
+     sta staged
+     sta staged+1
+@@ -1292,11 +1301,13 @@
+     ldx active
+     sta parked,x
+-    ldx #2
+-:   lda record,x
++    ldx buffered
++    sta buffered
++    sta frame+35,x
++    lda record
+     sta frame+32,x
+-    dex
+-    bpl :-
+-    lda #0
+-    sta frame+35
++    lda record+1
++    sta frame+33,x
++    lda record+2
++    sta frame+34,x
+     lda selector
+     cmp #Q_REVERT
+@@ -1305,6 +1316,6 @@
+     and #$82
+     beq :+
+-    ldx active
+-    lda parked+13,x
++    ldy active
++    lda parked+13,y
+     beq :+
+     lda #0
+@@ -1320,8 +1331,11 @@
+     jmp mutation
+ :   lda argument
+-    sta frame+36
++    sta frame+36,x
+     lda argument+1
+-    sta frame+37
+-    ldx #6
++    sta frame+37,x
++    txa
++    clc
++    adc #6
++    tax
+     lda selector
+     jsr request

@@ -1,0 +1,199 @@
+--- a/build.py
++++ b/build.py
+@@ -10,5 +10,5 @@
+ names = 'NAV FIELD FIELDNAME FIELDS SELECT_LIST META CONFIG GUARD CONTROL WAIT BIND EDIT EDITFIELDS REVERT SAVE SAVE_ALL RELOAD RAW READCHUNK SEEK TELL STREAMWRITE WRITECHUNK FINISH'
+ codes = {f'Q_{name}': i for i, name in enumerate(names.split(), 64)}
+-codes.update(Q_DEVICE=121, Q_VERSION=2, Q_START=1, Q_OPEN=2, Q_CLOSE=3, Q_EXECUTE=4,
++codes.update(Q_DEVICE=121, Q_VERSION=3, Q_START=1, Q_OPEN=2, Q_CLOSE=3, Q_EXECUTE=4,
+              Q_NONTRAP=16, Q_CAP_DIAGNOSTICS=1024, Q_CAP_NONTRAP=2048, Q_CAP_FAILED_OPEN=4096,
+              Q_CAP_MANAGED=8192, Q_CAP_CATALOG=16384, Q_CAP_SYSTEM=32768, Q_OPEN_DISCOVERY=192, Q_VALUE_PART=11, Q_VALUE=12,
+@@ -45,5 +45,5 @@
+ pages = (len(image)+255)//256
+ assert pages <= 29
+-(out/'reloc.inc').write_text(f'PAGES = {pages}\nSIZE = {len(image)}\n')
++(out/'reloc.inc').write_text(f'PAGES = {pages}\nSIZE = {len(image)}\nREPLY = {labels[".reply"]-0x4000}\n')
+ (out/'payload.inc').write_text(
+     ''.join('.byte '+','.join(map(str,image[i:i+32]))+'\n' for i in range(0,len(image),32))+
+--- a/resident.s
++++ b/resident.s
+@@ -14,9 +14,9 @@
+ DVSTAT = $2ea
+ DCB = $300
+-.export install, warm, vectors, storage, endcode
++.export reply, install, warm, vectors, storage, endcode
+ vectors:
+     .word open-1, close-1, get-1, put-1, status-1, special-1
+     jmp warm
+-    .byte "FUJIQ",$23  ; installer signature, independent of wire version
++    .byte "FUJIQ",$24  ; installer signature, independent of wire version
+ install:
+     stx slot
+@@ -2273,4 +2273,6 @@
+     rts
+
++acceptHeader: .byte "QD",3,0,1,32,1,0
++startBody: .word 1,1,18,0
+ incompatible:
+     jmp unsupported
+@@ -2292,55 +2294,34 @@
+     lda #'H'
+     ldx #32
+-    ldy #0
++    ldy #1
+     jsr readreply
+     jmi finish
+-    lda reply
+-    cmp #'Q'
++    ldx #7
++:   lda reply,x
++    cmp acceptHeader,x
+     bne incompatible
+-    lda reply+1
+-    cmp #'D'
++    lda reply+8,x
++    sta identity+4,x
++    lda startBody,x
++    sta frame+32,x
++    dex
++    bpl :-
++    ldx #15
++    lda #0
++:   ora reply+16,x
++    dex
++    bpl :-
++    cmp #0
+     bne incompatible
+-    lda reply+2
+-    cmp #Q_VERSION
+-    bne incompatible
+-    lda reply+20
+-    cmp #8
+-    bcc incompatible
+-    lda reply+23
++    ldx #7
++:   ora identity+4,x
++    dex
++    bpl :-
++    cmp #0
+     beq incompatible
+-    lda reply+30
+-    ora reply+31
+-    bne incompatible
+-    lda reply+12
+-    cmp #255
+-    bne incompatible
+-    lda reply+13
+-    cmp #255
+-    bne incompatible
+-    lda reply+14
+-    cmp #255
+-    bne incompatible
+-    lda reply+15
+-    cmp #255
+-    bne incompatible
+-    lda reply+16
+-    and #Q_REQUIRED_HIGH
+-    cmp #Q_REQUIRED_HIGH
+-    bne incompatible
+     lda #Q_VERSION
+     sta identity
+     lda #8
+     sta identity+2
+-    ldx #7
+-:   lda reply+4,x
+-    sta identity+4,x
+-    lda #0
+-    sta frame+32,x
+-    dex
+-    bpl :-
+-    inc frame+34
+-    lda #17
+-    sta frame+36
+-    inc frame+38
+     lda #Q_START
+     ldx #8
+@@ -2348,11 +2329,24 @@
+     bmi finish
+     ldx #7
++    lda #0
++:   ora reply+4,x
++    dex
++    bpl :-
++    cmp #0
++    jeq lost
++    ldy #0
++    ldx #7
+ :   lda identity+4,x
+     cmp reply+48,x
+     jne lost
+     lda reply+4,x
+-    sta identity+4,x
++    cmp identity+4,x
++    beq :+
++    iny
++:   sta identity+4,x
+     dex
+-    bpl :-
++    bpl :--
++    cpy #0
++    jeq lost
+     lda #0
+     sta identity+2
+--- a/loader.s
++++ b/loader.s
+@@ -92,6 +92,36 @@
+     ldx #offline-messages
+     cpy #146
+-    bne report
++    jne report
++    ; Copy only an exact refusal envelope into transient editor storage.
++    lda enter+2
++    clc
++    adc #>REPLY
++    sta loadReply+2
++    ldy #31
++loadReply:
++    lda $ff00+<REPLY,y
++    sta scratch,y
++    dey
++    bpl loadReply
++    ldx #15
++:   lda scratch,x
++    cmp refused,x
++    bne unknown
++    dex
++    bpl :-
++    ldx #15
++:   lda scratch+16,x
++    cmp #32
++    bcc unknown
++    cmp #127
++    bcs unknown
++    dex
++    bpl :-
++    ldx #reason-messages
++    bne diagnosed
++unknown:
+     ldx #incompatible-messages
++diagnosed:
++    ldy #146
+     bne report
+ installed:
+@@ -161,10 +191,15 @@
+ result: .byte 0
+ message: .byte 0
+-messages: .byte "FUJI Q: HANDLER V1.17.1",155
++messages: .byte "FUJI Q: HANDLER V1.18.0",155
+ success: .byte "Q: INSTALLED",155
+ present: .byte "Q: ALREADY INSTALLED",155
+-offline: .byte "ERROR: NO DATABASE SERVICE ON $79",155
++offline: .byte "ERROR: Q SERVICE UNAVAILABLE",155
+ incompatible: .byte "ERROR: INCOMPATIBLE SERVICE ON $79",155
+ unavailable: .byte "ERROR: CHECK DOS, MEMORY OR Q: SLOT",155
++scratch: .res 16
++reason: .res 16
++    .byte 155
++refused: .byte "QD",3,0,1,32,0,1
++    .res 8,0
+ index: .byte 0
+ payload:

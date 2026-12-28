@@ -104,7 +104,7 @@ After the Q feature milestones, follow [00029 section 8](../chat_to_chat/00029-c
 2. **M8b.** Optimize for correctness and safety first, then smaller effective resident RAM. Modest CPU increases are acceptable for meaningful savings. Measure MEMLO and FRE(0), code, data, per-slot and temporary buffers, stack, SIO counts, latency and per-byte cycles separately from one-time costs. Investigate duplication, shared routines and moving initialization or appropriate work out of resident memory. Avoid unsafe zero page assumptions, hidden stack costs, extra SIO, incidental protocol changes and costly hot loops.
    - First assembly pass accepted. 7086 linked bytes now fit in 28 pages. [Evidence and proposals](../chat_to_chat/00065-codex.md).
 3. **M8c.** Review resident data and installer partitioning, preserving warm recovery. [Second page recovered](../chat_to_chat/00067-codex.md) with 6911 linked bytes. Awaiting review.
-4. **M8d.** Consider negotiated service offloads with explicit old/new peer compatibility and wire tests.
+4. **M8d.** Apply [paired rolling profiles](adr/0004-rolling-query-profiles.md). Preserve CIO and independent database effects, retain historical matched test pairs and specify new packet assertions separately. [Measurements and transition design](q-m8d.md).
 5. **M8e.** Review further consolidation. Any feature removal requires Mike's approval.
 6. **M8f.** Full reference-to-final differential and release verification. Keep performance separate from functional equality. Run the frozen comparisons throughout.
 

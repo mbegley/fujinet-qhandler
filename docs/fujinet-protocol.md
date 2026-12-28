@@ -91,3 +91,7 @@ See the [console walkthrough and limits](sql-manager.md) and [development log](d
 ## Atari Q: v2.0 PC service
 
 [Q: M1–M5d1 wire contract](q-cio-m1.md) defines the independent H/T/U/Y/K family on $79. The direct demo and SQL Manager retain their original envelopes. [Handler installation and BASIC example](../qhandler/README.md).
+
+## Experimental Q profiles
+
+[ADR 0004](adr/0004-rolling-query-profiles.md) supersedes earlier expectations of indefinite compatibility between experimental wire peers. Keep a single client implementation and a service-checked profile on every session establishment. Incompatible startup must leave no registration or new session. See [M8d analysis](q-m8d.md) for the proposed envelope and activation boundary. Existing Q remains wire 2.0. The console exchange above is independent.

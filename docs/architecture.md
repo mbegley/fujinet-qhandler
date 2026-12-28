@@ -31,3 +31,7 @@ VS Code invokes the CLI for build and launch. Investigate Altirra automation and
 
 ## Risks and validation
 Measure firmware RAM/PSRAM, flash, SD I/O, transaction durability and SIO latency. Verify SQLite port compatibility and concurrent workload behavior. Keep hardware-specific code isolated and validate abstractions on a second platform. No feasibility tests have yet been performed.
+
+## Experimental database clients
+
+[ADR 0004](adr/0004-rolling-query-profiles.md) governs Q profile matching, failure handling and matched rollback. The portable service owns logical operations. Each native adapter owns its local calling convention and accounts for delivered bytes independently from prefetched data.
