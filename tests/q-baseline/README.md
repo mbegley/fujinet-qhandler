@@ -64,3 +64,24 @@ entry. The original hashes verify those choices. Only provenance fields changed.
 Run the core tier from the staged src tree with ref/assets and the pinned ON
 dist. Compare two fresh outputs with staged core.json. Keep this tree separate
 from candidates and use freshly built amber labels for current console tests.
+
+## Additional M8c checks
+
+Keep windows.py outside the frozen core. In each of two new working directories
+with a sibling dist containing the pinned enabled PC build, copy the respective
+QHANDLER.XEX (staged M8a then candidate). With py65 and examples/atari on
+PYTHONPATH, run from each directory using absolute paths.
+
+```sh
+python3 "$FUJI/tests/q-baseline/windows.py" "$ASSETS/ATARIBAS.ROM" "$ASSETS/ATARIXL.ROM"
+python3 "$FUJI/tests/q-baseline/windows.py" --compare "$REFERENCE" "$CANDIDATE"
+```
+
+Run the comparison once both captures exist. The test temporarily lends IOCB 0
+to Q after installation, restores the editor, and validates unchanged books
+through rom_test. For relocation run from Fuji with each corresponding image
+and page count (29, 28, 27) using the same reference exchange.
+
+```sh
+python3 tests/q-cio-m1/install_bounds.py "$IMAGE" "$REFERENCE_CORE/paths/wire.jsonl" "$PAGES"
+```

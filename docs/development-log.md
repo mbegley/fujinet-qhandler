@@ -288,3 +288,9 @@ Clean Fuji e5ea21f98c970e46ab857fcdb8db54fe50e7a320, firmware ac4adc79a2b9425bc8
 [00065](../chat_to_chat/00065-codex.md) records commands, artifacts, rejected branch placements, loader boundary observations, regression times and the shell exit anomaly. Short branches and shared exits cut 250 bytes with no data or protocol change. Code 6149, data 937, total 7086, 28 pages with 82 free. DOS cost 7316 including alignment. At 48 and 64 KiB MEMLO fell to 14592 and BASIC FRE rose to 25102. Cold boot the compact 1.17.1 disk to replace the old same-signature image.
 
 Two candidate core runs matched the pinned reference and each other. Current and legacy sweeps, enabled/disabled tests, M0, process recovery, amber console and guide passed. Zero failures across 12000 mixed control commands. 40 KiB and Altirra BASIC HELLO passed. No hardware claims. Firmware stayed clean at ac4adc79. [Next-step inventory](q-cio-offload.md) only, pending review.
+
+## 2026-12-28 — M8c second page recovered
+
+[00067](../chat_to_chat/00067-codex.md) records the 27-page 1.17.1 candidate and independent comparisons. Reused all 24 RAW padding bytes for globals. Shared validation and operation tails plus short branches saved 151 code bytes. The static table broke even and was dropped. Kept the installer. DOS MEMLO 14336 and BASIC FRE 25358 on all four HELLO profiles. Only one byte of slack remains.
+
+Two complete matrix passes and the additional eight-slot and relocation probes passed. Both writable Altirra runs stored 12.5 and both native clients passed. No firmware changes. [M8d proposals](q-cio-offload.md) await review.

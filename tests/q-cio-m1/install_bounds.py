@@ -10,12 +10,12 @@ from py65.devices.mpu6502 import MPU
 def exercise(image, packets, bottom, pages, fits):
     cpu = MPU()
     m = cpu.memory
-    m[12:14] = [0, 9]
-    m[0x900] = 0x60  # Stand-in previous DOSINI.
+    m[12:14] = [0, 6]
+    m[0x600:0x604] = [0xee, 4, 6, 0x60]  # INC $0604 then RTS.
     m[0x2e5:0x2e9] = struct.pack('<HH', 0x9c20, bottom)
     m[0x340:0x350] = range(16)
     m[0x300:0x30c] = range(12)
-    m[0x1000:0x6000] = [0xa5]*0x5000
+    m[0x700:0x6000] = [0xa5]*0x5900
     start = (bottom+255) & ~255
     top = start + 256*pages
     trace = iter(packets)
@@ -23,9 +23,9 @@ def exercise(image, packets, bottom, pages, fits):
     def invoke(pc):
         sp = cpu.sp
         cpu.pc = pc
-        cpu.stPushWord(0x1233)
+        cpu.stPushWord(0x60f)
         for _ in range(200000):
-            if cpu.pc == 0x1234:
+            if cpu.pc == 0x610:
                 assert cpu.sp == sp
                 assert m[0x340:0x350] == list(range(16))
                 assert m[0x300:0x30c] == list(range(12))
@@ -68,18 +68,26 @@ def exercise(image, packets, bottom, pages, fits):
         if attempt:
             assert m[start:top] == resident and cpu.WordAt(12) == hook
         if not fits:
-            assert m[0x1000:0x6000] == [0xa5]*0x5000
-            assert cpu.WordAt(12)==0x900 and cpu.WordAt(0x2e7)==bottom
+            assert m[0x700:0x6000] == [0xa5]*0x5900
+            assert cpu.WordAt(12)==0x600 and cpu.WordAt(0x2e7)==bottom
             assert 81 not in m[0x31a:0x33b:3]
             return
         assert next(trace,None) is None
-        assert m[0x1000:start] == [0xa5]*(start-0x1000)
+        assert m[0x700:start] == [0xa5]*(start-0x700)
         assert m[top:0x6000] == [0xa5]*(0x6000-top)
         assert cpu.WordAt(0x2e7)==top and cpu.WordAt(0x31b)==start
         assert start <= cpu.WordAt(12) < top
+    # Staging has been reused. Warm must chain and leave a foreign Q alone.
+    m[0x6000:0xa000] = [0]*0x4000
+    m[0x31a:0x31d] = [81, 1, 6]
+    m[0x2e7:0x2e9] = struct.pack('<H',bottom)
+    invoke(hook)
+    assert m[0x604] == 1 and cpu.WordAt(12) == hook
+    assert cpu.WordAt(0x2e7) == bottom and cpu.WordAt(0x31b) == 0x601
     m[0x31a:0x31d] = [0]*3
     m[0x2e7:0x2e9] = struct.pack('<H',bottom)
     invoke(cpu.WordAt(12))
+    assert m[0x604] == 2 and cpu.WordAt(12) == hook
     assert m[0x31a:0x33b:3].count(81)==1 and cpu.WordAt(0x31b)==start
     assert cpu.WordAt(0x2e7)==top
 
@@ -90,6 +98,6 @@ if __name__ == '__main__':
     packets = [event for event in events if event[0]=='install']
     pages = int(sys.argv[3])
     last = 0x5f00-pages*256
-    for base in (0x1c6c,last-1,last,last+1,last+256):
+    for base in (*range(0x700,last,256),0x1c6c,last-1,last,last+1,last+256):
         exercise(image,packets,base,pages,base<=last)
         print(hex(base),'fits' if base<=last else 'refused')

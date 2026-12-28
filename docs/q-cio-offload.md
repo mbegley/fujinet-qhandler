@@ -1,15 +1,29 @@
-# Q handler size opportunities after the 28-page build
+# Q handler size opportunities after M8c
+
+[Measurements](../chat_to_chat/00067-codex.md) and [state ledger](q-cio-state.md) supersede the initial M8b estimates below. From 6911 linked bytes the next page requires 255 bytes saved. Reaching 4096 requires 2815, almost 47% of the remaining code if data stays fixed. No measured route to that size yet. The 24 bytes of row padding and 151 bytes of shared code and branches are already spent. Assume zero further data savings. Retain recovery and publication ownership.
+
+## M8d recommendation for review only
+
+1. Dispatch $0308 and selection $0997–0B59. Static vector routing saved zero. A short selector could replace roughly 90–140 bytes of list preparation with 60–100 bytes of framing and negotiation only if the old path could disappear. Long lists still need staging. Expect growth with both routes. First measure traffic and linked size in an isolated read-only NAME/FIELDS prototype, stopping if it adds resident pages or calls. With one byte of slack even modest growth matters. Prefer a paper packet comparison first.
+2. NAV $073D–0890. Keep local decimal overflow, zero, range and delivered position checks and shared POINT and sequential logic. Even replacing 70–110 bytes of relative arithmetic with 50–90 bytes of encoding and target verification risks extra wire errors on invalid movement. Defer.
+3. Inspect $0891–0993 and report $126D–12F8. At publication the service could supply invariant result and mode bits. Budget 50–90 bytes removed against 40–70 for merging local delivery, EOF, failed-slot and latch state. No change to metadata formatting already in QueryText. Retain suffix compaction at the 255-byte path boundary. Negotiation costs shared across candidates must be charged once. These estimates cannot justify another page.
+
+For the first experiment propose one capability advertised in H and explicitly selected at START, before mutations. In QueryProtocol pass a bounded logical row, action, arguments and selector bytes to existing worker projection handling. Keep text formatting in QueryText. A six-byte descriptor leaves 218 bytes in T. Infer length from the validated payload. Retain T68 staging for longer or explicitly staged input. Compare one T/U with today's append and commit pairs. Never add an inquiry. Keep CIO prefix, printable-byte, count, EOL, permission and state checks on Atari.
+
+Old clients retain original packets on both services. Without the negotiated bit use the existing path on compatible peers. Incompatible peers must fail before START and disabled peers leave no registration. Both new peers must preserve original wire digests outside the opt-in. Separately assert capability rejection, exact opcode, lengths, descriptor order, payload, identity, sequence, reply and calls at 0, 1, 217, 218, 219, 224 and maximum legal suffix, plus long staged lists. Test malformed and busy cases with no new traffic, retry, loss between parts, cancellation, stale publication, eviction, restore and independent unchanged SQLite contents. Reject changes to any CIO result, diagnostic or recovery outcome. No service or wire changes implemented.
+
+## Historical M8b estimates
 
 Design inventory for [M8b](../chat_to_chat/00064-chatgpt.md). No protocol or service changes approved. Addresses are offsets from vectors in the compact 1.17.1 listing. Spans include shared callees and are **not** additive savings. Net ranges below are engineering estimates before prototypes. They subtract rough local replacement costs, without claiming a page until a linked image crosses 6912. Current linked size is 7086. The gap is 174 bytes.
 
-## First investigate local state and startup
+### First investigate local state and startup
 
 1. Trace live ranges in [resident.s](../qhandler/resident.s) at save, loadctx, park, rawStart, restoreRow and restoreIdentity. Eight slots use 32 context, 16 parked and 16 RAW bytes each. The staging owner and temporary metadata reply can overlap a parked ordinary row, and RAW can have its own temporary reply. Window and unread already alias RAW storage. Do not combine these simply because the frame is shared. A one-byte reduction across slots is eight gross bytes. Removing four per slot yields 32 before any extra indexing. The power-of-two strides make a smaller array potentially more expensive. First map every offset by state including malformed and lost replies. Test poisoned writes, binary lengths, cross-slot eviction, partial RAW, failed OPEN diagnostics and reset before considering changes.
 2. install to register spans only 26 bytes. register is also reached by warm. The 204-byte start-to-request span includes capability checks, fresh challenge and recovery after reset. These cannot simply disappear after first install. Test whether moving cold setup to [loader.s](../qhandler/loader.s) actually reduces rounded residency after accounting for relocated hooks, staging and failure unwind. Retain the DOSINI chain and live IOCB 0. No reliance on the discarded image, spare application RAM, extra zero page or ROM banking.
 
 Even optimistic local savings here may not return a second page. Keep the frozen comparison alongside resource measurements.
 
-## Ranked service candidates
+### Ranked service candidates
 
 Firmware locations below are relative to lib/database at ac4adc79. Prefer QueryProtocol and QueryText with transport-neutral inputs. Keep SIO framing in the Atari adapter. Reuse the worker and bounded channel state. No additional generic bus dispatch or SQLite work in interrupt paths.
 
