@@ -9,7 +9,7 @@ out = Path(sys.argv[1]).resolve()
 out.mkdir(parents=True, exist_ok=True)
 names = 'NAV FIELD FIELDNAME FIELDS SELECT_LIST META CONFIG GUARD CONTROL WAIT BIND EDIT EDITFIELDS REVERT SAVE SAVE_ALL RELOAD RAW READCHUNK SEEK TELL STREAMWRITE WRITECHUNK FINISH'
 codes = {f'Q_{name}': i for i, name in enumerate(names.split(), 64)}
-codes.update(Q_DEVICE=121, Q_VERSION=2, Q_START=1, Q_OPEN=2, Q_CLOSE=3, Q_EXECUTE=4,
+codes.update(Q_DEVICE=121, Q_VERSION=3, Q_START=1, Q_OPEN=2, Q_CLOSE=3, Q_EXECUTE=4,
              Q_NONTRAP=16, Q_CAP_DIAGNOSTICS=1024, Q_CAP_NONTRAP=2048, Q_CAP_FAILED_OPEN=4096,
              Q_CAP_MANAGED=8192, Q_CAP_CATALOG=16384, Q_CAP_SYSTEM=32768, Q_OPEN_DISCOVERY=192, Q_VALUE_PART=11, Q_VALUE=12,
              Q_CAP_SAVE=0x200000, Q_CAP_JOIN_SAVE=0x400000, Q_CAP_MIXED_SAVE=0x800000, Q_CAP_SAVE_META=0x1000000,
@@ -44,7 +44,7 @@ labels = {line.split()[2]: int(line.split()[1], 16)
 assert labels['.vectors'] == 0x4000 and labels['.install'] == 0x4015
 pages = (len(image)+255)//256
 assert pages <= 29
-(out/'reloc.inc').write_text(f'PAGES = {pages}\nSIZE = {len(image)}\n')
+(out/'reloc.inc').write_text(f'PAGES = {pages}\nSIZE = {len(image)}\nREPLY = {labels[".reply"]-0x4000}\n')
 (out/'payload.inc').write_text(
     ''.join('.byte '+','.join(map(str,image[i:i+32]))+'\n' for i in range(0,len(image),32))+
     'fixups:\n'+''.join(f'.word payload+{i}\n' for i in fixups)+'.word 0\n')

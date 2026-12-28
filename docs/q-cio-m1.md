@@ -1,4 +1,16 @@
-# Q: M1 through M6c • PC profile • wire 2.0
+# Q profile 1 • PC wire 3.0 • handler 1.18.0
+
+[Candidate results](../chat_to_chat/00071-codex.md) · [CIO and META](../qhandler/reference.md) · [Activation decision](adr/0004-rolling-query-profiles.md)
+
+This section supersedes the historical startup and identity fields below. Use signature $24. META 8,2 reports 3 and 8,5 reports 1.18.0. Service version remains 1.0.0. Keep the common T major at 3 throughout. Retain the prior commands, selectors, quotas, confirmation and replay rules. No wire 2 fallback.
+
+* H reads 32 bytes with AUX 1. Acceptance requires all 38 capabilities (mask $3FFFFFFFFF), eight slots and 256-byte frames with 224-byte bodies. Bytes 0–3 are QD,3,0. Bytes 4–11 hold the existing nonzero challenge. Bytes 12–15 are profile 1, length 32, accepted 1, reason 0. Bytes 16–31 are zero. Refusal clears the challenge, sets accepted 0 and reason 1, and supplies exactly 16 space-padded printable ASCII bytes (NEED Q PROFILE 1 or MISSING FEATURES). The loader validates the refusal and supplies its own EOL. Unsafe text or framing gets a local diagnostic. Transport failure gets the unavailable message.
+* Cold install checks H only and registers on acceptance. H reads under the service mutex before the busy check without worker access or channel activity. Warm reset clears readiness. After local OPEN validation the first use clears stale contexts, repeats H, then writes a 40-byte T START. Bytes 0–3 are 3,0,8,1 followed by the challenge. Little-endian u32 generation, sequence, offset and total are 0,1,0,8. The u16 fragment length is 8 followed by flags 3 and error 0. Four u16 values encode profile and client version (1,1,18,0).
+* Poll U AUX 8 (64 bytes). Require terminal state 2, error 0, matching echo at 48–55 and a nonzero session at 4–11 distinct from the challenge. Reuse across eight IOCBs. A valid START fences previous work even if U is lost or OPEN later fails. Reconcile uncertain writes independently. After a service restart use warm reset and fresh OPEN.
+* Existing expiry applies. Transactions and pending input default to five minutes, capped by the clean timeout of 60 minutes. Dirty-only snapshots use the clean timeout. Busy work has no independent expiry until terminal. Worker cleanup releases handles and rolls back expired work. H never refreshes deadlines.
+
+## Historical wire 2.0 notes
+
 
 2026-12-24. This page fixes the implemented subset of the [allocation draft](q-cio-m0-abi.md). [M0 decisions](../chat_to_chat/00013-chatgpt.md) govern future work. [Boot, BASIC example and rebuild](../qhandler/README.md).
 

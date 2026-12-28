@@ -1,5 +1,7 @@
 # M8d sizing and transition design
 
+**Historical sizing study.** [ADR 0004](adr/0004-rolling-query-profiles.md) supersedes the activation proposal. See [M8d-2](../chat_to_chat/00071-codex.md) for measured results.
+
 Decision basis before coding, using M8c offsets from vectors. The shipping implementation is still 2.0. Profile experiments are private sizing builds, never release inputs.
 
 |Priority and actual span|Replaceable work and remaining cost|Traffic, risk and service cost|

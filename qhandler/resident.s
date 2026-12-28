@@ -13,18 +13,18 @@ MEMLO = $2e7
 DOSINI = $0c
 DVSTAT = $2ea
 DCB = $300
-.export install, warm, vectors, storage, endcode
+.export reply, install, warm, vectors, storage, endcode
 vectors:
     .word open-1, close-1, get-1, put-1, status-1, special-1
     jmp warm
-    .byte "FUJIQ",$23  ; installer signature, independent of wire version
+    .byte "FUJIQ",$24  ; installer signature, independent of wire version
 install:
     stx slot
     lda DOSINI
     sta chain+1
     lda DOSINI+1
     sta chain+2
-    jsr start
+    jsr probe
     bmi done
     lda #<warm
     sta DOSINI
@@ -1195,7 +1195,7 @@ path:
     lda $2a
     bne invalidList
     cpx #Q_RELOAD
-    jne empty
+    bne empty
     ldx #0
     lda #Q_RELOAD
     jmp mutation
@@ -2272,88 +2272,93 @@ loadctx:
 selected:
     rts
 
+acceptHeader: .byte "QD",3,0,1,32,1,0
+startBody: .word 1,1,18,0
 incompatible:
-    jmp unsupported
+    ldy #146
+    rts
+; Installation observes compatibility. Only OPEN consumes a fresh challenge.
+probe:
+    lda #'H'
+    ldx #32
+    ldy #1
+    jsr readreply
+    returnNegative
+    ldx #3
+:   lda reply,x
+    cmp acceptHeader,x
+    bne incompatible
+    lda reply+12,x
+    cmp acceptHeader+4,x
+    bne incompatible
+    dex
+    bpl :-
+    ldx #15
+    lda #0
+:   ora reply+16,x
+    dex
+    bpl :-
+    cmp #0
+    bne incompatible
+    ldx #7
+:   ora reply+4,x
+    dex
+    bpl :-
+    cmp #0
+    beq incompatible
+    tya
+    rts
 start:
     lda #$ff
     sta active
     lda #0
-    ldx #0
+    tax
 :   sta contexts,x
     inx
     bne :-
-    sta valid
-    sta staged
-    sta staged+1
-    ldx #19
+    ; Reset the working copy along with all eight saved slots.
+    ldx #12+ctxlen-1
 :   sta identity,x
     dex
     bpl :-
-    lda #'H'
-    ldx #32
-    ldy #0
-    jsr readreply
-    jmi finish
-    lda reply
-    cmp #'Q'
-    bne incompatible
-    lda reply+1
-    cmp #'D'
-    bne incompatible
-    lda reply+2
-    cmp #Q_VERSION
-    bne incompatible
-    lda reply+20
-    cmp #8
-    bcc incompatible
-    lda reply+23
-    beq incompatible
-    lda reply+30
-    ora reply+31
-    bne incompatible
-    lda reply+12
-    cmp #255
-    bne incompatible
-    lda reply+13
-    cmp #255
-    bne incompatible
-    lda reply+14
-    cmp #255
-    bne incompatible
-    lda reply+15
-    cmp #255
-    bne incompatible
-    lda reply+16
-    and #Q_REQUIRED_HIGH
-    cmp #Q_REQUIRED_HIGH
-    bne incompatible
+    jsr probe
+    bmi finish
+    ldx #7
+:   lda reply+4,x
+    sta identity+4,x
+    lda startBody,x
+    sta frame+32,x
+    dex
+    bpl :-
     lda #Q_VERSION
     sta identity
     lda #8
     sta identity+2
-    ldx #7
-:   lda reply+4,x
-    sta identity+4,x
-    lda #0
-    sta frame+32,x
-    dex
-    bpl :-
-    inc frame+34
-    lda #17
-    sta frame+36
-    inc frame+38
     lda #Q_START
     ldx #8
     jsr request
     bmi finish
     ldx #7
-:   lda identity+4,x
-    cmp reply+48,x
-    jne lost
-    lda reply+4,x
-    sta identity+4,x
+    lda #0
+:   ora reply+4,x
     dex
     bpl :-
+    cmp #0
+    beq startLost
+    ldy #0
+    ldx #7
+:   lda identity+4,x
+    cmp reply+48,x
+    bne startLost
+    lda reply+4,x
+    cmp identity+4,x
+    beq :+
+    iny
+:   sta identity+4,x
+    dex
+    bpl :--
+    cpy #0
+    beq startLost
     lda #0
     sta identity+2
     lda #1
@@ -2361,6 +2366,8 @@ start:
     tay
 finish:
     rts
+startLost:
+    jmp lost
 
 ; T has one bounded payload. Retry exactly the same bytes on transport loss.
 request:

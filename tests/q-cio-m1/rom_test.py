@@ -78,6 +78,9 @@ class Handler:
         # Leave a short inter-command gap on the local UDP hub.
         time.sleep(.002)
         reply = loopback.sio(dev, cmd, aux, size, payload)
+        if old_server and cmd == ord('H') and not reply:
+            mem[771] = 138
+            return 138
         assert reply is not None and reply is not False, (chr(cmd), aux, payload)
         if self.drops and chr(cmd) == self.drops[0]:
             self.drops.pop(0)
@@ -2637,39 +2640,16 @@ class Handler:
             'conflict': 'ERROR: CHECK DOS, MEMORY OR Q: SLOT',
             'full': 'ERROR: CHECK DOS, MEMORY OR Q: SLOT',
             'low': 'ERROR: CHECK DOS, MEMORY OR Q: SLOT',
-            'offline': 'ERROR: NO DATABASE SERVICE ON $79',
+            'offline': 'ERROR: Q SERVICE UNAVAILABLE',
             'incompatible': 'ERROR: INCOMPATIBLE SERVICE ON $79',
             'install': 'Q: INSTALLED',
             'repeat': 'Q: ALREADY INSTALLED',
         }
-        if diagnostics:
-            missing = (4,8,16,32,64,128) if discovery else (4,8,16)
-            if editing:
-                missing += (256,512,1024,2048,4096)
-                if saving:
-                    missing += (8192,16384,32768,65536)
-                    if reloading:
-                        missing += (131072,)
-                        if binding:
-                            missing += (262144,524288,1048576)
-                            if raw:
-                                missing += (2097152,4194304,8388608)
-                                if streaming:
-                                    missing += (16777216,33554432)
-                                    if binary_rows:
-                                        missing += (67108864,)
-                                        if asynchronous:
-                                            missing += (134217728,268435456)
-                                            if cancellation:
-                                                missing += (536870912,)
-                messages = {'start_loss': messages['offline'], **messages}
-            messages = {**dict.fromkeys(missing, messages['incompatible']), **messages}
-        if '--recovery' in sys.argv:
-            messages = {'wrong_start': messages['offline'], **messages}
+        messages = {'refusal': 'NEED Q PROFILE 1', 'unsafe': messages['incompatible'], **messages}
         if '--release' in sys.argv:
             messages['signature'] = messages['conflict']
         if old_server:
-            messages = {'install': messages['incompatible']}
+            messages = {'install': messages['offline']}
         for attempt, expected in messages.items():
             screen = []
             if attempt not in ('repeat','signature'):
@@ -2677,7 +2657,7 @@ class Handler:
             if attempt == 'signature':
                 # Keep a valid vector and DOSINI hook, change only the install tag.
                 base = cpu.WordAt(0x31b + 3*mem[0x31a:0x33b:3].index(81))
-                assert mem[base+20]==0x23
+                assert mem[base+20]==0x24
                 mem[base+20] ^= 1
                 calls_before = self.calls.copy()
             if attempt == 'conflict':
@@ -2710,25 +2690,12 @@ class Handler:
                 elif cpu.pc == 0xe459:
                     if attempt == 'offline':
                         cpu.y = 138
-                    elif attempt == 'wrong_start':
-                        cpu.y = Handler.sio(self,mem)
-                        if mem[770]==ord('U') and mem[cpu.WordAt(772)+30]!=1:
-                            mem[cpu.WordAt(772)+16] ^= 1
-                        self.calls.clear()
-                    elif attempt == 'start_loss':
-                        if mem[0x302] == ord('H'):
-                            buf = cpu.WordAt(0x304)
-                            mem[buf:buf+32] = loopback.sio(121,ord('H'),0,32)
-                            cpu.y = 1
-                        else:
-                            assert mem[0x302] == ord('T')
-                            cpu.y = 138
-                    elif isinstance(attempt, int):
-                        assert mem[0x302] == ord('H')
-                        buf = cpu.WordAt(0x304)
+                    elif attempt in ('refusal', 'unsafe'):
+                        assert mem[770] == ord('H') and cpu.WordAt(778) == 1
+                        buf = cpu.WordAt(772)
                         reply = bytearray(loopback.sio(121,ord('H'),0,32))
-                        byte = (attempt.bit_length()-1)//8
-                        reply[13+byte] &= ~(attempt >> (8*byte))
+                        if attempt == 'unsafe':
+                            reply[31] = 155
                         mem[buf:buf+32] = reply
                         cpu.y = 1
                     elif attempt == 'incompatible':
@@ -2741,11 +2708,11 @@ class Handler:
                 else:
                     cpu.step()
             assert cpu.pc == 0x1234
-            version = "1.17.1" if maintenance else "1.17" if cancellation else "1.16" if asynchronous else "1.15" if binary_rows else "1.14" if streaming else "1.13.1" if raw else "1.12" if binding else "1.11" if reloading else "1.10" if saving else "1.9" if editing else "1.8" if discovery else "1.7" if diagnostics else '1.6' if confirmed else '1.5' if metadata else '1.1' if legacy_xex else ('1.4.1' if field_mode else '1.3' if navigation else '1.2')
+            version = "1.18.0" if maintenance else "1.17" if cancellation else "1.16" if asynchronous else "1.15" if binary_rows else "1.14" if streaming else "1.13.1" if raw else "1.12" if binding else "1.11" if reloading else "1.10" if saving else "1.9" if editing else "1.8" if discovery else "1.7" if diagnostics else '1.6' if confirmed else '1.5' if metadata else '1.1' if legacy_xex else ('1.4.1' if field_mode else '1.3' if navigation else '1.2')
             assert screen == [f'FUJI Q: HANDLER V{version}', expected], (attempt, screen)
             assert mem[0x340:0x350] == editor
             if old_server:
-                assert self.calls == ['H'] and cpu.y >= 128
+                assert self.calls == ['H','H'] and cpu.y >= 128
                 assert before == mem[0x31a:0x340]+mem[12:14]+mem[0x2e7:0x2e9]
                 print('Old service rejected before START')
                 return
@@ -2758,6 +2725,7 @@ class Handler:
                 assert cpu.y >= 128 and not self.calls
                 assert before == mem[0x31a:0x340]+mem[12:14]+mem[0x2e7:0x2e9]
                 continue
+            assert self.calls == ['H'], self.calls
             entries = mem[0x31a:0x33b:3]
             assert mem[0x329:0x32c] == [ord('N'), 0, 0x18]
             assert mem[0x202:0x204] == [0x34, 0x12]
@@ -2983,7 +2951,7 @@ RUN'''
     if diagnostics:
         cases = [('failed', ('OPEN ERROR 170', 'Database unavailable'))]
         if discovery:
-            cases.append(('system', ('HANDLER 1.17.1' if maintenance else 'HANDLER 1.17.0' if cancellation else 'HANDLER 1.16.0' if asynchronous else 'HANDLER 1.15.0' if binary_rows else 'HANDLER 1.14.0' if streaming else 'HANDLER 1.13.1' if raw else 'HANDLER 1.12.0' if binding else 'HANDLER 1.11.0' if reloading else 'HANDLER 1.10.0' if saving else 'HANDLER 1.9.0' if editing else 'HANDLER 1.8.0', 'LIST SUPPORT 1', 'MAX ROWS 32768' if binary_rows and '--wide-server' in sys.argv else 'MAX ROWS 4096')))
+            cases.append(('system', ('HANDLER 1.18.0' if maintenance else 'HANDLER 1.17.0' if cancellation else 'HANDLER 1.16.0' if asynchronous else 'HANDLER 1.15.0' if binary_rows else 'HANDLER 1.14.0' if streaming else 'HANDLER 1.13.1' if raw else 'HANDLER 1.12.0' if binding else 'HANDLER 1.11.0' if reloading else 'HANDLER 1.10.0' if saving else 'HANDLER 1.9.0' if editing else 'HANDLER 1.8.0', 'LIST SUPPORT 1', 'MAX ROWS 32768' if binary_rows and '--wide-server' in sys.argv else 'MAX ROWS 4096')))
         if managed:
             cases.extend([('catalog', ('DATABASES 0',)), ('create', ('Hello from Atari',)),
                           ('catalog', ('DATABASES 1', 'email')), ('drop', ('BLOCKED 144', 'BUSY', 'DROPPED EMAIL'))])

@@ -1,4 +1,4 @@
-"""Probe installer page limits with a real M8a startup exchange replayed at SIOV."""
+"""Probe installer page limits with a matching startup exchange replayed at SIOV."""
 from pathlib import Path
 import json
 import struct
@@ -22,14 +22,18 @@ def exercise(image, packets, bottom, pages, fits):
 
     def invoke(pc):
         sp = cpu.sp
+        cycles = cpu.processorCycles
+        steps = 0
+        low = sp
         cpu.pc = pc
         cpu.stPushWord(0x60f)
         for _ in range(200000):
+            low = min(low, cpu.sp)
             if cpu.pc == 0x610:
                 assert cpu.sp == sp
                 assert m[0x340:0x350] == list(range(16))
                 assert m[0x300:0x30c] == list(range(12))
-                return
+                return steps, cpu.processorCycles-cycles, sp-low
             if cpu.pc == 0xe459:
                 assert fits
                 _, cmd, direction, timeout, size, aux, status, data = next(trace)
@@ -48,6 +52,7 @@ def exercise(image, packets, bottom, pages, fits):
                 cpu.pc = cpu.stPopWord()+1
             else:
                 cpu.step()
+                steps += 1
         raise AssertionError('installer instruction limit')
 
     # The loader checks space from current MEMLO before checking HATABS.
@@ -62,7 +67,9 @@ def exercise(image, packets, bottom, pages, fits):
             pos += 4
             m[a:b+1] = image[pos:pos+b-a+1]
             pos += b-a+1
-        invoke(cpu.WordAt(0x2e0))
+        metrics = invoke(cpu.WordAt(0x2e0))
+        if bottom == 0x1c6c and not attempt:
+            print("cold install steps, cycles, stack", *metrics)
         accepted = fits and (not attempt or top+pages*256 < 0x6000)
         assert cpu.y == (1 if accepted else 144), (hex(bottom),attempt,cpu.y)
         if attempt:

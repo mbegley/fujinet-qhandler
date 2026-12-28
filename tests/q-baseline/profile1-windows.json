@@ -1,0 +1,10 @@
+{
+  "windows/cio": {
+    "events": 338,
+    "sha256": "7f926f87be8fb01e088fdd3b854d393d36aeb4b750a8eb27043cb3567d257767"
+  },
+  "windows/wire": {
+    "events": 370,
+    "sha256": "dfb0fd0784491a864d828a81781504033cef19d02539b8d90c0173d4fbfa03c3"
+  }
+}

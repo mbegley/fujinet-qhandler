@@ -1,0 +1,50 @@
+{
+  "faults/cio": {
+    "events": 157,
+    "sha256": "685dfdd69e2a6d9e5f1612532baff075688e0bd4c31864f396194fae97d72c2d"
+  },
+  "masks/cio": {
+    "events": 2720,
+    "sha256": "abe1bd81f70141051ead4ce77e47df7f789ea7e60ee7dc584cdca8ecf1aa3853"
+  },
+  "masks/wire": {
+    "events": 3348,
+    "sha256": "589574ec6e7ed08ef5f925db4814560641ef593b315dee28ddbce54907dc11e1"
+  },
+  "names/cio": {
+    "events": 275,
+    "sha256": "76bc5084683ed6ba991aed627014a822759e21bf5d562496025f1e07f1e53ca8"
+  },
+  "names/wire": {
+    "events": 24,
+    "sha256": "6e1485dd2028cbd0b2100be9fba8da85d65906b500bcd0a918028340794a2995"
+  },
+  "paths/cio": {
+    "events": 66,
+    "sha256": "c3b98b29fff05f0ad4b4ff13fb42c528d3aeac200a765e214be88e768d5ca623"
+  },
+  "paths/wire": {
+    "events": 70,
+    "sha256": "a3cf11179437bd2f641ba1f22cdb1b075539623a8cf36459509d5f2c527d6e99"
+  },
+  "properties/cio": {
+    "events": 222,
+    "sha256": "ebb72be07471d412515d8e256d143e02f8d13ac430cda4a5b83d0eda74fea7b2"
+  },
+  "properties/wire": {
+    "events": 349,
+    "sha256": "d801371a9510b26df74c826e9551bc3a4ee95a3c2b36de3ad12c96bf1554b464"
+  },
+  "rows/cio": {
+    "events": 156,
+    "sha256": "373ee0b9b4d44563d81db0658a9754657f6a12f873cbeb4234fd71abc8055a85"
+  },
+  "rows/wire": {
+    "events": 213,
+    "sha256": "ee0449a7ec121e9130e9ac5f87552c1e978fb59da8c0c236cf0b7d55a38ed365"
+  },
+  "write_test.price": {
+    "events": 25,
+    "sha256": "1fe96998962ace41331e2b08354d4eba310f921f6a91df587f1993519409cbe6"
+  }
+}

@@ -1,8 +1,10 @@
-# Q: CIO reference for 1.17.1
+# Q: CIO reference for 1.18.0
 
 [Start here](README.md) · [BASIC listings](../examples/atari/q/README.md) · [Native example](../tests/q-cio-m1/block.s) · [Compatibility](compatibility.md)
 
-This is the current Atari caller interface for FujiNet-PC, service 1.0.0, wire 2.0. The [wire profile](../docs/q-cio-m1.md) also records older implementations. Its version-specific feature masks and measurements apply to those releases. The allocation draft includes future commands.
+Installation only checks compatibility. The first locally admissible OPEN after installation or warm reset starts a new session before remote name and permission checks. A failed remote lookup can still replace the previous session.
+
+This is the current Atari caller interface for FujiNet-PC, service 1.0.0, wire 3.0 profile 1. The [wire profile](../docs/q-cio-m1.md) also records older implementations. Its version-specific feature masks and measurements apply to those releases. The allocation draft includes future commands.
 
 ## Calling convention
 

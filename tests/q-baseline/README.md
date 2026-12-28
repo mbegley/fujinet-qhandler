@@ -85,3 +85,21 @@ and page count (29, 28, 27) using the same reference exchange.
 ```sh
 python3 tests/q-cio-m1/install_bounds.py "$IMAGE" "$REFERENCE_CORE/paths/wire.jsonl" "$PAGES"
 ```
+
+## Profile 1 candidate
+
+Keep the staged wire 2 sources, executable, raw run and comparator together.
+Run the current run.py core and windows tiers in separate empty directories
+with the matching PC executable and --handler pointing to 1.18.0. From this
+directory compare the corresponding raw directories with assertions enabled.
+
+```sh
+python3 profile.py "$OLD_CORE" "$NEW_CORE" --check profile1.json
+python3 profile.py "$OLD_WINDOWS" "$NEW_WINDOWS" --windows --check profile1-windows.json
+```
+
+Use the archived implementation for start_loss.py and historical clients.
+Run lazy.py and expiry.py by absolute path in separate fresh working directories
+with ../dist/fujinet from the new build and the ROM fixture environment used by
+run.py. Copy QHANDLER.XEX into the lazy working directory. Allow over a minute
+for expiry.py. Use an isolated loopback port with no competing service.

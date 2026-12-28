@@ -9,4 +9,8 @@ Accepted 2026-12-28. Applies to Q between a native client and the optional query
 
 Acceptance compares application observations and independently verified database effects to the frozen reference. Preserve historical matched wire traces and exact comparison. A revised profile needs separately specified packet assertions and negative tests before recording its own digests. Explicitly account for every changed field, operation and fault edge. Preserve the original token mapping and restricted polling rules. Never normalize away status or payload differences. Run archived clients against pinned matching services. Document any exact version-reporting exception. No production compatibility promise follows from this decision.
 
-[M8d measurements and open transition question](../q-m8d.md). The current shipped pair remains on wire 2.0 until a replacement passes these gates.
+## Activation decision, 2026-12-28
+
+[00070](../../chat_to_chat/00070-chatgpt.md) resolves the [transition question](../q-m8d.md). Installation observes compatibility with H only. It leaves session readiness clear. An idle installation, a failed probe and locally rejected OPENs leave previous work subject to its original expiry. The first locally valid OPEN after install or warm reset probes again and requests START. A remote refusal can therefore follow rollback of previous work. Loss of the START result cannot undo replacement. Reuse the established session across slots.
+
+The challenge is an observation. There is no provisional session, ticket or extra activation exchange. Revisit that design only by separate decision. See the [paired candidate](../q-cio-m1.md).

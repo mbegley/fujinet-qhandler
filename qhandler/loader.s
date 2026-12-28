@@ -91,8 +91,38 @@ enter:
     beq installed
     ldx #offline-messages
     cpy #146
-    bne report
+    jne report
+    ; Copy only an exact refusal envelope into transient editor storage.
+    lda enter+2
+    clc
+    adc #>REPLY
+    sta loadReply+2
+    ldy #31
+loadReply:
+    lda $ff00+<REPLY,y
+    sta scratch,y
+    dey
+    bpl loadReply
+    ldx #15
+:   lda scratch,x
+    cmp refused,x
+    bne unknown
+    dex
+    bpl :-
+    ldx #15
+:   lda scratch+16,x
+    cmp #32
+    bcc unknown
+    cmp #127
+    bcs unknown
+    dex
+    bpl :-
+    ldx #reason-messages
+    bne diagnosed
+unknown:
     ldx #incompatible-messages
+diagnosed:
+    ldy #146
     bne report
 installed:
     ldx #success-messages
@@ -160,12 +190,18 @@ print:
 saved: .res 16,0
 result: .byte 0
 message: .byte 0
-messages: .byte "FUJI Q: HANDLER V1.17.1",155
+messages: .byte "FUJI Q: HANDLER V1.18.0",155
 success: .byte "Q: INSTALLED",155
 present: .byte "Q: ALREADY INSTALLED",155
-offline: .byte "ERROR: NO DATABASE SERVICE ON $79",155
+offline: .byte "ERROR: Q SERVICE UNAVAILABLE",155
 incompatible: .byte "ERROR: INCOMPATIBLE SERVICE ON $79",155
 unavailable: .byte "ERROR: CHECK DOS, MEMORY OR Q: SLOT",155
+scratch: .res 16
+reason: .res 16
+    .byte 155
+refused: .byte "QD",3,0
+    .res 8,0
+    .byte 1,32,0,1
 index: .byte 0
 payload:
 .include "payload.inc"

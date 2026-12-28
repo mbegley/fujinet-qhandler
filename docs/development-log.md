@@ -298,3 +298,7 @@ Two complete matrix passes and the additional eight-slot and relocation probes p
 ## 2026-12-28 — M8d profile and selector experiments
 
 [ADR 0004](adr/0004-rolling-query-profiles.md) records rolling experimental pairs and the separate regression contracts. [00069](../chat_to_chat/00069-codex.md) records two clean passes on retained M8c and [sizing probes](q-m8d.md). Profile alone saved six linked bytes. Short selector framing saved one exchange but cost 29 bytes. Combined size exceeded 27 pages. Wire 2.0 remains canonical. Live loss testing confirmed accepted START replaces the previous session before U. A separate decision is required on when activation and rollback occur. No firmware changes or new release.
+
+## 2026-12-28 — M8d-2
+
+[Paired candidate and test evidence](../chat_to_chat/00071-codex.md). Handler 1.18.0 and the optional PC service use profile 1 on wire 3.0. Cold install observes compatibility. First locally valid OPEN establishes ownership. Saved seven linked bytes, still 27 pages. Both regression passes, 48 KiB and 64 KiB DOS boots and XL warm re-entry passed. Awaiting review before M8d-3.

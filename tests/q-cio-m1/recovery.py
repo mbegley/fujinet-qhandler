@@ -16,11 +16,13 @@ import loopback as net
 
 
 @contextmanager
-def service(root, label, *, managed=False):
+def service(root, label, *, managed=False, upload_minutes=None):
     config = root/'test.ini'
     port = net.sock.getsockname()[1]
     config.write_text(f'[General]\nstatus_wait_enabled=0\n[BOIP]\nenabled=1\nhost=127.0.0.1\nport={port}\n')
     env = {k:v for k,v in os.environ.items() if not k.startswith('FUJINET_')}
+    if upload_minutes is not None:
+        env['FUJINET_QUERY_UPLOAD_MINUTES'] = str(upload_minutes)
     if managed:
         catalog = root/'catalog'
         catalog.mkdir(mode=0o700,exist_ok=True)
@@ -43,7 +45,7 @@ def service(root, label, *, managed=False):
 
 
 def stress(rounds, count, devices_only=False):
-    requests = [(0x79,ord('H'),0,32),(0x31,ord('R'),1,128),
+    requests = [(0x79,ord('H'),1,32),(0x31,ord('R'),1,128),
                 (0x71,255,ord('R'),1),(0x79,ord('S'),0,16)]
     if devices_only:
         requests = requests[1:3]
@@ -276,10 +278,15 @@ def receipt(data,action=1):
 
 
 class Session:
+    # Also used by the historical START-loss probe.
+    major = 2
+    profile = 0
+    body = bytes(8)
+
     def __init__(self):
-        self.token = read('H',0,32)[4:12]
+        self.token = read('H',self.profile,32)[4:12]
         self.seq = [0]*9
-        reply = self.run(1,bytes(8),8)
+        reply = self.run(1,self.body,8)
         assert reply[48:56]==self.token
         self.token = reply[4:12]
         self.run(24,b'\xc4\0books')
@@ -287,7 +294,7 @@ class Session:
 
     def packet(self,op,body,slot=0,offset=0):
         self.seq[slot] += 1
-        return struct.pack('<BBBB8sIIIIHBB',2,0,slot,op,self.token,int(slot!=8),
+        return struct.pack('<BBBB8sIIIIHBB',self.major,0,slot,op,self.token,int(slot!=8),
                            self.seq[slot],offset,len(body),len(body),3,0)+body
 
     def run(self,op,body,slot=0,offset=0,*,phase='control',error=0):
@@ -333,6 +340,12 @@ class Session:
         return reply
 
 
+class CurrentSession(Session):
+    major = 3
+    profile = 1
+    body = struct.pack('<4H', 1, 1, 18, 0)
+
+
 def inspect_db(path):
     db = sqlite3.connect(path)
     try:
@@ -356,14 +369,14 @@ def exhausted_mutations(root,path):
                 assert write('K',receipt(old))==b''
         else:
             assert write('T',client.packet(3,b'',slot),'reject') is False
-        client = Session()
+        client = CurrentSession()
         assert write('T',old,'reject') is False
         assert write('K',receipt(old),'reject') is False
         files = sorted(p.name for p in (root/'catalog').iterdir())
         print(loss,op,body,inspect_db(path),files,flush=True)
         return files
 
-    client = Session()
+    client = CurrentSession()
     for loss in ('U','K-before','K-after'):
         rows,schema = inspect_db(path)
         price = rows[0][1]
@@ -406,7 +419,7 @@ def process_tests():
                 db.executescript('CREATE TABLE t(id INTEGER PRIMARY KEY,v INTEGER); INSERT INTO t VALUES(1,5);')
             db.close()
             with service(root,phase,managed=True) as proc:
-                client = Session()
+                client = CurrentSession()
                 if phase in ('control','replay'):
                     evidence = []
                     def test(op,body,slot=0,offset=0,error=0):
@@ -470,7 +483,7 @@ def process_tests():
             with service(root,phase+'-restart',managed=True):
                 for cmd,data in [('T',old),('K',receipt(old)),('K',receipt(old,2))]:
                     assert write(cmd,data,'reject') is False
-                fresh = Session()
+                fresh = CurrentSession()
                 assert fresh.token!=client.token
                 assert write('T',old,'reject') is False
                 fresh.run(4,b'SELECT v FROM t')
