@@ -81,7 +81,7 @@ Press **RETURN** for another page or type **Q** and press **RETURN** to stop. Th
 | Ctrl+U | Clear the command. |
 | ESC / RETURN | Cancel input or submit it once. ESC during execution still requests cancellation. |
 
-The Atari control arrows are Ctrl+minus, Ctrl+equals, Ctrl+plus and Ctrl+asterisk for up, down, left and right. Host key mapping depends on Altirra's profile. The prompt uses 36 cells per row in the 40-column text screen. Input is limited to 384 bytes. On overflow, RETURN rejects the whole line. Ctrl+U clears it. A request including bindings still has to fit 512 bytes.
+The Atari control arrows are Ctrl+minus, Ctrl+equals, Ctrl+plus and Ctrl+asterisk for up, down, left and right. Host key mapping depends on Altirra's profile. The display uses amber text on a dark background with a black border. The prompt uses 36 cells per row in the 40-column text screen. Input is limited to 384 bytes. On overflow, RETURN rejects the whole line. Ctrl+U clears it. A request including bindings still has to fit 512 bytes.
 
 Type `history` to page through submitted commands. The newest 32 entries share 4 KiB including terminators. The oldest entries are evicted as needed. Empty lines, consecutive duplicates, confirmations and paging answers are skipped. Edits leave the original entry intact. Recall never executes a write. History stays in RAM across reconnects and disappears when the program exits. Avoid entering secrets.
 

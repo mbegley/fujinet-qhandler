@@ -148,6 +148,9 @@ class Handler:
             if command == 3:
                 mem[base+10:base+12] = [12,mode]
             mem[0x5000:0x5000+len(data)] = data
+            if hasattr(self, "observe"):
+                aux = mem[base+10:base+16]
+                requested = cpu.WordAt(base+8)
             cpu.x = 16*channel
             cpu.pc = 0xe456
             cpu.stPushWord(0x1233)
@@ -164,7 +167,10 @@ class Handler:
                     cpu.step()
             assert cpu.pc == 0x1234 and cpu.sp == entry
             assert cpu.y == expected, (command, cpu.y, expected)
-            return bytes(mem[0x5000:0x5000+cpu.WordAt(base+8)])
+            result = bytes(mem[0x5000:0x5000+cpu.WordAt(base+8)])
+            if hasattr(self, "observe"):
+                self.observe(command, channel, aux, requested, data, cpu.y, result, mem)
+            return result
 
         if '--release' in sys.argv:
             self.measure(call)
@@ -2780,7 +2786,8 @@ def exercise(catalog, pid):
     if '--recovery' in sys.argv:
         from recovery import Faults
         class RecoveryHandler(Faults, NativeHandler):
-            pass
+            if '--observe' in sys.argv:
+                from observe import record as observe
         class LostReceipt(Faults, Handler):
             def sio(self, mem):
                 result = super().sio(mem)
@@ -3191,6 +3198,8 @@ def main():
                 catalog.chmod(0o755)
             if bootstrap != 'missing':
                 env['FUJINET_CONSOLE_ROOT'] = str(catalog)
+        if "--masks" in sys.argv:
+            env.update(FUJINET_QUERY_WRITES="disposable", FUJINET_QUERY_MANAGED="1")
         if gates is not None:
             env.update(FUJINET_QUERY_MANAGED=str(int(gates == 0)), FUJINET_CONSOLE_WRITES='disposable',
                        FUJINET_QUERY_CATALOG=str(gates & 1), FUJINET_QUERY_MANAGED_WRITES=str(gates // 2))

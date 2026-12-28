@@ -264,3 +264,17 @@ Fresh portable Altirra 4.40 instances, isolated NetSIO ports 11128/20028 and dis
 From the local build/m7/recheck48 harness, `TAG=basic TICKS=300 python3 retry.py 800` completed 65 Q: commands, MEM 14848, NAV 1 2 1, ROWS 100, TRAP 144, SAVED 12.5, STATE 2 and DONE 42. SQLite independently read 12.5. After reseeding, `TAG=block DISK=native2.atr KEYS='PRINT FRE(0)~' TICKS=230 python3 retry.py 800` completed 31 Q: commands, BLOCK OK 136/10 RAW 3 and unchanged 7.99. Both reported FRE(0) 24846. These runs used the replacement OS and stock Rev C cartridge. OS B remains untested.
 
 With AUTORUN hidden, MEMLO was 7276 and FRE(0) was 32418. The byte-identical packaged ATR booted with MEMLO 14848 and FRE(0) 24846. HELLO returned `ROW=1,"Da Vinci Code,The",7.99` and READY.
+
+## 2026-12-25 — M8a initial conformance probes
+
+M7a accepted for PC DOS 2.5 AUTORUN. [00061](../chat_to_chat/00061-codex.md) records heads, commands and the OPEN status discrepancy blocking freeze. Portable SQLite and native typed rows passed 22 cases, OPEN and CONFIG mask sweeps passed. Two fresh ROM runs disagree with the required equivalence of Q: and Q1: for empty names. Review 170 versus 132 before a product change. No baseline accepted.
+
+## 2026-12-28 — M8a provisional PC baseline
+
+Mike approved 170 for complete empty aliases and 132 for truncation. One byte changed in the canonical handler, still 7336 resident bytes. [00063](../chat_to_chat/00063-codex.md) links [evidence](../tests/q-baseline/results.md) and [manifest](../tests/q-baseline/manifest.json). Two core runs agreed on 3596 CIO, 3999 wire and 25 DB observations. CTests, current and legacy regressions and both primary Altirra profiles passed. One earlier v112 timeout remains unexplained. Review and exact commit pin pending. Console upgrade deferred by Mike. No M8b or firmware work.
+
+## 2026-12-28 — SQL Manager amber palette
+
+After M8a, Mike requested amber on black with COL80 still deferred. Standard 40-column ANTIC 2 shares hue, so minimum luminance leaves a faint warm tint in Altirra. Black border. Two build-console.sh builds matched examples/xex/console.xex (8e73e09b6004ed72f405926c9c064071079202c88420d2538c4ebc8a0aa11470), +15 code bytes, unchanged BSS size. package-console.py reproduced the local build/fuji-demo/FujiConsole.atr. Altirra XL 64K with BASIC disabled showed SELECT 42 returning 42 and the inverse cursor. Local capture in build/m8/amber/console-query.png. console_test.py passed 265 commands with palette assertions, guide.py passed 82. No Q or firmware changes in this step.
+
+The M8a manifest intentionally pins the pre-palette console. For reference verification use console.xex, console_test.py and docs/sql-manager.md from a29c5d0 and its matching rebuilt console.lbl, plus the development log through the M8a section above. Use matching amber symbols when testing the current console.

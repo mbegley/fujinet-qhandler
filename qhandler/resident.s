@@ -135,7 +135,7 @@ tryopen:
     and #$c0
     jne unsupported
     jsr pathlimit
-    cmp #4
+    cmp #3
     jcc invalid
     ldy #0
     lda ($24),y

@@ -830,6 +830,10 @@ void main(void)
     *(byte *)752=1;
     *(byte *)82=2;
     keyboard();
+    /* ANTIC 2 uses COLOR1 luminance and COLOR2 hue for text. */
+    *(byte *)709=0x0c;
+    *(byte *)710=0x20;
+    *(byte *)712=0;
     put(125);
     print("FUJI SQL  /  v1"); newline();
     if (!reconnect()) print(diagnostic);

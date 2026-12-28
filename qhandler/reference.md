@@ -22,7 +22,7 @@ Add these OPEN AUX2 masks. Zero gives explicit CSV with the access permitted by 
 
 Use ATASCII EOL ($9B, decimal 155). PRINT ends a statement or staged value unless its last BASIC character is a semicolon. PUT 155 has the same effect in line mode. An SQL semicolon inside a string does not submit it. Stream windows and BLOB bodies count every byte including 155 as data.
 
-Native code calls CIOV ($E456) with X = 16 × IOCB. At $340+X set command +2, address +4/+5, length +8/+9 and appropriate AUX +10/+11. Keep the OPEN access in AUX1 for ordinary reads and writes. Check Y, then save the returned length before issuing another command, even on error. Zero-length byte commands use CIO's single-byte convention. Give OPEN and XIO a fresh length through EOL. OPEN scans at most 20 bytes, ordinary XIO 255 including prefix and terminator. Zero allows a terminated string up to the cap. A positive count is binding. After a short INPUT on Altirra BASIC issue STATUS before a longer XIO and save DVSTAT immediately.
+Native code calls CIOV ($E456) with X = 16 × IOCB. At $340+X set command +2, address +4/+5, length +8/+9 and appropriate AUX +10/+11. Keep the OPEN access in AUX1 for ordinary reads and writes. Check Y, then save the returned length before issuing another command, even on error. Zero-length byte commands use CIO's single-byte convention. Give OPEN and XIO a fresh length through EOL. OPEN returns 170 for a terminated empty name on Q: or Q1: and 132 when the count excludes EOL. OPEN scans at most 20 bytes, ordinary XIO 255 including prefix and terminator. Zero allows a terminated string up to the cap. A positive count is binding. After a short INPUT on Altirra BASIC issue STATUS before a longer XIO and save DVSTAT immediately.
 
 |CIO|Operation|
 |---|---|

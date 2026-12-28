@@ -4,6 +4,8 @@ For everyday use, see the [SQL Manager user guide](../../docs/sql-manager.md). I
 
 ## Boot SQL Manager from disk
 
+The standard 40-column ANTIC 2 screen uses amber text (COLOR1 $0C), minimum background luminance (COLOR2 $20) and a black border (COLOR4 $00). Text and background share a hue, so the background can have a faint warm tint.
+
 Start [FujiNet-PC](#prepare-fujinet-pc) first. In Altirra disable BASIC, mount `../fujinet-firmware/build/fuji-demo/FujiConsole.atr` as D1 and cold-start with Shift+F5. On an XL, holding OPTION during cold boot disables built-in BASIC. DOS runs SQL Manager automatically. Wait for the `$` prompt. Try `select count(*) from books`. The sample returns 100. A DOS menu or “Not enough memory” can mean BASIC is still enabled. Keep the separate FujiQ disk for BASIC programs.
 
 To build this disk from the Fuji checkout, supply your own 720-sector, 128-byte-sector DOS 2.5 system ATR with DOS.SYS and DUP.SYS as its first two entries.

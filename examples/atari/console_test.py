@@ -334,6 +334,7 @@ def exercise():
         if cpu.pc == 0xe456:
             cmd = mem[0x342+cpu.x]
             if cmd == 11:
+                assert mem[709:711] == [12,32] and mem[712] == 0, mem[709:713]
                 output += '\n' if cpu.a == 155 else chr(cpu.a)
                 if cpu.a == 155:
                     mem[84] = min(23, mem[84]+1)
