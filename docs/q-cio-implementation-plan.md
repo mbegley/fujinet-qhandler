@@ -89,7 +89,7 @@ Review [emulator results and reproducible packaging](../qhandler/compatibility.m
 
 Requires a hardware decision, a service-enabled port and access to disposable equipment. Verify flash partition and firmware size, internal heap versus PSRAM, task stacks, SD and temporary files, SQLite VFS locks, durability, startup, shutdown, power loss, actual SIO timing, BREAK and reset. Test supported real Atari and DOS combinations before making hardware claims. PC process termination alone cannot establish any of these properties.
 
-M7b can proceed independently of M8a–c. Revalidate later hardware-specific changes separately. Stop after M7a pending review.
+M7b remains a separate physical gate. Revalidate later hardware-specific changes separately.
 
 ## Definition of done across stages
 
@@ -97,12 +97,16 @@ Accepted design semantics, versioned ABI, real BASIC behavior, repeatable build/
 
 ## Separately reviewed post-feature stabilization
 
-After the Q feature milestones, follow [00029 section 8](../chat_to_chat/00029-chatgpt.md). Keep adding milestone tests now. No optimization work is authorized by the current checkpoint.
+After the Q feature milestones, follow [00029 section 8](../chat_to_chat/00029-chatgpt.md). Keep adding milestone tests now. The [current directive](../chat_to_chat/00064-chatgpt.md) authorizes M8b only.
 
 1. **M8a.** Stabilize behavior before freezing a baseline. Cover every CIO/XIO, valid and invalid AUX values, boundaries, encoding, concurrent ownership, installation, reset, coexistence and fault recovery. Include native CIO, ROM, Altirra and available real hardware, memory, DOS and language configurations. Separate portable conformance tests from platform adapters. Resolve defects first. Retain exact source and XEX revisions via Git, fixtures and normalized transcripts of bytes, statuses, lengths, cursor/latches, identities, replay and independent database effects. Record unavailable configurations.
-   - 2026-12-25 checkpoint. M7a accepted for the PC AUTORUN path. [Coverage design](../tests/q-baseline/README.md) started. [OPEN decision](../chat_to_chat/00061-codex.md) resolved by Mike. On 2026-12-28 the [provisional baseline](../tests/q-baseline/results.md) awaits review and commit pinning before M8b.
+   - 2026-12-25 checkpoint. M7a accepted for the PC AUTORUN path. [Coverage design](../tests/q-baseline/README.md) started. [OPEN decision](../chat_to_chat/00061-codex.md) resolved by Mike. The [original results](../tests/q-baseline/results.md) are pinned to 2b2d4dc with [pre-amber staging](../tests/q-baseline/README.md#accepted-m8a-staging-for-m8b).
 2. **M8b.** Optimize for correctness and safety first, then smaller effective resident RAM. Modest CPU increases are acceptable for meaningful savings. Measure MEMLO and FRE(0), code, data, per-slot and temporary buffers, stack, SIO counts, latency and per-byte cycles separately from one-time costs. Investigate duplication, shared routines and moving initialization or appropriate work out of resident memory. Avoid unsafe zero page assumptions, hidden stack costs, extra SIO, incidental protocol changes and costly hot loops.
-3. **M8c.** Repeat the identical frozen suite with the same service, environments and fixtures. Compare data, status, cursor, faults, replay, database effects, memory safety and compatibility. Normalize only explicit nondeterminism such as tokens and elapsed time. Report parity separately from size and performance changes. Semantics changes require separate review, specifications and tests. Preserve the small firmware integration footprint and avoid redundant binary archives.
+   - First assembly pass under review. 7086 linked bytes now fit in 28 pages. [Evidence and proposals](../chat_to_chat/00065-codex.md).
+3. **M8c.** Review resident data and installer partitioning, preserving warm recovery.
+4. **M8d.** Consider negotiated service offloads with explicit old/new peer compatibility and wire tests.
+5. **M8e.** Review further consolidation. Any feature removal requires Mike's approval.
+6. **M8f.** Full reference-to-final differential and release verification. Keep performance separate from functional equality. Run the frozen comparisons throughout.
 
 ## Post-feature test baseline and optimization
 

@@ -278,3 +278,13 @@ Mike approved 170 for complete empty aliases and 132 for truncation. One byte ch
 After M8a, Mike requested amber on black with COL80 still deferred. Standard 40-column ANTIC 2 shares hue, so minimum luminance leaves a faint warm tint in Altirra. Black border. Two build-console.sh builds matched examples/xex/console.xex (8e73e09b6004ed72f405926c9c064071079202c88420d2538c4ebc8a0aa11470), +15 code bytes, unchanged BSS size. package-console.py reproduced the local build/fuji-demo/FujiConsole.atr. Altirra XL 64K with BASIC disabled showed SELECT 42 returning 42 and the inverse cursor. Local capture in build/m8/amber/console-query.png. console_test.py passed 265 commands with palette assertions, guide.py passed 82. No Q or firmware changes in this step.
 
 The M8a manifest intentionally pins the pre-palette console. For reference verification use console.xex, console_test.py and docs/sql-manager.md from a29c5d0 and its matching rebuilt console.lbl, plus the development log through the M8a section above. Use matching amber symbols when testing the current console.
+
+## 2026-12-28 — M8b Gate 0
+
+Clean Fuji e5ea21f98c970e46ab857fcdb8db54fe50e7a320, firmware ac4adc79a2b9425bc800756677f4e8846ce6069d. Staged 2b2d4dcb878b1e3a469804dd90d81609c2bb5c0c with only the pre-amber files from a29c5d0 and original log prefix. All 82 source, 21 assets, 3 disks and 3 PC binary hashes matched. Rebuilt corrected db4372ed XEX, 7336 linked, 7424 reserved, 1213 fixups, 10265 staging. Fresh isolated ref/core compared with M8a coreE and original core.json including negative checks. All matched, including hot/cold GET 1127/2243 cycles. Current amber XEX rebuilt identically and passed 265 console and 82 guide commands separately. Evidence under firmware build/m8b/ref and amber. No oracle changes.
+
+## 2026-12-28 — M8b one page recovered
+
+[00065](../chat_to_chat/00065-codex.md) records commands, artifacts, rejected branch placements, loader boundary observations, regression times and the shell exit anomaly. Short branches and shared exits cut 250 bytes with no data or protocol change. Code 6149, data 937, total 7086, 28 pages with 82 free. DOS cost 7316 including alignment. At 48 and 64 KiB MEMLO fell to 14592 and BASIC FRE rose to 25102. Cold boot the compact 1.17.1 disk to replace the old same-signature image.
+
+Two candidate core runs matched the pinned reference and each other. Current and legacy sweeps, enabled/disabled tests, M0, process recovery, amber console and guide passed. Zero failures across 12000 mixed control commands. 40 KiB and Altirra BASIC HELLO passed. No hardware claims. Firmware stayed clean at ac4adc79. [Next-step inventory](q-cio-offload.md) only, pending review.

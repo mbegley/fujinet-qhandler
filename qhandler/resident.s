@@ -127,20 +127,25 @@ maximum:
 limited:
     sta limit
     rts
+
+; Nearby error exits keep conditional branches in range without changing
+; registers or pushing another return address.
+invalidName:
+    jmp invalid
 tryopen:
     lda $2a
     cmp #12
-    jne invalid
+    bne invalidName
     lda $2b
     and #$c0
     jne unsupported
     jsr pathlimit
     cmp #3
-    jcc invalid
+    bcc invalidName
     ldy #0
     lda ($24),y
     cmp #'Q'
-    jne invalid
+    bne invalidName
     iny
     lda ($24),y
     cmp #'1'
@@ -153,12 +158,12 @@ tryopen:
     ldx #0
 name:
     cpy limit
-    jcs invalid
+    bcs invalidName
     lda ($24),y
     cmp #155
     beq named
     cpx #16
-    jcs invalid
+    bcs invalidName
     sta dbname,x
     inx
     iny
@@ -220,7 +225,7 @@ named:
     inx
     lda #Q_OPEN_CANCEL
     jsr request
-    jmi return
+    bmi return
     lda reply+33
     sta mode
     lda dbname
@@ -317,19 +322,22 @@ special:
     sta $2b
     tya
     rts
+lostSlot:
+    jmp lost
+
 ; An uncertain mutation has no safe wire session for inspection.
 ; Serve only outcome 4 or unknown success from the invalid slot.
 localOutcome:
     ldx active
     lda parked+11,x
     cmp #4
-    jne lost
+    bne lostSlot
     lda $22
     cmp #Q_META
-    jne lost
+    bne lostSlot
     lda $2a
     cmp #4
-    jne lost
+    bne lostSlot
     lda parked+13,x
     jne busy
     jsr prefix
@@ -348,7 +356,7 @@ localOutcome:
 localBytes: .byte 155,'N',92,155,'4'
 localRead:
     ldy parked+13,x
-    jeq lost
+    beq lostSlot
     dec parked+13,x
     cpy #4
     bne :+
@@ -389,18 +397,17 @@ dispatch:
     ldx active
     ldy parked,x
     cpy #26
-    jeq writeCommand
+    beq writeCommand
     cpy #0
-    jne busy
+    bne specialBusy
     cmp #Q_POINT
     jeq point
     cmp #Q_NAV
     jeq navigate
-    jcc invalid
+    bcc invalidSpecial
     cmp #Q_FINISH+1
-    jcs invalid
-    cmp #Q_FIELD
-    jcc invalid
+    bcs invalidSpecial
+    .assert Q_FIELD = Q_NAV+1, error, "field must follow navigation"
     cmp #Q_SELECT_LIST+1
     jcc selection
     cmp #Q_CONFIG+1
@@ -409,33 +416,39 @@ dispatch:
     jeq checkclose
     cmp #Q_BIND
     jeq bind
-    jcc unsupported
+    bcc unsupportedSpecial
     cmp #Q_RELOAD+1
     jcc selection
     cmp #Q_RAW
     jeq inspect
     cmp #Q_STREAMWRITE
     jeq selection
+unsupportedSpecial:
     jmp unsupported
+invalidSpecial:
+    jmp invalid
+specialBusy:
+    jmp busy
+
 ; State 26 shares the length counter with binary BIND. Only CONTROL 2,
 ; NOTE, WRITECHUNK and FINISH are allowed through SPECIAL.
 writeCommand:
     ldy poison
-    jne busy
+    bne specialBusy
     ldy parked+1,x
-    jne busy
+    bne specialBusy
     ldy parked+2,x
-    jne busy
+    bne specialBusy
     cmp #Q_WRITECHUNK
     beq writeWindow
     cmp #Q_FINISH
-    jne busy
+    bne specialBusy
     lda $2a
     ora $2b
-    jne invalid
+    bne invalidSpecial
     jsr prefix
     cmp #155
-    jne invalid
+    bne invalidSpecial
     ldx #0
     stx cursor
     lda #Q_FINISH
@@ -448,13 +461,13 @@ writeCommand:
 writeWindow:
     jsr prefix
     cmp #155
-    jne invalid
+    bne invalidSpecial
     lda $2a
     sta frame+32
     lda $2b
     sta frame+33
     ora $2a
-    jeq invalid
+    beq invalidSpecial
     lda #0
     sta cursor
     ldx #2
@@ -503,6 +516,8 @@ rawStart:
     sta reply+35
     jmp rawPosition
 
+rawBusy:
+    jmp busy
 rawCommand:
     cmp #Q_META
     jeq inspect
@@ -512,24 +527,24 @@ rawCommand:
     bne :+
     lda $2a
     cmp #2
-    jne busy
+    bne rawBusy
     lda $2b
-    jne invalid
+    bne invalidRaw
     beq release
 :   ldy $2a
-    jne busy
+    bne rawBusy
     ldy $2b
-    jne invalid
+    bne invalidRaw
     cmp #Q_SEEK
     beq seek
     cmp #Q_TELL
     beq tell
     cmp #Q_FINISH
-    jne busy
+    bne rawBusy
 release:
     jsr prefix
     cmp #155
-    jne invalid
+    bne invalidRaw
     ldx #0
     stx cursor
     lda #Q_FINISH
@@ -546,10 +561,12 @@ release:
     cpy #9
     bcc :-
     jmp ok
+invalidRaw:
+    jmp invalid
 tell:
     jsr prefix
     cmp #155
-    jne invalid
+    bne invalidRaw
     ldx #7
     lda #0
     sta cursor
@@ -559,15 +576,15 @@ seek:
     ldx #0
     stx cursor
 :   cmp #'0'
-    jcc invalid
+    bcc invalidRaw
     cmp #':'
-    jcs invalid
+    bcs invalidRaw
     cpx #0
     bne :+
     cmp #'0'
     beq skipZero
 :   cpx #10
-    jcs invalid
+    bcs invalidRaw
     sta frame+32,x
     inx
 skipZero:
@@ -639,16 +656,16 @@ remainder:
 chunk:
     jsr prefix
     cmp #155
-    jne invalid
+    bne invalidArgs
     lda $2a
     ora $2b
-    jeq invalid
+    beq invalidArgs
     ldx active
     lda window,x
     beq :+
     lda unread,x
     ora unread+1,x
-    jne busy
+    bne argsBusy
 :   lda #1
     sta window,x
     sec
@@ -672,20 +689,24 @@ partial:
     sta unread+1,x
     jmp ok
 
+argsBusy:
+    jmp busy
+invalidArgs:
+    jmp invalid
 checkclose:
     lda $2a
     cmp #1
-    jne invalid
+    bne invalidArgs
     lda $2b
-    jne invalid
+    bne invalidArgs
     lda buffered
     ora staged
     ora staged+1
     ora poison
-    jne busy
+    bne argsBusy
     jsr prefix
     cmp #155
-    jne invalid
+    bne invalidArgs
     ldx #0
     stx cursor
     lda #Q_GUARD
@@ -703,25 +724,25 @@ bind:
     bcs badslot
     lda $2b
     cmp #5
-    jcs invalid
+    bcs invalidArgs
     jmp bindpath
 badslot:
     jmp range
 clearbinds:
     lda $2b
-    jne invalid
+    bne invalidArgs
     lda parked,x
-    jne busy
+    bne argsBusy
 bindpath:
     lda buffered
     ora staged
     ora staged+1
     ora poison
-    jne busy
+    bne argsBusy
     sta cursor
     jsr prefix
     cmp #155
-    jne invalid
+    bne invalidArgs
     lda $22
     cmp #Q_BIND
     beq :+
@@ -839,19 +860,21 @@ malformed:
     lda #0
     rts
 
+invalidNav:
+    jmp invalid
 navigate:
     lda $2b
-    jne invalid
+    bne invalidNav
     lda $2a
-    jeq invalid
+    beq invalidNav
     cmp #7
-    jcs invalid
+    bcs invalidNav
     jsr prefix
     ldx $2a
     cpx #Q_NAV_ABSOLUTE
     beq decimal
     cmp #155
-    jne invalid
+    bne invalidNav
     jsr current
     lda $2a
     cmp #5
@@ -893,6 +916,8 @@ next:
     inc dest+2
     jmp position
 
+invalidDigit:
+    jmp invalid
 decimal:
     ldx #0
     stx dest
@@ -900,9 +925,9 @@ decimal:
     stx dest+2
 digit:
     cmp #'0'
-    jcc invalid
+    bcc invalidDigit
     cmp #'9'+1
-    jcs invalid
+    bcs invalidDigit
     sec
     sbc #'0'
     sta value
@@ -1041,9 +1066,9 @@ suffix:
     cmp #155
     beq descriptor
     cmp #0
-    jeq invalid
+    beq invalidSuffix
     cpx #Q_PAGE
-    jcs invalid
+    bcs invalidSuffix
     sta frame+32,x
     inx
     cmp #'='
@@ -1063,13 +1088,14 @@ keepzero:
     pha
     lda #'0'
     cpx #Q_PAGE
-    jcs badzero
+    bcs badzero
     sta frame+32,x
     inx
     pla
     jmp suffix
 badzero:
     pla
+invalidSuffix:
     jmp invalid
 morepath:
     jsr character
@@ -1097,7 +1123,7 @@ descriptor:
     cmp #Q_RAW
     bne :+
     cpx #7
-    jne invalid
+    bne invalidSuffix
 :   cmp #Q_TELL
     bne :+
     lda #3
@@ -1180,9 +1206,9 @@ path:
     cpx #Q_SAVE
     bcc :+
     cmp #155
-    jne invalid
+    bne invalidList
     lda $2a
-    jne invalid
+    bne invalidList
     cpx #Q_RELOAD
     jne empty
     ldx #0
@@ -1191,15 +1217,17 @@ path:
 :   cpx #Q_SELECT_LIST
     bne inline
     cmp #155
-    jne invalid
+    bne invalidList
     lda $2a
     cmp #4
-    jcs invalid
+    bcs invalidList
     tax
-    jeq invalid
+    beq invalidList
     ldx active
     sta parked,x
     jmp ok
+invalidList:
+    jmp invalid
 inline:
     ; Validate the entire path before starting a possible second frame.
     sty startchar
@@ -1207,9 +1235,9 @@ scanlist:
     cmp #155
     beq scanned
     cmp #32
-    jcc invalid
+    bcc invalidList
     cmp #127
-    jcs invalid
+    bcs invalidList
     jsr character
     jmp scanlist
 scanned:
@@ -1217,7 +1245,7 @@ scanned:
     beq empty
     lda $22
     cmp #Q_FIELD
-    jeq invalid
+    beq invalidList
     ldy startchar
     dey
     ldx active
@@ -1437,7 +1465,7 @@ putByte:
     cpx #Q_PAGE
     bcc written
     jsr flush
-    jmi failed
+    bmi failed
 written:
     lda saved
     ldy #1
@@ -1773,14 +1801,14 @@ checkGet:
     jmi getdone
     lda reply+30
     cmp #2
-    jne busy
+    bne readBusy
     lda reply+34
-    jeq busy
+    beq readBusy
     jsr observe
     jmi getdone
     ldx active
 :   lda parked,x
-    jmi getByte
+    bmi getByte
     jsr getByte
     pha
     ldx active
@@ -1805,16 +1833,17 @@ getByte:
     bne :+
     lda #0
     sta parked,x
+readBusy:
     jmp busy
 :   lda parked,x
     bmi :+
-    jne busy
+    bne readBusy
 :
     lda staged
     ora staged+1
     ora buffered
     ora poison
-    jne busy
+    bne readBusy
     lda streamop
     cmp #Q_RAW
     bne :+
@@ -1828,7 +1857,7 @@ getByte:
     beq readbyte
     lda unread,x
     ora unread+1,x
-    jeq busy
+    beq readBusy
     bne readbyte
 :   jsr binaryMode
     beq :+
@@ -1843,10 +1872,10 @@ getByte:
     bne readbyte
     lda flags
     and #128
-    jeq busy
+    beq readBusy
     lda mode
     and #1
-    jeq busy
+    beq readBusy
     jsr current
     jsr position
     jmi getdone
@@ -2007,35 +2036,37 @@ sendK:
     lda #'K'
     jmp frameio
 
+invalidOutcome:
+    jmp badOutcome
 observe:
     ; Success requires outcome 1 and no error. A refusal has outcome 0.
     lda reply+30
     cmp #2
     bne :+
     lda reply+31
-    jne badOutcome
+    bne invalidOutcome
     beq checked
 :   cmp #4
     bne :+
     lda reply+31
     cmp #5
-    jne badOutcome
+    bne invalidOutcome
     lda reply+32
     and #$d1          ; no local cursor flags or CAN_CLOSE before K1
     ora reply+34
     ora reply+35
-    jne badOutcome
+    bne invalidOutcome
     lda reply+33
     cmp mode
-    jne badOutcome
+    bne invalidOutcome
     ldy #144
     jmp applyReply
 :   cmp #3
-    jne badOutcome
+    bne invalidOutcome
     lda reply+31
-    jeq badOutcome
+    beq invalidOutcome
     cmp #5
-    jeq badOutcome
+    beq invalidOutcome
 checked:
     lda reply+30
     jsr terminal
@@ -2281,6 +2312,8 @@ loadctx:
 selected:
     rts
 
+incompatible:
+    jmp unsupported
 start:
     lda #$ff
     sta active
@@ -2303,37 +2336,37 @@ start:
     jmi finish
     lda reply
     cmp #'Q'
-    jne unsupported
+    bne incompatible
     lda reply+1
     cmp #'D'
-    jne unsupported
+    bne incompatible
     lda reply+2
     cmp #Q_VERSION
-    jne unsupported
+    bne incompatible
     lda reply+20
     cmp #8
-    jcc unsupported
+    bcc incompatible
     lda reply+23
-    jeq unsupported
+    beq incompatible
     lda reply+30
     ora reply+31
-    jne unsupported
+    bne incompatible
     lda reply+12
     cmp #255
-    jne unsupported
+    bne incompatible
     lda reply+13
     cmp #255
-    jne unsupported
+    bne incompatible
     lda reply+14
     cmp #255
-    jne unsupported
+    bne incompatible
     lda reply+15
     cmp #255
-    jne unsupported
+    bne incompatible
     lda reply+16
     and #Q_REQUIRED_HIGH
     cmp #Q_REQUIRED_HIGH
-    jne unsupported
+    bne incompatible
     lda #Q_VERSION
     sta identity
     lda #8
@@ -2561,7 +2594,7 @@ fetch:
     ldx #2
 :   lda frame,x
     cmp identity,x
-    jne lost
+    bne lost
     dex
     bpl :-
     lda frame+3
@@ -2581,13 +2614,13 @@ fetch:
     ora frame+27
     ora frame+29
     ora frame+31
-    jne lost
+    bne lost
     lda frame+20
     cmp offset
-    jne lost
+    bne badPage
     lda frame+21
     cmp offset+1
-    jne lost
+    bne badPage
     clc
     lda left
     adc skip
@@ -2603,7 +2636,7 @@ full:
     ldx #Q_PAGE
 short:
     cpx frame+28
-    jne lost
+    bne badPage
     ; Check page geometry against the delivered cursor before exposing a byte.
     clc
     lda temp
@@ -2612,10 +2645,10 @@ short:
     lda temp+1
     adc offset+1
     cmp frame+25
-    jne lost
+    bne badPage
     lda temp+2
     cmp frame+24
-    jne lost
+    bne badPage
     lda temp+1
     bne more
     cpx temp
@@ -2627,14 +2660,14 @@ short:
     bne :+
     lda frame+31,x
     cmp #155
-    jne lost
+    bne badPage
 :   lda #1
     bne final
 more:
     lda #0
 final:
     cmp frame+30
-    jne lost
+    bne badPage
     lda skip
     clc
     adc #32
@@ -2642,6 +2675,8 @@ final:
     ldy #1
 finishfetch:
     rts
+badPage:
+    jmp lost
 
 ; Preserve the DCB for DOS and other handlers.
 readreply:

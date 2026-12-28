@@ -81,11 +81,13 @@ A limit is a ceiling. A wide or long query can still give 144 before reaching it
 
 ## Boot the handler
 
+The compact 1.17.1 build reserves **28 pages**. On the tested DOS 2.5 disk, `PRINT FRE(0)` at a fresh BASIC prompt reports 25102. Earlier 1.17.1 builds used 29 pages. Cold boot the new disk to replace a previously loaded copy. The version banner and duplicate-install signature are unchanged.
+
 1. Use an expendable, writable Atari DOS 2.5 disk image with DOS.SYS and DUP.SYS. Keep the original disk intact. In DOS, use [option N to create MEM.SAV](https://www.atarimania.com/8bit/files/Atari_DOS_2.5%20_1050_Disk_Drive_Owners_Manual.pdf#page=65) on D1 before installing. Leave space for DOS to save memory. Without MEM.SAV, entering DOS can overwrite Q and leave an invalid handler registered.
 2. On this test disk, copy [QHANDLER.XEX](QHANDLER.XEX) as AUTORUN.SYS. Use a disk without another AUTORUN. Boot it as D1 with BASIC enabled and the NetSIO device connected. We used Altirra 4.40, 64 KiB XL, Atari XL OS Rev 2 and BASIC Rev C, local D1 and a separate NetSIO hub. Avoid competing D1 boot devices.
 3. Look for `FUJI Q: HANDLER V1.17.1` and `Q: INSTALLED` before READY. It expects DOS 2.5 startup before BASIC with the staging area at $6000 free. Do not load it over a live program or another resident utility using that area. A cold boot reloads it. After a warm reset reopen Q to establish a fresh session.
 
-If you already have the prepared FujiQ disk, mount **FujiQ-v1.17.1.atr** as writable D1 and cold-start with Shift+F5. Remount after updating the file to avoid a cached disk. Upgrade and restart the PC service first. Older v1.1–v1.17 disks still work on the new service with their original features. The disk requires all 38 current capability bits even for reads.
+If you already have the prepared FujiQ disk, mount **FujiQ-v1.17.1-m8b.atr** as writable D1 and cold-start with Shift+F5. Remount after updating the file to avoid a cached disk. Upgrade and restart the PC service first. Older v1.1–v1.17 disks still work on the new service with their original features. The disk requires all 38 current capability bits even for reads.
 
 |Startup message|Meaning|
 |---|---|
@@ -250,7 +252,7 @@ At a fresh READY prompt, use ENTER and RUN as above with any of these files. Use
 
 ## Run SQL asynchronously
 
-Cold boot **FujiQ-v1.17.1.atr** with BASIC enabled after restarting the M6c PC service. Type `NEW`, `ENTER "D:ASYNC.LST"`, then `RUN`. The [example](../examples/atari/q/async.bas) counts 100 books and 60 authors, then deliberately selects a missing column to show SQL state 3.
+Cold boot **FujiQ-v1.17.1-m8b.atr** with BASIC enabled after restarting the M6c PC service. Type `NEW`, `ENTER "D:ASYNC.LST"`, then `RUN`. The [example](../examples/atari/q/async.bas) counts 100 books and 60 authors, then deliberately selects a missing column to show SQL state 3.
 
 ```basic
 10 DIM T$(80)
@@ -542,7 +544,7 @@ Keep the root path for subsequent restarts. Creating another temporary root give
 |FUJINET_QUERY_WRITES=disposable|Existing books-demo.db permission only.|
 |FUJINET_CONSOLE_WRITES=disposable|SQL Manager permission only.|
 
-Boot FujiQ-v1.17.1.atr with BASIC. Start each example with NEW, ENTER "D:CATALOG.LST" (substitute the filename), then RUN.
+Boot FujiQ-v1.17.1-m8b.atr with BASIC. Start each example with NEW, ENTER "D:CATALOG.LST" (substitute the filename), then RUN.
 
 1. [SYSTEM.LST](../examples/atari/q/system.bas) reports handler 1.17.1, LIST support 1 and max rows 4096 by default. Support is independent of authorization.
 2. [CATALOG.LST](../examples/atari/q/catalog.bas) prints DATABASES 0 on the fresh root.
@@ -574,7 +576,7 @@ From the Fuji root run `python3 qhandler/build.py /tmp/q-build` with ca65 and ld
 
 ```sh
 mkdir -p ../fujinet-firmware/build/fuji-demo
-python3 qhandler/package.py /path/to/dos.atr ../fujinet-firmware/build/fuji-demo/FujiQ-v1.17.1.atr
+python3 qhandler/package.py /path/to/dos.atr ../fujinet-firmware/build/fuji-demo/FujiQ-v1.17.1-m8b.atr
 ```
 
 The input must start with DOS.SYS and DUP.SYS. Packaging keeps the boot sectors and these files only, installs the canonical XEX as AUTORUN.SYS and adds MEM.SAV and all indexed listings. The program checks file chains, contents and allocation before writing. The source disk is unchanged. Keep licensed disks and generated ATRs out of Git.
@@ -653,7 +655,7 @@ Use XIO 69,#1,A,B,"Q:" then INPUT #1;N for a numeric scalar. Use a string for an
 
 **These programs change the database.** Use the [disposable books setup](#try-direct-sql-writes-on-disposable-data) with FUJINET_QUERY_WRITES=disposable and a fresh books-demo.db. The default connection is read-only. Do not use a real library or an exposed NetSIO hub. For managed files the separate managed writes grant applies. Do not add 2 to OPEN flags when saving.
 
-Cold boot FujiQ-v1.17.1.atr. Use NEW, ENTER "D:SAVE.LST" and RUN. Use the same sequence with each other filename. Start from the original sample data to reproduce the counts. Repeating an identical edit on a saved field correctly saves zero rows.
+Cold boot FujiQ-v1.17.1-m8b.atr. Use NEW, ENTER "D:SAVE.LST" and RUN. Use the same sequence with each other filename. Start from the original sample data to reproduce the counts. Repeating an identical edit on a saved field correctly saves zero rows.
 
 |Listing|Expected result on a fresh fixture|
 |---|---|
@@ -814,7 +816,7 @@ Native callers use CIOV command 7 with a destination and nonzero ICBLL/H count. 
 
 Use QHANDLER v1.17.1 with the M6c PC service. **FINISH changes your local result. SAVE or SAVE_ALL writes it to the database.** You can try the first two programs on a read-only connection.
 
-Mount FujiQ-v1.17.1.atr, cold boot with BASIC enabled, then enter the following commands. Use NEW again before trying another listing.
+Mount FujiQ-v1.17.1-m8b.atr, cold boot with BASIC enabled, then enter the following commands. Use NEW again before trying another listing.
 
 ```basic
 NEW

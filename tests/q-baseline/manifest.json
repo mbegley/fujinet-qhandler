@@ -1,9 +1,9 @@
 {
   "schema": 1,
-  "status": "provisional, uncommitted",
+  "status": "accepted M8a reference, reconstructed before amber palette",
   "fuji_base": "cab56e6177afb56de5affbf47b74f990def35061",
-  "fuji_head": "a29c5d0f7582cfabc53e7606bafbd070d5497343",
-  "accepted_revision": null,
+  "fuji_head": "2b2d4dcb878b1e3a469804dd90d81609c2bb5c0c",
+  "accepted_revision": "2b2d4dcb878b1e3a469804dd90d81609c2bb5c0c",
   "firmware": "ac4adc79a2b9425bc800756677f4e8846ce6069d",
   "handler": "1.17.1",
   "signature": "23 hex",
@@ -141,5 +141,6 @@
     "dist/fujinet": "e8895eff2375f8963a96594a7f126f340ebcd30c748cd9e833c83c37c960a6d9",
     "off/dist/fujinet": "21d92df26aa49d98ac242912562ef3b9d99196c4b2f4b4328924db50c3ae35b8",
     "old/dist/fujinet": "959fb06cebc1d77522f5e352ee26307e30b8af89fe78dcb9cff9e73ed59f56d2"
-  }
+  },
+  "pre_amber_revision": "a29c5d0f7582cfabc53e7606bafbd070d5497343"
 }

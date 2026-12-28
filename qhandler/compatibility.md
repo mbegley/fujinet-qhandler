@@ -6,22 +6,22 @@ This candidate targets the optional Atari **FujiNet-PC** database service. Use a
 
 ## Full emulator matrix
 
-Altirra x64 4.40, NTSC, portable profiles, separate localhost hub, DOS 2.5 single density. Numbers are bytes. MEMLO is PEEK(743)+256*PEEK(744). For the baseline we hid AUTORUN by changing only its directory name on a copy. FRE was measured at a fresh prompt. Each profile used the same 29-page allocation. The BASIC and native test disks below use the same resident binary as the user disk.
+Altirra x64 4.40, NTSC, portable profiles, separate localhost hub, DOS 2.5 single density. Numbers are bytes. MEMLO is PEEK(743)+256*PEEK(744). For the baseline we hid AUTORUN by changing only its directory name on a copy. FRE was measured at a fresh prompt. Each profile used the same 28-page allocation. The BASIC and native test disks below use the same resident binary as the user disk.
 
 |Profile and ROMs|KiB|MEMLO before → after|FRE(0) before → after|Result and extent|
 |---|---:|---|---|---|
-|800XL, XL OS Rev 2, BASIC Rev C|64|7276 → 14848|32418 → 24846|Passed. AUTORUN, HELLO, DOS return, two-channel writable BASIC fixture and native test.|
-|800, Altirra 400/800 OS (lle), Rev C cartridge|48|7276 → 14848|32418 → 24846|Passed. AUTORUN, writable BASIC fixture and native test.|
-|Expanded 400 representative, shared 400/800 hardware mode, lle, Rev C cartridge|40|7276 → 14848|32418 → 24846|Passed HELLO on the standard disk. Altirra labels this mode 800. No distinct 400 keyboard test.|
-|XL, Altirra OS and Altirra BASIC 1.59|64|7276 → 14848|32418 → 24846|Passed SYSTEM on the standard disk, handler 1.17.1, LIST support 1, default 4096 rows.|
+|800XL, XL OS Rev 2, BASIC Rev C|64|7276 → 14592|32418 → 25102|Passed. AUTORUN, HELLO, two-channel writable BASIC fixture and native test.|
+|800, Altirra 400/800 OS (lle), Rev C cartridge|48|7276 → 14592|32418 → 25102|Passed. AUTORUN, writable BASIC fixture and native test.|
+|Expanded 400 representative, shared 400/800 hardware mode, lle, Rev C cartridge|40|7276 → 14592|32418 → 25102|Passed HELLO on the standard disk. Altirra labels this mode 800. No distinct 400 keyboard test.|
+|XL, Altirra OS and Altirra BASIC 1.59|64|7276 → 14592|32418 → 25102|Passed HELLO on the standard disk. Earlier SYSTEM test reported handler 1.17.1, LIST support 1 and default 4096 rows.|
 |400 or 600XL unexpanded|16|—|—|Unsupported by this image. RAM ends at $3FFF. Do not try to load the $6000 staging segment.|
 |Stock 400/800 OS B, other stock BASIC revisions, separate XE, DOS 2.0S, SpartaDOS X, Turbo-BASIC XL|—|—|—|Untested. No additional licensed images identified in the test assets. A distinct XE profile was outside this representative matrix.|
 
 For the 48 KiB profile with a raw 8 KiB Rev C cartridge image, use `/hardware 800 /kernel lle /memsize 48k /nobasic /cartmapper 1 /cart ATARIBAS.ROM`. Put the mapper option before the cartridge. Without it, Altirra 4.40 opened **Select Cartridge Mapper** and kept the initial XL/64K title while waiting. Check for this dialog before diagnosing a blank screen as a boot failure.
 
-The table uses standalone PRINT FRE(0) measurements. Adding the MEMLO calculation to the same immediate command gave 24816 on two profiles. Use the same command on both sides of a comparison.
+The table uses standalone PRINT FRE(0) measurements. Combining the MEMLO calculation and FRE in one immediate command can reduce the reported free memory. Use the same command on both sides of a comparison.
 
-The XL roundtrip was DOS then B, back to BASIC with MEMLO 14848, then HELLO. E: displayed the editor, GRAPHICS 0 exercised the screen, D: loaded listings and P: wrote Q TEST plus EOL to the isolated printer file. Raw N1 TCP and D1 sector traffic passed separately. Real CIO N: coexistence remains untested. Only NDEV source was identified, without a ready handler or MADS toolchain.
+On the earlier 29-page build, the XL roundtrip was DOS then B, back to BASIC with MEMLO 14848, then HELLO. E: displayed the editor, GRAPHICS 0 exercised the screen, D: loaded listings and P: wrote Q TEST plus EOL to the isolated printer file. Raw N1 TCP and D1 sector traffic passed separately. Real CIO N: coexistence remains untested. Only NDEV source was identified, without a ready handler or MADS toolchain.
 
 **Install during DOS startup.** Loading QHANDLER.XEX with L from a running DUP menu is outside the supported path. Trials reached START but did not establish a durable BASIC installation. Do not run it over an application or assume that a generic XEX launcher has initialized DOS. With the PC database disabled, AUTORUN reported no service and returned to READY with MEMLO 7276. The ROM harness checked a full handler table, occupied Q, low memory, incompatible service, repeat load, signature mismatch, editor preservation and simulated DOSINI chaining. The Altirra warm-reset screenshot alone did not establish that Q had reopened. After reset reopen your files, never reuse an old transaction or cursor.
 
@@ -50,24 +50,26 @@ TEST="$PWD/tests/q-cio-m1/rom_test.py"
 
 ## Resource envelope
 
-The XEX is 10277 bytes including segment headers and RUNAD. The one-time 10265-byte segment uses $6000–$8818 inclusive. Keep it clear of applications, cartridges and display memory. The loader relocates 1213 high bytes, checks DOSINI, memory and HATABS, and preserves IOCB 0. Reserve a free HATABS slot and a page-aligned destination whose exclusive end is below $6000. DOS 2.5 MEMLO $1C6C rounds to $1D00 (+148). Code and vectors 6399 plus data 937 use 7336 bytes, leaving 88 of 7424. The resident range ends at $39FF, costing 7572 including alignment. Eight 64-byte contexts share one 256-byte frame. No extra private zero-page allocation. The handler uses the OS CIO working area $20–$2F, BREAK, RTCLOK and PAL status, and saves the SIO DCB. Keep OS vectors and the DOSINI chain intact.
+The compact 1.17.1 XEX (SHA-256 `742335216f99dcea16bc4333d7b8fdd07a7e171aa8c16fab49e02fc93574f5fb`) is 9863 bytes including segment headers and RUNAD. The one-time 9851-byte segment uses $6000–$867A inclusive. Keep it clear of applications, cartridges and display memory. The loader relocates 1131 high bytes, checks DOSINI, memory and HATABS, and preserves IOCB 0. Reserve a free HATABS slot and a page-aligned destination whose exclusive end is below $6000. DOS 2.5 MEMLO $1C6C rounds to $1D00 (+148). Code and vectors 6149 plus data 937 use 7086 bytes, leaving 82 of 7168. The resident range ends at $38FF, costing 7316 including alignment. Eight 64-byte contexts share one 256-byte frame. No extra private zero-page allocation. The handler uses the OS CIO working area $20–$2F, BREAK, RTCLOK and PAL status, and saves the SIO DCB. Keep OS vectors and the DOSINI chain intact.
+
+The build guard allows up to 29 pages. The actual reservation rounds the linked length up to a whole page. At 28 pages the last accepted aligned base is $4300. The loader checks space before checking for a duplicate. At the upper limit a repeat can therefore report a memory error while leaving the installed handler intact.
 
 The Rev C/XL OS probe executes CIOV on py65 and intercepts SIOV. Below are sample SIO data bytes in both directions, excluding command framing and checksums. Times sum intercepted calls including the test bridge's 2 ms gap, excluding most interpreter work. T submits, U polls, K confirms or requests cancellation and Y fetches a page. Poll counts vary.
 
 |Action|Calls|Bytes|ms|
 |---|---|---:|---:|
-|Install|HTU|136|11.08|
-|Two read-only opens|TUTU|206|15.98|
-|PUT for a 301-byte rendered result|TUTU|501|15.07|
-|GET first 17|Y|256|2.80|
-|Peer SELECT and INPUT|TUY|360|10.00|
-|GET remaining 284 after eviction|YY|512|6.30|
-|Two closes|TUTU|192|14.04|
-|Native client, excluding install|28|1826|93.61|
-|HELLO on writable fixture|9|690|30.91|
-|Release program, excluding install|67|4717|235.95|
+|Install|HTU|136|10.89|
+|Two read-only opens|TUTU|206|14.28|
+|PUT for a 301-byte rendered result|TUTU|501|13.70|
+|GET first 17|Y|256|2.89|
+|Peer SELECT and INPUT|TUY|360|10.09|
+|GET remaining 284 after eviction|YY|512|6.74|
+|Two closes|TUTU|192|15.48|
+|Native client, excluding install|28|1826|104.53|
+|HELLO on writable fixture|9|690|34.60|
+|Release program, excluding install|65|4589|235.43|
 
-The block client reached its report in 20410 emulated steps, 67111 simulated cycles, stack delta 20 excluding SIOV. Installer delta 14. Full Altirra runs of the block test each logged 31 commands including install. The BASIC fixture used 65 commands (4533 data bytes) on each principal profile with cancellation losing to completion. An async lock test submitted in 6.19 ms and observed both busy by 19.71 ms. These are PC observations, not physical timing.
+The block client reached its report in 20404 emulated steps, 67533 simulated cycles, stack delta 20 excluding SIOV. Installer delta 14. Full Altirra runs of the compact block test each logged 31 commands including install. The BASIC fixture used 65 commands on each principal profile with cancellation losing to completion. An earlier async lock test submitted in 6.19 ms and observed both busy by 19.71 ms. These are PC observations, not physical timing.
 
 PC Debug builds used FUJINET_TARGET=ATARI with FN_ENABLE_DATABASE ON or OFF. Executables measured 38212216 and 31295416 bytes respectively, including debug data. SQLite 3.55.0 uses thread safety, column metadata, no load extensions, DQS off, memory temporary store and a default 128 KiB cache setting. The serialized worker checks query progress every 100 VM operations with a 20000-check or two-second budget and a 100 ms SQLite busy timeout. These checks are cooperative. The separate snapshot spool uses files.
 

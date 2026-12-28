@@ -52,3 +52,15 @@ The paths, names, properties, rows and masks cases record exact IOCB data, reque
 Fault schedules in recovery.py retain their original assertions and raw logs. Native fault CIO records and the independent write_test mutation sequence compare exactly. BUSY counts in those logs are diagnostic. Scheduled fault wire packets are checked in the harness rather than included in the core wire digest. Other ROM modes, BASIC text, console, old clients, process tests and CTests retain their independent assertions and logs. Their variable runtime, startup tokens and output formatting do not become global transcript targets. The installed signature, version reporting and allocation assertions still check this build. Review intentional version changes separately before applying to another version.
 
 For the reference checkout run `python3 tests/q-baseline/verify.py "$ASSETS" "$LINK"` with dos.atr also in ASSETS and all three generated disks (q.atr, release.atr, block.atr) in LINK. The manifest records local PC executable hashes separately for provenance. Rebuilt Debug executables can include checkout-specific debug paths. Keep historical client binaries local and recover by digest from existing private builds. Never replace a missing old-image test with a current client.
+
+## Accepted M8a staging for M8b
+
+From the Fuji checkout with cc65 configured and private inputs as above, run
+`bash tests/q-baseline/stage.sh "$WORK/ref" "$ASSETS"` with a new output path.
+The manifest now identifies 2b2d4dc as the committed input. The staging script
+takes the console source, test, executable and associated docs from its parent
+a29c5d0, regenerates the labels, and extracts the log prefix before the amber
+entry. The original hashes verify those choices. Only provenance fields changed.
+Run the core tier from the staged src tree with ref/assets and the pinned ON
+dist. Compare two fresh outputs with staged core.json. Keep this tree separate
+from candidates and use freshly built amber labels for current console tests.
