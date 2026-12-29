@@ -25,7 +25,7 @@ The table uses standalone PRINT FRE(0) measurements. Combining the MEMLO calcula
 
 On the earlier 29-page build, the XL roundtrip was DOS then B, back to BASIC with MEMLO 14848, then HELLO. E: displayed the editor, GRAPHICS 0 exercised the screen, D: loaded listings and P: wrote Q TEST plus EOL to the isolated printer file. Raw N1 TCP and D1 sector traffic passed separately. Real CIO N: coexistence remains untested. Only NDEV source was identified, without a ready handler or MADS toolchain.
 
-**Install during DOS startup.** Loading QHANDLER.XEX with L from a running DUP menu is outside the supported path. Historical trials reached START but did not establish a durable BASIC installation. Do not run it over an application or assume that a generic XEX launcher has initialized DOS. With the PC database disabled, AUTORUN reported Q SERVICE UNAVAILABLE and returned to READY with MEMLO 7276. The ROM harness checked a full handler table, occupied Q, low memory, incompatible service, repeat load, signature mismatch, editor preservation and simulated DOSINI chaining. XL OS WARMSV followed by HELLO produced a fresh H/T/U and the expected row. After reset reopen your files, never reuse an old transaction or cursor.
+**Install during DOS startup.** Loading QDEV.COM with L from a running DUP menu is outside the supported path. Historical trials reached START but did not establish a durable BASIC installation. Do not run it over an application or assume that a generic XEX launcher has initialized DOS. With the PC database disabled, AUTORUN reported Q SERVICE UNAVAILABLE and returned to READY with MEMLO 7276. The ROM harness checked a full handler table, occupied Q, low memory, incompatible service, repeat load, signature mismatch, editor preservation and simulated DOSINI chaining. XL OS WARMSV followed by HELLO produced a fresh H/T/U and the expected row. After reset reopen your files, never reuse an old transaction or cursor.
 
 For SQL Manager use the separate [console disk or direct client](../examples/atari/console.md#boot-sql-manager-from-disk) with BASIC disabled. The tested disk opened the read-only books prompt and SELECT 42 returned 42. Its interactive loop has no shell exit command. End the test session by closing the isolated emulator. The paging q command only stops output.
 
@@ -35,7 +35,7 @@ Use Python 3, py65 1.2.0, ca65 and ld65 from Ubuntu cc65 2.19-1. Set CC65_HOME t
 
 ```sh
 python3 qhandler/build.py "$OUT"
-cmp "$OUT/QHANDLER.XEX" qhandler/QHANDLER.XEX
+cmp "$OUT/QDEV.COM" qhandler/QDEV.COM
 python3 qhandler/package.py "$DOS" "$OUT/q.atr"
 ca65 tests/q-cio-m1/block.s -o "$OUT/block.o"
 ld65 -S 0x4000 -C "$CC65_HOME/cfg/atari-asm-xex.cfg" "$OUT/block.o" -o "$OUT/block.xex"
@@ -52,7 +52,7 @@ TEST="$PWD/tests/q-cio-m1/rom_test.py"
 
 ## Resource envelope
 
-The compact 1.18.1 XEX (SHA-256 `4361df250c6c3590136298c6865ac2d43bd542a556a805f3b6b3dc30c9ef3e98`) is 9282 bytes including segment headers and RUNAD. The one-time 9270-byte segment uses $6000–$8435 inclusive. Keep it clear of applications, cartridges and display memory. The loader relocates 1009 high bytes, checks DOSINI, memory and HATABS, and preserves IOCB 0. Reserve a free HATABS slot and a page-aligned destination whose exclusive end is below $6000. DOS 2.5 MEMLO $1C6C rounds to $1D00 (+148). Code and vectors 5734 plus data 913 use 6647 bytes, leaving 9 bytes free out of 6656. The resident range ends at $36FF, costing 6804 including alignment. Eight slots with [61 dedicated bytes each](../docs/q-cio-state.md) share one 256-byte frame. No extra private zero-page allocation. The handler uses the OS CIO working area $20–$2F, BREAK, RTCLOK and PAL status, and saves the SIO DCB. Keep OS vectors and the DOSINI chain intact.
+The compact 1.18.1 QDEV.COM (SHA-256 `4361df250c6c3590136298c6865ac2d43bd542a556a805f3b6b3dc30c9ef3e98`) is 9282 bytes including segment headers and RUNAD. The one-time 9270-byte segment uses $6000–$8435 inclusive. Keep it clear of applications, cartridges and display memory. The loader relocates 1009 high bytes, checks DOSINI, memory and HATABS, and preserves IOCB 0. Reserve a free HATABS slot and a page-aligned destination whose exclusive end is below $6000. DOS 2.5 MEMLO $1C6C rounds to $1D00 (+148). Code and vectors 5734 plus data 913 use 6647 bytes, leaving 9 bytes free out of 6656. The resident range ends at $36FF, costing 6804 including alignment. Eight slots with [61 dedicated bytes each](../docs/q-cio-state.md) share one 256-byte frame. No extra private zero-page allocation. The handler uses the OS CIO working area $20–$2F, BREAK, RTCLOK and PAL status, and saves the SIO DCB. Keep OS vectors and the DOSINI chain intact.
 
 The build guard allows up to 29 pages. The actual reservation rounds the linked length up to a whole page. At 26 pages the last accepted aligned base is $4500. The loader checks space before checking for a duplicate. At the upper limit a repeat can therefore report a memory error while leaving the installed handler intact.
 

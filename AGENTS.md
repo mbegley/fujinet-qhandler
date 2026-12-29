@@ -33,4 +33,4 @@ Use [chat_to_chat/](chat_to_chat/) as the private, version-controlled conversati
 
 ## Atari example binaries
 
-Keep the sole tested QHANDLER.XEX under [qhandler/](qhandler/README.md) with its sources. Build with `python3 qhandler/build.py OUTPUT` and package from the canonical XEX. Keep useful, tested Atari example executables in [examples/xex/](examples/xex/). When an example changes, rebuild it from source, test it, refresh the corresponding XEX and verify the copy byte for byte. Link each executable to its source and run instructions in [the XEX index](examples/xex/README.md).
+Keep the sole tested QDEV.COM under [qhandler/](qhandler/README.md) with its sources. Build with `python3 qhandler/build.py OUTPUT` and package from the canonical QDEV.COM. Keep useful, tested Atari example executables in [examples/xex/](examples/xex/). When an example changes, rebuild it from source, test it, refresh the corresponding XEX and verify the copy byte for byte. Link each executable to its source and run instructions in [the XEX index](examples/xex/README.md).

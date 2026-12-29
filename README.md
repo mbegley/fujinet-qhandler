@@ -1,6 +1,6 @@
 # FujiNet Q handler for Atari
 
-The [QHANDLER guide](qhandler/README.md) covers installation, configuration and usage of the resident Q: SQLite device for FujiNet-PC. [Download QHANDLER.XEX](qhandler/QHANDLER.XEX) or browse the [BASIC listings](examples/atari/q/README.md).
+The [QHANDLER guide](qhandler/README.md) covers installation, configuration and usage of the resident Q: SQLite device for FujiNet-PC. [Download QDEV.COM](qhandler/QDEV.COM) or browse the [BASIC listings](examples/atari/q/README.md).
 
 ## Local checkout
 
@@ -10,7 +10,7 @@ Clone the private companion next to your personal firmware checkout. From the di
 git clone git@github.com:mbegley/fujinet-qhandler.git
 cd fujinet-qhandler
 python3 qhandler/build.py ../fujinet-firmware/build/q-check
-cmp qhandler/QHANDLER.XEX ../fujinet-firmware/build/q-check/QHANDLER.XEX
+cmp qhandler/QDEV.COM ../fujinet-firmware/build/q-check/QDEV.COM
 ```
 
 See the [compatibility and test notes](qhandler/compatibility.md) for toolchain requirements. The examples use the sibling directory name `fujinet-qhandler`. Substitute your checkout path if it differs.

@@ -5,7 +5,9 @@ bytes. C and D change Y in the mock. **Never install, package or connect any
 probe to a service.** Use private scratch space. Nothing here updates a golden
 profile. [Interpretation and limits](../../docs/q-m8d3-architecture.md).
 
-From Fuji use Bash, Python 3.12, py65 1.2.0, cc65 Ubuntu 2.19-1, CC65_HOME
+For the historical commands below, use a separate checkout at
+`3459d7faa5b40845dd6081f779c09dcc0d51d2da` with its original QHANDLER.XEX.
+Use Bash, Python 3.12, py65 1.2.0, cc65 Ubuntu 2.19-1, CC65_HOME
 and the [baseline environment](../q-baseline/README.md). W points to the
 private M8d-2 evidence tree from 00071, with the original licensed assets
 and raw captures. Keep its sibling m8d/extended-a. Recreate missing raw

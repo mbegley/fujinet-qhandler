@@ -318,3 +318,7 @@ Private mbegley/fuji main d12f3e82a4435d6264a529e888f46e7934a26ea2 and personal 
 ## 2026-12-29 — M9b local firmware integration
 
 Private mbegley/fujinet-qhandler main 2b617bdeafeb91a8119d5724f517c353b6f1b827. Updated origin and active paths after the local rename. Personal mbegley/fujinet-firmware m9b-upstream-integration dbce0ada33c6a0b11adebaec6f40d9064735a8cb includes both reviewed parents via e6e74260fa494a5c69f78b4e2bf13897f35ef243 and one guidance correction. No implementation conflicts. Both passes cleared 76/75 ON/OFF CTests, 27 ROM, 17 historical and 13 Altirra cases each. All 26 databases and command traces matched expectations. Q-excluded ESP32 built with the existing flash configuration warning. [Full audit, commands, performance and limits](q-m9b-validation.md). Both firmware worktrees clean. Hold for Mike’s review before any publication, protected branch integration or M9c.
+
+## 2026-12-29 — M9c QDEV.COM
+
+Private mbegley/fujinet-qhandler main based on ae405e7ffe625c8bfe854f0389f9a715f46a16cf. Git rename of the sole handler and active path updates. Personal firmware fuji-development stayed at dbce0ada33c6a0b11adebaec6f40d9064735a8cb. [Validation](q-m9c-validation.md) verified identical executable, four disks, benchmark counts and frozen profiles. Two passes cleared ON/OFF 76/75, ROM 27, matched historical 17 and emulator 13 each. Recovered interrupted first-pass emulator cases and repeated candidate tiers after shell exit 143. All 26 selected databases passed. Local commit only. No new hardware coverage. Hold M10 for owner review.

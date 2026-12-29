@@ -16,7 +16,7 @@ Companions: [staged implementation directive](q-cio-implementation-plan.md), [de
 
 ## 1. Scope and architecture (54–58)
 
-Implement a native resident Atari CIO handler, initially installed by QHANDLER.XEX, using the existing optional FujiNet SQLite service and standard OS entry points. No interpreter patches, bytecode VM, replacement database engine or bundled Rails. SQL submission is first-class; XIO extends it, not replaces it. Keep unmodified BASIC, assembly and C usable. Use a shared bounded transfer buffer, small per-IOCB state, explicit lifetimes, and current native SIO mechanisms. Preserve the existing SQL Manager, v0/v1 clients, D:/N:/PCLink and other normal FujiNet behavior. Default service build gate OFF; trusted disposable-data write opt-in and managed-root restrictions remain mandatory.
+Implement a native resident Atari CIO handler, initially installed by QDEV.COM, using the existing optional FujiNet SQLite service and standard OS entry points. No interpreter patches, bytecode VM, replacement database engine or bundled Rails. SQL submission is first-class; XIO extends it, not replaces it. Keep unmodified BASIC, assembly and C usable. Use a shared bounded transfer buffer, small per-IOCB state, explicit lifetimes, and current native SIO mechanisms. Preserve the existing SQL Manager, v0/v1 clients, D:/N:/PCLink and other normal FujiNet behavior. Default service build gate OFF; trusted disposable-data write opt-in and managed-root restrictions remain mandatory.
 
 Layer boundaries:
 

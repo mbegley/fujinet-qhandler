@@ -23,7 +23,7 @@ Reviewed [sqltest](https://github.com/elliotchance/sqltest/tree/1951ddffaef7943c
 
 From the fujinet-qhandler root, use Linux Python 3.12 with py65 1.2.0, localhost UDP/TCP, and no Python optimization. Set ASSETS to a private folder with ATARIBAS.ROM and ATARIXL.ROM, plus console.lbl from `sh examples/atari/build-console.sh "$ASSETS"`. Compare its XEX to examples/xex/console.xex. Place the historical handlers under ASSETS using the relative paths in [manifest.json](manifest.json). Missing assets fail the relevant tier. Use the [client build](../../qhandler/compatibility.md#reproduce-the-client-checks) and set LINK to its output directory. DOS is only needed for the disk profiles. Never supply live databases or an active emulator profile.
 
-Use separate Atari Debug dist trees with FN_ENABLE_DATABASE ON, OFF and an archived M6a service for ON, OFF and OLD. Use the same absolute paths for both repetitions. WORK is a new empty output root outside source control. Use each run.py invocation as a tier entry point. Each subprocess has a 360 second deadline, unique cwd and private SD/config. Keep the output for diagnosis. Failures stop the tier. Use --handler PATH to select a candidate without changing the reference. The legacy tier always selects its archived handlers.
+Use separate Atari Debug dist trees with FN_ENABLE_DATABASE ON, OFF and an archived M6a service for ON, OFF and OLD. Use the same absolute paths for both repetitions. WORK is a new empty output root outside source control. Use each run.py invocation as a tier entry point. Each subprocess has a 360 second deadline, unique cwd and private SD/config. Keep the output for diagnosis. Failures stop the tier. Use --handler PATH to select a candidate without changing the reference. Current tests default to `qhandler/QDEV.COM` and stage it as `QDEV.COM`. The legacy tier selects each archived `QHANDLER.XEX` explicitly. For matched wire-2 regressions use the staged M8a runner, ROM driver and service together.
 
 ```sh
 set -eu
@@ -68,8 +68,8 @@ from candidates and use freshly built amber labels for current console tests.
 ## Additional M8c checks
 
 Set `FUJI` to the absolute path of the fujinet-qhandler checkout. Keep windows.py outside the frozen core. In each of two new working directories
-with a sibling dist containing the pinned enabled PC build, copy the respective
-QHANDLER.XEX (staged M8a then candidate). With py65 and examples/atari on
+with a sibling dist containing the pinned enabled PC build, use QHANDLER.XEX with the historical
+Windows script and staged M8a sources, then QDEV.COM with the current script. With py65 and examples/atari on
 PYTHONPATH, run from each directory using absolute paths.
 
 ```sh
@@ -101,7 +101,7 @@ python3 profile.py "$OLD_WINDOWS" "$NEW_WINDOWS" --windows --check profile1-wind
 Use the archived implementation for start_loss.py and historical clients.
 Run lazy.py and expiry.py by absolute path in separate fresh working directories
 with ../dist/fujinet from the new build and the ROM fixture environment used by
-run.py. Copy QHANDLER.XEX into the lazy working directory. Allow over a minute
+run.py. Copy QDEV.COM into the lazy working directory. Allow over a minute
 for expiry.py. Use an isolated loopback port with no competing service.
 
 For current 1.18.1 captures only the START patch word and named META 8,5
@@ -118,5 +118,5 @@ the original 1.18.0 service. The latter loads the actual 1.18.1 client and
 maps a rejected SIO write to 144 in the ROM interception layer. Both must leave
 the earlier writer able to commit. Run tests/q-m8d3/faults.py with accepted
 and candidate link directories as its two arguments for synthetic packet tests.
-The same two XEX images can be checked for mixed duplicate installs by appending
-the other XEX path and its page count to install_bounds.py's normal arguments.
+The same two executable images can be checked for mixed duplicate installs by appending
+the other executable path and its page count to install_bounds.py's normal arguments.

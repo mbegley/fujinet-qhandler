@@ -1,15 +1,17 @@
 # QHANDLER for Atari
 
-[QHANDLER.XEX](QHANDLER.XEX) · [BASIC examples](../examples/atari/q/README.md) · [Build](#build-and-reproduce) · [PC protocol](../docs/q-cio-m1.md)
+[QDEV.COM](QDEV.COM) · [BASIC examples](../examples/atari/q/README.md) · [Build](#build-and-reproduce) · [PC protocol](../docs/q-cio-m1.md)
 
 **QHANDLER 1.18.1 for Atari FujiNet-PC** gives BASIC and native programs a CIO device for SQLite. Start with a read-only sample on a private bus. The Atari holds the cursor and a page of data. The PC executes SQL and stores the result.
 
 [Current CIO and XIO reference](reference.md) · [Compatibility and memory](compatibility.md) · [Native block client](compatibility.md#reproduce-the-client-checks) · [Recovery](#recover-after-a-lost-reply)
 
+`QDEV.COM` is an Atari segmented load file. The .COM suffix follows Atari handler naming conventions. The boot disk stores it once as `AUTORUN.SYS`.
+
 ## First query
 
 1. [Build the PC service and seed a disposable file](#set-up-fujinet-pc). Keep the server running and use a private NetSIO link. Restart it if a cold reset exits with code 75.
-2. [Package your DOS 2.5 template](#build-and-reproduce) or copy QHANDLER.XEX as AUTORUN.SYS on a prepared copy. [Cold boot D1 with BASIC](#boot-the-handler). Look for Q: INSTALLED. The standalone XEX expects DOS initialization and free staging RAM. Do not run it over BASIC, a resident application or a live DOS menu.
+2. [Package your DOS 2.5 template](#build-and-reproduce) or copy QDEV.COM as AUTORUN.SYS on a prepared copy. [Cold boot D1 with BASIC](#boot-the-handler). Look for Q: INSTALLED. The standalone loader expects DOS initialization and free staging RAM. Do not run it over BASIC, a resident application or a live DOS menu.
 3. At READY type `NEW`, then `ENTER "D:HELLO.LST"` and `RUN`. Expect `ROW=1,"Da Vinci Code,The",7.99`. The title contains a comma. The CSV record is one string. For separate INPUT variables use [field mode](#read-fields-into-basic-variables).
 4. For a short program you can type, use NEW again. M is META and C is the result category. This reads the row count of a two-row result and then resumes at its first row.
 
@@ -86,7 +88,7 @@ The compact 1.18.1 build reserves **26 pages**. On the tested DOS 2.5 disk, `PRI
 **Q: INSTALLED means the adapter is available.** Boot checks compatibility without logging in or rolling back existing work. The first locally valid OPEN checks again and starts a session. This can roll back an earlier session even if the requested database turns out to be missing or access is denied. Subsequent channels share that session. Warm reset requires a fresh OPEN. Finish transactions explicitly before resetting. An unused installation does not release another session's locks.
 
 1. Use an expendable, writable Atari DOS 2.5 disk image with DOS.SYS and DUP.SYS. Keep the original disk intact. In DOS, use [option N to create MEM.SAV](https://www.atarimania.com/8bit/files/Atari_DOS_2.5%20_1050_Disk_Drive_Owners_Manual.pdf#page=65) on D1 before installing. Leave space for DOS to save memory. Without MEM.SAV, entering DOS can overwrite Q and leave an invalid handler registered.
-2. On this test disk, copy [QHANDLER.XEX](QHANDLER.XEX) as AUTORUN.SYS. Use a disk without another AUTORUN. Boot it as D1 with BASIC enabled and the NetSIO device connected. We used Altirra 4.40, 64 KiB XL, Atari XL OS Rev 2 and BASIC Rev C, local D1 and a separate NetSIO hub. Avoid competing D1 boot devices.
+2. On this test disk, copy [QDEV.COM](QDEV.COM) as AUTORUN.SYS. Use a disk without another AUTORUN. Boot it as D1 with BASIC enabled and the NetSIO device connected. We used Altirra 4.40, 64 KiB XL, Atari XL OS Rev 2 and BASIC Rev C, local D1 and a separate NetSIO hub. Avoid competing D1 boot devices.
 3. Look for `FUJI Q: HANDLER V1.18.1` and `Q: INSTALLED` before READY. It expects DOS 2.5 startup before BASIC with the staging area at $6000 free. Do not load it over a live program or another resident utility using that area. A cold boot reloads it. After a warm reset reopen Q to establish a fresh session.
 
 If you already have the prepared FujiQ disk, mount **FujiQ-v1.18.1-p1.atr** as writable D1 and cold-start with Shift+F5. Remount after updating the file to avoid a cached disk. Upgrade and restart the PC service first. Older Q releases require their matching archived PC service. SQL Manager uses a separate interface.
@@ -574,21 +576,21 @@ Use XIO 69,#1,7,6,"Q:" and INPUT #1;N for the current Q snapshot count. Run STAT
 
 The handler moved here from the example tree after v1.14. Earlier handoffs refer to [the old sources](https://github.com/mbegley/fujinet-qhandler/tree/ebdf1739a5bd29113dd06691c7ac18304f76b156/examples/atari/q).
 
-From the fujinet-qhandler root run `python3 qhandler/build.py /tmp/q-build` with ca65 and ld65 on PATH. Compare `/tmp/q-build/QHANDLER.XEX` with `qhandler/QHANDLER.XEX`. Refresh the canonical XEX after testing. To create a boot disk from your own single-density DOS 2.5 system disk, run the following from the same root with a new output name.
+From the fujinet-qhandler root run `python3 qhandler/build.py /tmp/q-build` with ca65 and ld65 on PATH. Compare `/tmp/q-build/QDEV.COM` with `qhandler/QDEV.COM`. Refresh the canonical QDEV.COM after testing. To create a boot disk from your own single-density DOS 2.5 system disk, run the following from the same root with a new output name.
 
 ```sh
 mkdir -p ../fujinet-firmware/build/fuji-demo
 python3 qhandler/package.py /path/to/dos.atr ../fujinet-firmware/build/fuji-demo/FujiQ-v1.18.1-p1.atr
 ```
 
-The input must start with DOS.SYS and DUP.SYS. Packaging keeps the boot sectors and these files only, installs the canonical XEX as AUTORUN.SYS and adds MEM.SAV and all indexed listings. The program checks file chains, contents and allocation before writing. The source disk is unchanged. Keep licensed disks and generated ATRs out of Git.
+The input must start with DOS.SYS and DUP.SYS. Packaging keeps the boot sectors and these files only, installs the canonical QDEV.COM as AUTORUN.SYS and adds MEM.SAV and all indexed listings. The program checks file chains, contents and allocation before writing. The source disk is unchanged. Keep licensed disks and generated ATRs out of Git.
 
-With Python 3, ca65 and ld65 on PATH, from the firmware directory after the enabled build, use a fresh build directory. The generator creates the XEX, map labels and matching assembly and C constants. Reserved names in the constants are not a feature list.
+With Python 3, ca65 and ld65 on PATH, from the firmware directory after the enabled build, use a fresh build directory. The generator creates QDEV.COM, map labels and matching assembly and C constants. Reserved names in the constants are not a feature list.
 
 ```sh
 python3 ../fujinet-qhandler/qhandler/build.py build/q-check
 cd build/q-check
-cmp QHANDLER.XEX ../../../fujinet-qhandler/qhandler/QHANDLER.XEX
+cmp QDEV.COM ../../../fujinet-qhandler/qhandler/QDEV.COM
 ex=../../../fujinet-qhandler/examples/atari
 ca65 "$ex/demo.s" -o demo.o
 ld65 -C "$CC65_HOME/cfg/atari-asm-xex.cfg" demo.o -o demo.xex

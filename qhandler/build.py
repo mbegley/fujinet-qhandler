@@ -50,6 +50,6 @@ assert pages <= 29
     'fixups:\n'+''.join(f'.word payload+{i}\n' for i in fixups)+'.word 0\n')
 loader = link('loader',0x6000)
 assert 0x6000 + len(loader) <= 0xa000
-(out/'QHANDLER.XEX').write_bytes(struct.pack('<HHH',65535,0x6000,0x5fff+len(loader))+loader+
+(out/'QDEV.COM').write_bytes(struct.pack('<HHH',65535,0x6000,0x5fff+len(loader))+loader+
                                 struct.pack('<HHH',0x2e0,0x2e1,0x6000))
 print('Resident', len(image), 'reserved', pages*256, 'fixups', len(fixups), 'loader including payload',len(loader))

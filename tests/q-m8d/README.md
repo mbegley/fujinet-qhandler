@@ -12,6 +12,8 @@ requests. It checks body bytes and locally rejected paths. Its traffic
 estimates assume one terminal U per T. Neither probe simulates SQL or the
 worker's ownership transition.
 
+For the historical live checks below, set `FUJI` to a checkout of
+`04e6b3975394b26f325c91190b466efb82a1be9a` with its wire 2 ROM driver.
 For the separate live wire 2.0 check, run `python3 "$FUJI/tests/q-baseline/start_loss.py"`
 from a fresh directory beside the pinned enabled dist directory. The test
 launches an isolated service on a temporary fixture. No OS or ROM required.

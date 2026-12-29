@@ -14,7 +14,7 @@ def main():
     parser.add_argument('output',type=Path)
     parser.add_argument('--native',action='store_true')
     args = parser.parse_args()
-    handler = root/'qhandler/QHANDLER.XEX'
+    handler = root/'qhandler/QDEV.COM'
     if not args.native:
         boot_disk(args.template,args.output,handler,[('RELEASE',Path(__file__).with_name('release.bas'))])
         return

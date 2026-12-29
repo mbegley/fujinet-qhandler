@@ -92,7 +92,7 @@ def boot_disk(template, output, executable, samples=()):
 
 
 def package(template, output):
-    boot_disk(template, output, HERE/'QHANDLER.XEX', listings())
+    boot_disk(template, output, HERE/'QDEV.COM', listings())
 
 
 if __name__ == '__main__':

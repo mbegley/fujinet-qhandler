@@ -1,4 +1,4 @@
-"""Run from an isolated firmware build subdirectory beside dist, with QHANDLER.XEX."""
+"""Run from an isolated firmware build subdirectory beside dist, with QDEV.COM."""
 from pathlib import Path
 import os
 import sqlite3
@@ -2634,7 +2634,8 @@ class Handler:
         mem[0x202:0x204] = [0x34, 0x12]
         mem[12:14] = [0, 9]
         mem[0x900] = 0x60
-        image = Path('QHANDLER.XEX').read_bytes()
+        filename = 'QHANDLER.XEX' if '--archived-handler' in sys.argv else 'QDEV.COM'
+        image = Path(filename).read_bytes()
         baseline = mem.copy()
         messages = {
             'conflict': 'ERROR: CHECK DOS, MEMORY OR Q: SLOT',

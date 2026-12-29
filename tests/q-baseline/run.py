@@ -25,7 +25,7 @@ def run(folder, name, script, *args):
     for path in (ROOT/'examples/xex').glob('*.xex'):
         shutil.copy(path,case)
     image = opts.assets/name/'QHANDLER.XEX' if name in OLD else opts.handler
-    shutil.copyfile(image,case/'QHANDLER.XEX')
+    shutil.copyfile(image,case/('QHANDLER.XEX' if name in OLD else 'QDEV.COM'))
     if name in ('console','guide'):
         shutil.copy(opts.assets/'console.lbl',case)
     with sqlite3.connect(case/'demo.db') as db:
@@ -65,7 +65,7 @@ def main():
             run(out,mode,ROM,*roms,*([] if mode=='base' else ['--'+mode]))
     elif opts.tier=='legacy':
         for name in OLD:
-            run(out,name,ROM,*roms,'--'+name,'--writes','--old-opt-ins',
+            run(out,name,ROM,*roms,'--'+name,'--writes','--old-opt-ins','--archived-handler',
                 *(['--wide-server'] if name=='v115' else []))
     elif opts.tier=='old':
         run(out,'old-server',ROM,*roms,'--old-server')
@@ -86,6 +86,6 @@ if __name__=='__main__':
     parser.add_argument('tier',choices=['core','rom','legacy','old','devices','off'])
     for arg in ('assets','dist','out'):
         parser.add_argument(arg,type=Path)
-    parser.add_argument('--handler',type=Path,default=ROOT/'qhandler/QHANDLER.XEX')
+    parser.add_argument('--handler',type=Path,default=ROOT/'qhandler/QDEV.COM')
     opts = parser.parse_args()
     main()
