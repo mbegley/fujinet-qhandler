@@ -310,3 +310,7 @@ M8d-2 accepted for PC/emulation. [Design](q-m8d3-architecture.md) and [handoff](
 ## 2026-12-29 — M8d-4
 
 [Evidence and rollback](../chat_to_chat/00075-codex.md). Corrected profile 1 START admission independently of display version, retaining full replay identity. The 1.18.1 resident uses 6647 linked bytes and 26 pages. Both principal DOS 2.5 Altirra profiles measured MEMLO 14080 and FRE 25614. Live fault tests caught missing K2 fall-through in the trial. Fixed it and repeated both passes, including 3596 core CIO observations, 338 windows observations and both release clients. Current canonical XEX and local ATRs reproduced twice. Install the corrected PC service before cold booting the new disk. Await review before stabilization.
+
+## 2026-12-29 — M8f PC and emulator stabilization
+
+Private mbegley/fuji main d12f3e82a4435d6264a529e888f46e7934a26ea2 and personal mbegley/fujinet-firmware fuji-development 2a221ed91953a845c32308df68283ebe51a85930. [Validation manifest and commands](q-m8f-validation.md). Both fresh passes matched frozen M8a and approved profiles. Each passed ON/OFF 62/61, core 7, ROM 27, historical 17, devices 6 and Altirra 13. Independent checks passed for all 26 databases. Two K2 attempts recovered as required. No timing/exit anomaly recurred. Native hashes matched, Debug build path/version effects documented. Three pages returned, FRE 25614, unchanged steady-state traffic. Documentation only. Recommend owner closeout without M8e. M7b and [roadmap](q-cio-deferred.md#post-m8-roadmap) remain deferred.

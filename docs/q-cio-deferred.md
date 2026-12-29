@@ -4,6 +4,19 @@
 
 This is not an implementation queue, release promise or permission to start these features. [Q: contract](q-cio-specification.md) and [staged directive](q-cio-implementation-plan.md) define initial scope. Some items are deliberate future capabilities; others are experiments or original Fuji project goals outside the CIO milestone. Keep them visible so constraints are not inadvertently made permanent. Leave future capability flags disabled until supported, and don't reserve speculative wire opcodes unnecessarily.
 
+## Post-M8 roadmap
+
+[00076](../chat_to_chat/00076-chatgpt.md) records Mike’s sequence. Each item needs separate scope and approval after [M8f review](q-m8f-validation.md).
+
+1. Rename private mbegley/fuji to fujinet-qhandler. Preserve Git history, handoffs, pinned references and the distinct language design history. Review active links, tools, clone/remote instructions, AGENTS, docs and approved Jira updates.
+2. Remeasure personal firmware fork divergence (roughly 105 commits at discussion). Use recoverable refs and a clean integration branch. Separate official synchronization from Q work. Audit SIO and SQLite/build changes and rerun ON/OFF and paired comparisons. Require approval before merge or push. No rewriting, upstream writes or private assets in the fork.
+3. Rename active qhandler.xex / QHANDLER.XEX to qdev.com / QDEV.COM. Preserve Atari executable format and historical artifacts. Verify binary and behavioral parity across packaging, AUTORUN, examples, docs and tests.
+4. Scope SQL administration inside the existing FujiNet WebUI. Define access, authentication, platform support and resource bounds. Reuse storage and service APIs without changing Atari behavior.
+5. Design CSV import first via WebUI or SQL Manager. Stream on the service with explicit targets, mapping, types, NULLs, encoding, errors and transactional rollback. Respect sessions, permissions, sandbox and quotas. Evaluate DBF dialects/codepages/memos, TSV, JSON, SQL dumps and SQLite files separately. Export has lower priority.
+6. Coordinate physical validation and demonstration after owner review and organizational work. Invite feedback from Thomas Cherryhomes on upstream integration. No automatic outreach or PR.
+
+M7b awaits access to the 800 and FujiNet plus any embedded Q port and validation. M8e footprint review and further page recovery remain optional. Preserve features. Defer SQL expansion. The [sqltest review](../tests/q-baseline/README.md) pins Elliot Chance’s MIT code at 1951ddffaef7943c4efd68926a1e7b90b746eca9. Check standards-derived grammar and fixture redistribution separately before import. Distinguish relational expectations, SQLite dialect and Q policy. Retain independent database checks and CIO transport, state and recovery coverage.
+
 ## A. Database service and recoverability
 
 | ID | Deferred enhancement | Why not now / when to reopen |
