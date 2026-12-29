@@ -89,8 +89,8 @@ python3 tests/q-cio-m1/install_bounds.py "$IMAGE" "$REFERENCE_CORE/paths/wire.js
 ## Profile 1 candidate
 
 Keep the staged wire 2 sources, executable, raw run and comparator together.
-Run the current run.py core and windows tiers in separate empty directories
-with the matching PC executable and --handler pointing to 1.18.0. From this
+For 1.18.0 captures use the M8d-2 checkout and its ROM expectations.
+Run the core tier and windows.py separately with the matching PC service. From this
 directory compare the corresponding raw directories with assertions enabled.
 
 ```sh
@@ -103,3 +103,20 @@ Run lazy.py and expiry.py by absolute path in separate fresh working directories
 with ../dist/fujinet from the new build and the ROM fixture environment used by
 run.py. Copy QHANDLER.XEX into the lazy working directory. Allow over a minute
 for expiry.py. Use an isolated loopback port with no competing service.
+
+For current 1.18.1 captures only the START patch word and named META 8,5
+output change. Keep the two original profile 1 digests intact.
+
+```sh
+python3 profile.py "$OLD_CORE" "$NEW_CORE" --v1181 --check profile1-1181.json
+python3 profile.py "$OLD_WINDOWS" "$NEW_WINDOWS" --v1181 --windows --check profile1-1181-windows.json
+```
+
+Run versions.py with the corrected service to check version extremes, malformed
+admission and old receipts. Use --pinned for versions.py or lazy.py only with
+the original 1.18.0 service. The latter loads the actual 1.18.1 client and
+maps a rejected SIO write to 144 in the ROM interception layer. Both must leave
+the earlier writer able to commit. Run tests/q-m8d3/faults.py with accepted
+and candidate link directories as its two arguments for synthetic packet tests.
+The same two XEX images can be checked for mixed duplicate installs by appending
+the other XEX path and its page count to install_bounds.py's normal arguments.

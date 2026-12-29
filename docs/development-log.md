@@ -306,3 +306,7 @@ Two complete matrix passes and the additional eight-slot and relocation probes p
 ## 2026-12-29 — M8d-3 architecture review
 
 M8d-2 accepted for PC/emulation. [Design](q-m8d3-architecture.md) and [handoff](../chat_to_chat/00073-codex.md). Rebuilt the accepted handler, restaged M8a, verified the retained comparisons and ran [private offline probes](../tests/q-m8d3/README.md). Shared native paths reached 6646 bytes on the original wire. Inlining three frequent checks yielded 6654 and restored cached read speed. Both fit 26 pages in assembly. The 256-byte BASIC gain is projected. The changed page envelope bought only eight additional bytes over the compact local loop. No production change. Proposed a separate START identity correction before a native trial. Await review.
+
+## 2026-12-29 — M8d-4
+
+[Evidence and rollback](../chat_to_chat/00075-codex.md). Corrected profile 1 START admission independently of display version, retaining full replay identity. The 1.18.1 resident uses 6647 linked bytes and 26 pages. Both principal DOS 2.5 Altirra profiles measured MEMLO 14080 and FRE 25614. Live fault tests caught missing K2 fall-through in the trial. Fixed it and repeated both passes, including 3596 core CIO observations, 338 windows observations and both release clients. Current canonical XEX and local ATRs reproduced twice. Install the corrected PC service before cold booting the new disk. Await review before stabilization.

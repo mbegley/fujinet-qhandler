@@ -93,7 +93,7 @@ def check(probe, handler, root):
     assert 'ROWS 2 FIRST 1' in text and 'ERROR' not in text
     for source,expected in [(root/'examples/atari/q/demo.bas',['ROW=1,']),
                             (Path(__file__).with_name('release.bas'),
-                             ['MEM 15104','NAV 1 2 1','ROWS 100','TRAP 144','SAVED 12.5','DONE 42'])]:
+                             ['MEM 14848','NAV 1 2 1','ROWS 100','TRAP 144','SAVED 12.5','DONE 42'])]:
         client = Measured()
         text,_,_ = probe.run(source.read_text()+'RUN',handler=client,limit=12000000)
         print(text,flush=True)

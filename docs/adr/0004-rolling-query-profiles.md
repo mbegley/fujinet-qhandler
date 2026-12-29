@@ -14,3 +14,7 @@ Acceptance compares application observations and independently verified database
 [00070](../../chat_to_chat/00070-chatgpt.md) resolves the [transition question](../q-m8d.md). Installation observes compatibility with H only. It leaves session readiness clear. An idle installation, a failed probe and locally rejected OPENs leave previous work subject to its original expiry. The first locally valid OPEN after install or warm reset probes again and requests START. A remote refusal can therefore follow rollback of previous work. Loss of the START result cannot undo replacement. Reuse the established session across slots.
 
 The challenge is an observation. There is no provisional session, ticket or extra activation exchange. Revisit that design only by separate decision. See the [paired candidate](../q-cio-m1.md).
+
+## Informational versions
+
+[00074](../../chat_to_chat/00074-chatgpt.md) confirms that profile dependencies govern compatibility. A fresh START carries three independently bounded unsigned 16-bit display components. Zero has no special meaning. Keep those bytes in full replay equality. A different version under the same accepted request identity is a conflict. Neither the display value nor its format grants permissions. The corrected service must precede client upgrades.

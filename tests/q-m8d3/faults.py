@@ -17,7 +17,8 @@ def run(fault='', index=0, length=225):
         m[sym[key]] = val
     initial = struct.pack('<BBBBQII', 3,0,0,0,1234,1,0)
     m[sym['identity']:sym['identity']+20] = initial
-    expected = struct.pack('<BBBBQII', 3,0,0,4,1234,1,1)
+    op = 65 if fault == 'field' else 4
+    expected = struct.pack('<BBBBQII', 3,0,0,op,1234,1,1)
     calls = []
     data = b'x'*(length-1)+b'\x9b'
     dcb = list(range(12))
@@ -32,9 +33,13 @@ def run(fault='', index=0, length=225):
             packet = bytes(m[addr:addr+size])
             assert direction == 128 and aux == size
             if cmd == 'T':
-                assert packet == expected+struct.pack('<IIHBB',0,8,8,3,0)+b'SELECT 1'
+                body = b'' if fault == 'field' else b'SELECT 1'
+                assert packet == expected+struct.pack('<IIHBB',0,len(body),len(body),3,0)+body
             else:
-                assert packet == expected+bytes(10)+b'\1\0'
+                action = 2 if fault == 'cancel' else 1
+                assert packet == expected+bytes(10)+bytes([action,0])
+                if fault == 'cancel':
+                    return 138
             return 138 if cmd == fault or (fault == 'retry' and calls.count(cmd)==1) else 1
         assert direction == 64
         if cmd == 'U':
@@ -44,7 +49,7 @@ def run(fault='', index=0, length=225):
             reply[28], reply[30], reply[32], reply[34], reply[60] = 32,2,4,1,1
             if fault == 'status':
                 reply[index] ^= 1
-            if fault == 'error':
+            if fault in ('error','field'):
                 reply[30], reply[31], reply[34], reply[60] = 3,index,0,0
         else:
             assert cmd == 'Y' and size == 256 and aux == calls.count('Y')-1
@@ -75,6 +80,19 @@ def run(fault='', index=0, length=225):
                 cpu.step()
         raise AssertionError('timeout')
 
+    if fault == 'cancel':
+        m[sym['identity']:sym['identity']+20] = expected
+        m[sym['frame']:sym['frame']+32] = [255]*32
+        assert invoke('cancelPending') == 138 and calls == ['K','K']
+        return
+    if fault == 'field':
+        status = invoke('request', op)
+        assert calls == ['T', 'U']
+        if not 1 <= index <= 20 or index == 13:
+            assert not m[sym['valid']] and status == 144
+        else:
+            assert m[sym['valid']]
+        return status
     m[0x22] = 11
     if fault == 'invalid':
         assert invoke('put', 1) == 144 and not calls and m[sym['poison']]
@@ -99,8 +117,11 @@ def run(fault='', index=0, length=225):
     assert calls.count('Y') == (length+223)//224
 
 
-for variant in ('base','A','same','fast','C','D'):
-    folder = Path(sys.argv[1])/variant/'link'
+if len(sys.argv) == 3:
+    builds = {'base': Path(sys.argv[1]), 'production': Path(sys.argv[2])}
+else:
+    builds = {v: Path(sys.argv[1])/v/'link' for v in ('base','A','same','fast','C','D')}
+for variant, folder in builds.items():
     packed = variant in ('C','D')
     image = (folder/'resident.bin').read_bytes()
     sym = {name: 0x4000+int(offset,16) for offset,name in re.findall(
@@ -114,7 +135,12 @@ for variant in ('base','A','same','fast','C','D'):
     for byte in [*range(20),28,29,30,31,33,35,60,61]:
         run('status',byte)
     errors = [run('error', code) for code in range(1,21)]
+    # The historical leaf-sharing sketches missed the cancel fall-through.
+    if variant in ('base','production'):
+        run('cancel')
+    field = [run('field', code) for code in range(256)]
+    assert field[1] == 132 and field[20] == 144
     if variant == 'base':
-        control = errors
-    assert errors == control
+        control = errors, field
+    assert (errors, field) == control
     print(variant, 'passed')

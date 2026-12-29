@@ -196,8 +196,7 @@ named:
     inc identity+13
     jeq lost
 :   lda #0
-    ldx active
-    sta parked,x
+    jsr storeTransfer
     sta parked+11,x
     sta parked+13,x
     sta parked+14,x
@@ -207,17 +206,14 @@ named:
     sta record
     sta record+1
     sta record+2
-    sta staged
-    sta staged+1
+    jsr storeStaged
     sta poison
     sta flags
     sta left
     sta left+1
     sta buffered
     sta cursor
-    sta offset
-    sta offset+1
-    sta skip
+    jsr storeStreamOffset
     sta streamop
     sta frame+33       ; diagnostic OPEN marker
     lda mode
@@ -277,12 +273,10 @@ close:
     lda #0
     sta owner
     sta buffered
-    sta staged
-    sta staged+1
+    jsr storeStaged
     lda valid
-    jeq lost
-    ldx active
-    lda parked+11,x
+    beq lostSlot
+    jsr loadOutcome
     bpl :+
     jsr cancelPending
     cpy #128
@@ -336,8 +330,7 @@ lostSlot:
 ; An uncertain mutation has no safe wire session for inspection.
 ; Serve only outcome 4 or unknown success from the invalid slot.
 localOutcome:
-    ldx active
-    lda parked+11,x
+    jsr loadOutcome
     cmp #4
     bne lostSlot
     lda $22
@@ -347,14 +340,20 @@ localOutcome:
     cmp #4
     bne lostSlot
     lda parked+13,x
-    jne busy
+    beq localPath
+localBusy:
+    jmp busy
+localPath:
     jsr emptyPath
     jne invalid
     lda $2b
     cmp #7
     beq :+
     cmp #1
-    jne unsupported
+    beq localProperty
+unsupportedLocal:
+    jmp unsupported
+localProperty:
     lda #3
     bne :++
 :   lda #5
@@ -387,13 +386,13 @@ dispatch:
     jeq cancelCommand
 :
     ldy parked+11,x
-    jmi busy
+    bmi localBusy
     ldy parked+12,x
     bpl :+
     cmp #Q_META
     beq :+
     cmp #Q_CONTROL
-    jne unsupported
+    bne unsupportedLocal
 :   cmp #Q_NOTE
     jeq note
     ldy streamop
@@ -416,20 +415,26 @@ dispatch:
     bcs invalidSpecial
     .assert Q_FIELD = Q_NAV+1, error, "field must follow navigation"
     cmp #Q_SELECT_LIST+1
-    jcc selection
+    bcs dispatchMeta
+selectCommand:
+    jmp selection
+dispatchMeta:
     cmp #Q_CONFIG+1
-    jcc inspect
+    bcs dispatchGuard
+inspectCommand:
+    jmp inspect
+dispatchGuard:
     cmp #Q_GUARD
     jeq checkclose
     cmp #Q_BIND
     jeq bind
     bcc unsupportedSpecial
     cmp #Q_RELOAD+1
-    jcc selection
+    bcc selectCommand
     cmp #Q_RAW
-    jeq inspect
+    beq inspectCommand
     cmp #Q_STREAMWRITE
-    jeq selection
+    beq selectCommand
 unsupportedSpecial:
     jmp unsupported
 invalidSpecial:
@@ -458,8 +463,7 @@ writeCommand:
     jsr finishRequest
     jmi failed
     lda #0
-    sta staged
-    sta staged+1
+    jsr storeStaged
     jmp editReply
 writeWindow:
     jsr emptyPath
@@ -467,8 +471,7 @@ writeWindow:
     jsr copyAux
     ora $2a
     beq invalidSpecial
-    lda #0
-    sta cursor
+    jsr clearCursor
     ldx #2
     lda #Q_WRITECHUNK
     jsr request
@@ -493,17 +496,17 @@ writeStarted:
     jmp ok
 
 ; Preserve the original publication separately so META can still use park.
+; Bias X so parked+1,x addresses rawPark,x for the ten-byte save.
+rawBias = 127
+rawIndex:
+    lda active
+    clc
+    adc #rawBias
+    tax
+    rts
 rawStart:
-    ldx active
-    lda streamop
-    sta rawPark+9,x
-    ldy #0
-:   lda flags,y
-    sta rawPark,x
-    inx
-    iny
-    cpy #9
-    bcc :-
+    jsr rawIndex
+    jsr saveWindow
     jsr setStream
     lda #Q_RAW
     sta streamop
@@ -542,16 +545,8 @@ release:
     bne invalidRaw
     jsr finishRequest
     returnNegative
-    ldx active
-    lda rawPark+9,x
-    sta streamop
-    ldy #0
-:   lda rawPark,x
-    sta flags,y
-    inx
-    iny
-    cpy #9
-    bcc :-
+    jsr rawIndex
+    jsr loadWindow
     jmp ok
 invalidRaw:
     jmp invalid
@@ -559,8 +554,7 @@ tell:
     jsr emptyPath
     bne invalidRaw
     ldx #7
-    lda #0
-    sta cursor
+    jsr clearCursor
     jmp descriptor
 seek:
     jsr prefix
@@ -599,8 +593,7 @@ rawPosition:
     lda reply+25
     sbc #16
     bcs rawLost
-    ldx active
-    lda #0
+    jsr activeAndZero
     sta window,x
     sta page
     lda flags
@@ -616,9 +609,7 @@ rawPosition:
     sta left+1
     ora left
     bne :+
-    lda flags
-    ora #65
-    sta flags
+    jsr markBoundary
 :   lda reply+34
     ldx reply+35
 divide:
@@ -709,8 +700,7 @@ checkclose:
     stx cursor
     lda #Q_GUARD
     jsr request
-    ldx active
-    lda #0
+    jsr activeAndZero
     sta parked+14,x
     tya
     rts
@@ -744,20 +734,18 @@ bindpath:
     lda #Q_CLEAR_BINDS
     jmp request
 :   lda $2a
-    sta frame+32
-    lda $2b
-    sta frame+33
+    jsr storeAux
     ldx #2
     lda #Q_BIND
     jsr request
     returnNegative
     lda $2b
-    jeq ok
+    beq bindOK
     cmp #4
     lda #20
     adc #0
-    ldx active
-    sta parked,x
+    jsr storeTransfer
+bindOK:
     jmp ok
 controlcmd:
     lda $2a
@@ -766,12 +754,14 @@ controlcmd:
     cmp #2
     jne unsupported
     lda $2b
-    jne invalid
+    beq controlPath
+invalidControl:
+    jmp invalid
+controlPath:
     jsr emptyPath
-    jne invalid
+    bne invalidControl
     lda #0
-    sta staged
-    sta staged+1
+    jsr storeStaged
     sta buffered
     sta cursor
     tax
@@ -780,8 +770,7 @@ controlcmd:
     returnNegative
     lda #0
     sta poison
-    ldx active
-    lda parked,x
+    jsr loadTransfer
     bpl :+
     jsr restoreRow
 :   ldx active
@@ -976,13 +965,15 @@ current:
 ; All movement, including lazy sequential delivery, is absolute on the wire.
 position:
     jsr pendingInput
-    jne busy
+    beq positionTarget
+positionBusy:
+    jmp busy
+positionTarget:
     lda dest
     ora dest+1
     ora dest+2
     beq rangeError
-    lda #0
-    sta cursor
+    jsr clearCursor
     sta frame+35
     ldx #2
 :   lda dest,x
@@ -997,11 +988,14 @@ position:
 verify:
     lda reply+36,x
     cmp dest,x
-    jne lost
+    beq positionMatched
+positionLost:
+    jmp lost
+positionMatched:
     dex
     bpl verify
     lda reply+39
-    jne lost
+    bne positionLost
     jsr publish
     lda $22
     cmp #Q_NAV
@@ -1009,8 +1003,7 @@ verify:
     cmp #Q_POINT
     bne :+
 authorize:
-    ldx active
-    lda #0
+    jsr activeAndZero
     sta parked+13,x
 :   ldy #1
     tya
@@ -1019,7 +1012,7 @@ authorize:
 ; so even a 255-byte path fits in a single T without selector staging.
 inspect:
     jsr pendingInput
-    jne busy
+    bne positionBusy
     sta cursor
     jsr prefix
     ldx #7
@@ -1134,11 +1127,12 @@ descriptor:
     ldx reply+33
     stx mode
     cmp #0
-    jeq ok
+    beq configOK
     lda flags
     and #6
     cmp #4
     jeq selectedrow
+configOK:
     jmp ok
 
 parkResponse:
@@ -1156,7 +1150,7 @@ selection:
     cmp #Q_EDIT
     beq arguments
     lda $2b
-    jne invalid
+    bne invalidList
 arguments:
     lda $22
     cmp #Q_SELECT_LIST
@@ -1177,12 +1171,15 @@ arguments:
 requireSelection:
     ldx active
     lda parked+13,x
-    jne range
+    beq selectable
+selectionRange:
+    jmp range
+selectable:
 needrow:
     lda record
     ora record+1
     ora record+2
-    jeq range
+    beq selectionRange
 path:
     jsr prefix
     ldx $22
@@ -1208,8 +1205,7 @@ path:
     bcs invalidList
     tax
     beq invalidList
-    ldx active
-    sta parked,x
+    jsr storeTransfer
     jmp ok
 invalidList:
     jmp invalid
@@ -1236,8 +1232,7 @@ scanned:
     ldx active
     lda #1
     sta parked,x
-    lda #0
-    sta cursor
+    jsr clearCursor
 copylist:
     lda ($24),y
     cmp #155
@@ -1251,7 +1246,7 @@ copylist:
     bcc copylist
     sty startchar
     jsr flush
-    jmi failed
+    bmi listFailed
     ldy startchar
     jmp copylist
 empty:
@@ -1284,13 +1279,14 @@ commitlist:
     ldx buffered
     beq :+
     jsr flush
-    jmi failed
+    bpl listFlushed
+listFailed:
+    jmp failed
+listFlushed:
 :   lda #0
-    sta staged
-    sta staged+1
+    jsr storeStaged
     sta cursor
-    ldx active
-    sta parked,x
+    jsr storeTransfer
     ldx #2
 :   lda record,x
     sta frame+32,x
@@ -1331,7 +1327,7 @@ commitlist:
     bcc :+
     lda $22
     cmp #Q_EDIT
-    jcc failed
+    bcc listFailed
 :   tya
     rts
 :
@@ -1348,29 +1344,32 @@ park:
     ldx active
     lda #$80
     sta parked,x
-    lda streamop
-    sta parked+10,x
-    ldy #0
-:   lda flags,y
-    sta parked+1,x
-    inx
-    iny
-    cpy #9
-    bcc :-
+    jsr saveWindow
 selectedrow:
     jsr publish
     jmp ok
 
 restoreRow:
-    ldx active
-    lda #0
+    jsr activeAndZero
     sta parked,x
     sta cursor
+loadWindow:
     lda parked+10,x
     sta streamop
     ldy #0
 :   lda parked+1,x
     sta flags,y
+    inx
+    iny
+    cpy #9
+    bcc :-
+    rts
+saveWindow:
+    lda streamop
+    sta parked+10,x
+    ldy #0
+:   lda flags,y
+    sta parked+1,x
     inx
     iny
     cpy #9
@@ -1413,8 +1412,7 @@ putByte:
     bmi unsupported
     lda valid
     jeq lost
-    ldx active
-    lda parked+11,x
+    jsr loadOutcome
     bmi busy
     lda parked,x
     bmi busy
@@ -1430,9 +1428,12 @@ putByte:
     cmp #155
     jeq submit
     cmp #32
-    jcc bad
+    bcs printable
+badCharacter:
+    jmp bad
+printable:
     cmp #127
-    jcs bad
+    bcs badCharacter
     clc
     lda staged
     adc buffered
@@ -1457,8 +1458,7 @@ written:
     ldy #1
     rts
 bufferByte:
-    lda #0
-    sta cursor
+    jsr clearCursor
     ldx buffered
     lda saved
     sta frame+32,x
@@ -1550,14 +1550,13 @@ checkEnd:
 moreBinary:
     jsr bufferByte
     cpx #Q_PAGE
-    jcc written
+    bcc valueWritten
     jmp flushBlock
 lastBinary:
     jsr bufferByte
     jmp checkBlock
 submit:
-    ldx active
-    lda parked,x
+    jsr loadTransfer
     jeq execute
     cmp #20
     bcs checkBlock
@@ -1570,19 +1569,24 @@ checkBlock:
     cmp #11
     bne sendValue
     lda $29
-    jne bad
+    beq shortBlock
+badBlock:
+    jmp bad
+shortBlock:
     lda $28
     cmp #2
-    jcs bad
+    bcs badBlock
 sendValue:
-    ldx active
-    lda parked,x
+    jsr loadTransfer
     cmp #26
     bne :+
     ldx buffered
 flushBlock:
     jsr flush
-    jmi failed
+    bpl valueWritten
+valueFailed:
+    jmp failed
+valueWritten:
     jmp written
 :   cmp #20
     lda #Q_VALUE
@@ -1591,7 +1595,7 @@ flushBlock:
 :   ldx buffered
     jsr submitRequest
     cpy #1
-    jne failed
+    bne valueFailed
     jsr editReply
     jmp written
 editReply:
@@ -1623,23 +1627,22 @@ mutation:
     jsr submitRequest
     lda valid
     jeq uncertain
-    ldx active
-    lda parked+11,x
-    jmi written
+    jsr loadOutcome
+    bmi valueWritten
 applyReply:
     lda reply+60
     bne :+
     lda reply+30
     cmp #3
-    jne badOutcome
     beq receipt
+outcomeLost:
+    jmp badOutcome
 :   clc
     adc #1
     cmp reply+30
-    jne badOutcome
+    bne outcomeLost
 receipt:
-    ldx active
-    lda parked+11,x
+    jsr loadOutcome
     bpl synchronous
     and #$7f
     sta parked+11,x
@@ -1665,11 +1668,10 @@ confirm:
     ora #16
     sta reply+32
 observed:
-    ldx active
-    lda #0
+    jsr activeAndZero
     sta parked+14,x
     lda reply+60
-    jeq sqlerror
+    beq mutationError
     lda reply+30
     sta parked+11,x
     lda flags
@@ -1681,24 +1683,23 @@ observed:
     sta flags
     cpy #1
     beq mutationDone
-    lda identity+3
-    cmp #Q_EXECUTE
+    jsr checkExecute
     beq :+
     lda reply+31
     cmp #2
-    jne sqlerror
+    bne mutationError
 :   lda $22
     cmp #13
-    jeq written
+    beq mutationWritten
     lda mode
     and #Q_NONTRAP
-    jne written
+    bne mutationWritten
+mutationError:
     jmp sqlerror
 mutationDone:
     lda reply+34
-    jeq written
-    lda identity+3
-    cmp #Q_EXECUTE
+    beq mutationWritten
+    jsr checkExecute
     beq refresh
     cmp #Q_RELOAD
     bne :+
@@ -1706,6 +1707,7 @@ refresh:
     jsr authorize
 :
     jsr publish
+mutationWritten:
     jmp written
 confirmLost:
     pla
@@ -1720,8 +1722,7 @@ uncertain:
 publish:
     lda identity+3
     sta streamop
-    ldx active
-    lda parked,x
+    jsr loadTransfer
     bmi temporary
     sta parked+12,x
     ldx #2
@@ -1745,10 +1746,7 @@ setflags:
     jsr setStream
     lda #0
     sta page
-    sta offset
-    sta offset+1
-    sta skip
-    rts
+    jmp storeStreamOffset
 sqlerror:
     lda reply+31
     cmp #1
@@ -1767,7 +1765,7 @@ get:
     beq checkGet
     lda $22
     cmp #7
-    jne unsupported
+    bne unsupportedRead
 checkGet:
     jsr poll
     returnNegative
@@ -1813,10 +1811,16 @@ readBusy:
     bne :+
     lda $22
     cmp #7
-    jne unsupported
+    beq rawCount
+unsupportedRead:
+    jmp unsupported
+rawCount:
     lda left
     ora left+1
-    jeq eof
+    bne rawWindow
+readEOF:
+    jmp eof
+rawWindow:
     lda window,x
     beq readbyte
     lda unread,x
@@ -1827,10 +1831,10 @@ readBusy:
     beq :+
     lda $22
     cmp #7
-    jne unsupported
+    bne unsupportedRead
 :   lda flags
     and #2
-    jne eof
+    bne readEOF
     lda left
     ora left+1
     bne readbyte
@@ -1885,27 +1889,26 @@ advanced:
 :   dec unread,x
 :   lda left
     ora left+1
-    jne delivered
-    lda flags
-    ora #65
-    sta flags
+    bne returnByte
+    jsr markBoundary
+returnByte:
     jmp delivered
 textByte:
     lda left
     ora left+1
     beq rowend
     jsr binaryMode
-    jne delivered
+    bne returnByte
     pla
     pha
     cmp #155
     beq fieldend
     ldx active
     ldy parked,x
-    jmi delivered
+    bmi returnByte
     ldy mode
     cpy #32
-    jcs delivered
+    bcs returnByte
     cmp #'"'
     bne comma
     lda parked+12,x
@@ -1923,8 +1926,7 @@ fieldend:
     sta flags
     jmp delivered
 rowend:
-    ldx active
-    lda parked,x
+    jsr loadTransfer
     bpl ordinary
     jsr restoreRow
     ; A block GET with bytes still requested must stop before ordinary data.
@@ -1984,17 +1986,21 @@ restoreIdentity:
     dex
     bpl :-
     rts
-cancelPending:
-    jsr restoreIdentity
-    lda #2
-sendK:
-    sta frame+30
+clearTail:
     lda #0
-    sta frame+31
-    ldx #9
+    ldx #11
 :   sta frame+20,x
     dex
     bpl :-
+    rts
+cancelPending:
+    jsr restoreIdentity
+    lda #2
+    ; Fall through with K2. Confirmation enters with K1.
+sendK:
+    tay
+    jsr clearTail
+    sty frame+30
     ldx #32
     ldy #32
     lda #'K'
@@ -2038,21 +2044,26 @@ checked:
 
 cancelCommand:
     lda $2b
-    jne invalid
+    beq waitMode
+invalidWait:
+    jmp invalid
+waitMode:
     lda mode
     and #4
     jeq unsupported
 waitCommand:
     jsr pendingInput
     ora parked,x
-    jne busy
+    beq waitStream
+waitBusy:
+    jmp busy
+waitStream:
     lda streamop
     cmp #Q_RAW
-    jeq busy
+    beq waitBusy
     jsr emptyPath
-    jne invalid
-    ldx active
-    lda parked+11,x
+    bne invalidWait
+    jsr loadOutcome
     jpl ok
     lda $22
     cmp #Q_CONTROL
@@ -2076,8 +2087,7 @@ sampleTick:
 waitPoll:
     jsr poll
     returnNegative
-    lda reply+30
-    cmp #1
+    jsr checkBusy
     jne observe
 waitTick:
     lda $11
@@ -2139,11 +2149,9 @@ status:
     jeq lost
     jsr poll
     returnNegative
-    ldx active
-    lda parked+11,x
+    jsr loadOutcome
     bpl report
-    lda reply+30
-    cmp #1
+    jsr checkBusy
     bne :+
     sta DVSTAT
     lda #0
@@ -2179,14 +2187,10 @@ report:
     lda unread,x
     jmp reportCount
 standardStatus:
+    jsr pendingInput
+    tax
     lda flags
-    ldx staged+1
-    bne :+
-    ldx staged
-    bne :+
-    ldx buffered
-    bne :+
-    ldx poison
+    cpx #0
     bne :+
     ldx active
     ldy parked,x
@@ -2261,8 +2265,7 @@ loadctx:
     iny
     cpy #ctxlen
     bcc :-
-    lda #0
-    sta cursor
+    jsr clearCursor
     lda active
     lsr
     lsr
@@ -2273,7 +2276,7 @@ selected:
     rts
 
 acceptHeader: .byte "QD",3,0,1,32,1,0
-startBody: .word 1,1,18,0
+startBody: .word 1,1,18,1
 incompatible:
     ldy #146
     rts
@@ -2375,19 +2378,11 @@ request:
     inc identity+16
     bne :+
     inc identity+17
-    jeq lost
+    beq startLost
 :   txa
     pha
-    ldx #19
-:   lda identity,x
-    sta frame,x
-    dex
-    bpl :-
-    lda #0
-    ldx #11
-:   sta frame+20,x
-    dex
-    bpl :-
+    jsr restoreIdentity
+    jsr clearTail
     lda staged
     sta frame+20
     lda staged+1
@@ -2404,24 +2399,22 @@ request:
     lda #'T'
     jsr frameio
     bmi transport
-    lda identity+3
-    cmp #Q_EXECUTE
+    jsr checkExecute
     bne :+
     lda mode
     and #4
     beq :+
-    ldx active
-    lda parked+11,x
+    jsr loadOutcome
     ora #128
     sta parked+11,x
+requestOK:
     jmp ok
 :   lda #100
     sta tries
 again:
     jsr poll
     bmi transport
-    lda reply+30
-    cmp #1
+    jsr checkBusy
     bne terminal
     dec tries
     bne again
@@ -2436,7 +2429,7 @@ transport:
     rts
 terminal:
     cmp #2
-    jeq ok
+    beq requestOK
     cmp #3
     jne lost
     lda reply+31
@@ -2446,21 +2439,15 @@ terminal:
     cpx #Q_FIELD
     jcs invalid
     lda #1
-:   cmp #14
-    bne :+
-    ldy #162
+:   tax
+    ; poll bounds terminal errors to 1..serviceErrorCount.
+    ldy serviceErrors-1,x
     rts
-:   cmp #12
-    jeq unsupported
-    cmp #3
-    jeq missing
-    cmp #11
-    jeq range
-    cmp #10
-    bne :+
-    ldy #135
-    rts
-:   jmp busy
+serviceErrors:
+    .byte 144,144,170,144,144,144,144,144,144,135
+    .byte 171,146,144,162,144,144,144,144,144,144
+serviceErrorCount = * - serviceErrors
+    .assert serviceErrorCount = 20, error, "service error count"
 poll:
     lda #'U'
     ldx #64
@@ -2491,8 +2478,7 @@ compareNext:
     lda reply+31
     cmp #13
     beq stale
-    lda reply+30
-    cmp #1
+    jsr checkBusy
     bne completedStatus
     lda reply+31
     ora reply+60
@@ -2516,11 +2502,10 @@ completedStatus:
     beq checkPublication
 :   lda reply+31
     beq stale
-    cmp #21
+    cmp #serviceErrorCount+1
     bcs stale
 checkPublication:
-    lda identity+3
-    cmp #Q_EXECUTE
+    jsr checkExecute
     bne statusValid
     lda reply+33
     cmp mode
@@ -2551,28 +2536,29 @@ fetch:
     ldy page
     jsr frameio
     jmi finishfetch
+    ; Compare bytes 15..0 except operation, which belongs to the stream.
     ldx #15
 :   lda frame,x
     cmp identity,x
     bne lost
     dex
     cpx #3
-    bne :-
-    ldx #2
-:   lda frame,x
-    cmp identity,x
-    bne lost
+    bne :+
     dex
-    bpl :-
+:   txa
+    bpl :--
     lda frame+3
     cmp streamop
     bne lost
-    lda frame+16
-    cmp stream
+    ldx #1
+:   lda frame+16,x
+    cmp stream,x
     bne lost
-    lda frame+17
-    cmp stream+1
+    lda frame+20,x
+    cmp offset,x
     bne lost
+    dex
+    bpl :-
     lda frame+18
     ora frame+19
     ora frame+22
@@ -2582,12 +2568,6 @@ fetch:
     ora frame+29
     ora frame+31
     bne lost
-    lda frame+20
-    cmp offset
-    bne badPage
-    lda frame+21
-    cmp offset+1
-    bne badPage
     clc
     lda left
     adc skip
@@ -2733,6 +2713,7 @@ finishRequest:
     jmp request
 copyAux:
     lda $2a
+storeAux:
     sta frame+32
     lda $2b
     sta frame+33
@@ -2747,9 +2728,52 @@ submitRequest:
     jsr request
     lda #0
     sta buffered
+    jsr storeStaged
+    sta cursor
+    rts
+
+; Shared leaf routines. Keep the final load or comparison flags for callers.
+loadOutcome:
+    ldx active
+    lda parked+11,x
+    rts
+storeStaged:
     sta staged
     sta staged+1
+    rts
+loadTransfer:
+    ldx active
+    lda parked,x
+    rts
+clearCursor:
+    lda #0
     sta cursor
+    rts
+storeTransfer:
+    ldx active
+    sta parked,x
+    rts
+activeAndZero:
+    ldx active
+    lda #0
+    rts
+storeStreamOffset:
+    sta offset
+    sta offset+1
+    sta skip
+    rts
+checkBusy:
+    lda reply+30
+    cmp #1
+    rts
+checkExecute:
+    lda identity+3
+    cmp #Q_EXECUTE
+    rts
+markBoundary:
+    lda flags
+    ora #65
+    sta flags
     rts
 storage:
 control: .byte Q_DEVICE,1
@@ -2764,7 +2788,11 @@ parked: .res 128,0
 ; RAW owns bytes 0..12 of each IOCB row. Each three-byte tail
 ; has a fixed global owner, even while all eight windows are live.
 rawPark:
+    .assert rawPark = parked+8*16, error, "park stride"
+    .assert rawPark = parked+1+rawBias, error, "RAW window base"
+    .assert 112+rawBias+9 < 256, error, "last biased index"
 window = rawPark+10
+    .assert parked+10+rawBias = window-1, error, "snapshot overlaps RAW counters"
 unread = rawPark+11
 .macro rawRow n
     .assert * = rawPark + n*16, error, "RAW row stride"

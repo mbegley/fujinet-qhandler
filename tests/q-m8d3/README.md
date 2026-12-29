@@ -34,3 +34,13 @@ the installer tests. Successful reads use saved replies. Writes and DCB
 parameters must match before the next reply is available. No server, database,
 real timing, worker concurrency or physical serial link participates. Ignore
 mock wall times. Use only generated steps, cycles, stack and traffic counts.
+
+Run the historical sketch generator and replay from the pinned M8d-3 tree
+(3459d7faa5b40845dd6081f779c09dcc0d51d2da). Its listing and 1.18.0 captures
+are version-specific. Live M8d-4 recovery exposed a missing cancel fall-through
+in the historical compact and fast sketches. The production check below
+compares two real links including the K2 retry path and all error byte values.
+
+```sh
+python3 tests/q-m8d3/faults.py "$M8D2_LINK" "$M8D4_LINK"
+```

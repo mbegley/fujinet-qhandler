@@ -1,5 +1,7 @@
 # M8c resident ownership and dispatch review
 
+The ledger below preserves M8c locations. In 1.18.1 the same 913 bytes start at $1666 and end before $19F7. Offsets from vectors are $167E parked, $16FE rawPark, $177B active, $177C contexts, $187C dbname, $188C identity, $18B7 reply and $18F7 frame. Shared window helpers copy the nine bytes from flags through stream and the separate stream operation. Ordinary temporary saves use parked+1 through +10. Biasing the active index by 127 selects rawPark+0 through +9. Slot 7 starts at biased index 239 and reaches 248 after nine increments. RAW counters and all seven global tails remain outside the copies. See [M8d-4](../chat_to_chat/00075-codex.md).
+
 Offsets below are from vectors in the [resident](../qhandler/resident.s) listing. Storage starts at $176E and ends before $1AFF. Label-to-label sizes in benchmark.py include intervening anonymous storage. Use the actual declarations for widths.
 
 ## Lifetime ledger

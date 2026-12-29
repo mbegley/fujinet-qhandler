@@ -1,5 +1,7 @@
 # Q: Atari CIO database handler — implementation specification
 
+[Current PC profile](q-cio-m1.md) uses read-only discovery at boot and lazy START at first locally valid OPEN. Display versions are informational on fresh START and immutable on replay. See the [caller reference](../qhandler/reference.md) for current behavior.
+
 [M6c recovery](q-cio-m1.md#m6c-recovery) preserves the ABI and allocation. The [M6b PC profile](q-cio-m1.md#m6b-cooperative-cancellation) extends T23 with T24 OPEN, H bit 37 and logical feature 43. CONTROL 72 AUX 1,0 requests cancellation of pending async SQL via K action 2. Observe with STATUS or WAIT and acknowledge with K1. Confirmed cancellation is U state 4, error 5, outcome 3 and no publication. Local outcome 4 remains UNKNOWN. Systematic recovery is deferred to M6c.
 
 2026-12-20 | Agreed design with [M0 review decisions](../chat_to_chat/00013-chatgpt.md). Only the [M1 through M6c PC subset](q-cio-m1.md) has been implemented.

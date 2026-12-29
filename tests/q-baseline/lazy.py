@@ -115,6 +115,34 @@ def check_lock(locked, value=5):
         db.close()
 
 
+class PinnedService(Lifecycle):
+    """The original service passes H but rejects a fresh 1.18.1 START."""
+    def sio(self, mem):
+        if mem[770] == ord('T'):
+            addr = self.cpu.WordAt(772)
+            packet = bytes(mem[addr:addr+self.cpu.WordAt(776)])
+            assert packet[3] == 1 and packet[32:] == bytes([1,0,1,0,18,0,1,0])
+            assert write('T', packet, 'reject') is False
+            mem[771] = 144
+            return 144
+        return super().sio(mem)
+
+    def install(self, cpu):
+        self.cpu, self.m = cpu, cpu.memory
+        old = CurrentSession()
+        old.run(4, b'BEGIN')
+        old.run(4, b'UPDATE t SET v=6', phase='lost')
+        status = read('U', 0, 64)
+        hello = read('H', 1, 32)
+        rom.Handler.install(self, cpu)
+        self.cio(3, b'Q:books\x9b', aux=[12, 2], status=144)
+        assert [e[0] for e in self.events] == list('HTT')
+        assert read('H', 1, 32) == hello and read('U', 0, 64) == status
+        assert write('K', receipt(old.last)) == b''
+        old.run(4, b'COMMIT')
+        check_lock(False, 6)
+
+
 class StartFaults(Lifecycle):
     def install(self, cpu):
         self.cpu, self.m = cpu, cpu.memory
@@ -171,5 +199,6 @@ if __name__ == '__main__':
             fixture.executescript('CREATE TABLE t(id INTEGER PRIMARY KEY,v INTEGER); INSERT INTO t VALUES(1,5);')
         fixture.close()
         with service(Path(folder), 'lazy', managed=True):
-            for handler in (Lifecycle, StartFaults):
+            handlers = (PinnedService,) if '--pinned' in sys.argv else (Lifecycle, StartFaults)
+            for handler in handlers:
                 rom.probe.run('', handler=handler())

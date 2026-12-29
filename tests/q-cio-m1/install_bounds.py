@@ -7,7 +7,7 @@ import sys
 from py65.devices.mpu6502 import MPU
 
 
-def exercise(image, packets, bottom, pages, fits):
+def exercise(image, packets, bottom, pages, fits, repeat=None):
     cpu = MPU()
     m = cpu.memory
     m[12:14] = [0, 6]
@@ -61,6 +61,10 @@ def exercise(image, packets, bottom, pages, fits):
         if attempt:
             resident = m[start:top]
             hook = cpu.WordAt(12)
+            if repeat is not None:
+                image, repeat_pages = repeat
+        else:
+            repeat_pages = pages
         pos = 2
         while pos < len(image):
             a,b = struct.unpack_from('<HH',image,pos)
@@ -70,7 +74,7 @@ def exercise(image, packets, bottom, pages, fits):
         metrics = invoke(cpu.WordAt(0x2e0))
         if bottom == 0x1c6c and not attempt:
             print("cold install steps, cycles, stack", *metrics)
-        accepted = fits and (not attempt or top+pages*256 < 0x6000)
+        accepted = fits and (not attempt or top+repeat_pages*256 < 0x6000)
         assert cpu.y == (1 if accepted else 144), (hex(bottom),attempt,cpu.y)
         if attempt:
             assert m[start:top] == resident and cpu.WordAt(12) == hook
@@ -108,3 +112,9 @@ if __name__ == '__main__':
     for base in (*range(0x700,last,256),0x1c6c,last-1,last,last+1,last+256):
         exercise(image,packets,base,pages,base<=last)
         print(hex(base),'fits' if base<=last else 'refused')
+
+    if len(sys.argv) == 6:
+        other, other_pages = Path(sys.argv[4]).read_bytes(), int(sys.argv[5])
+        exercise(image, packets, 0x1c6c, pages, True, (other, other_pages))
+        exercise(other, packets, 0x1c6c, other_pages, True, (image, pages))
+        print('mixed-version repeat preserved both originals')

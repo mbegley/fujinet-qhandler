@@ -159,7 +159,7 @@ class Test(rom.Handler):
                                      4096,4096,16,2097152,None,8,32,8192,3600000],1):
             if value is not None:
                 meta(7,prop,value)
-        for prop,value in enumerate([3,0,'1.0.0','1.18.0'],2):
+        for prop,value in enumerate([3,0,'1.0.0','1.18.1'],2):
             meta(8,prop,value)
         for feature in range(49):
             meta(8,1,int(feature not in (19,48)),f'f={feature}')
