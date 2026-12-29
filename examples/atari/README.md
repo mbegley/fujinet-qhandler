@@ -1,6 +1,6 @@
 # Atari database demonstration
 
-For SQL Manager disable BASIC and boot [FujiConsole.atr](console.md#boot-sql-manager-from-disk) from D1, or boot console.xex directly. Generate the disk in `../fujinet-firmware/build/fuji-demo/` from the Fuji root with a local licensed DOS 2.5 template. The image stays out of Git.
+For SQL Manager disable BASIC and boot [FujiConsole.atr](console.md#boot-sql-manager-from-disk) from D1, or boot console.xex directly. Generate the disk in `../fujinet-firmware/build/fuji-demo/` from the fujinet-qhandler root with a local licensed DOS 2.5 template. The image stays out of Git.
 
 For BASIC with QHANDLER v1.16, see [all Q listings](q/README.md), [typed rows](q/binary.bas), the [Q build and test commands](../../qhandler/README.md#build-and-reproduce), [streamed edits](../../qhandler/README.md#stream-a-field), [raw reads](../../qhandler/README.md#read-raw-fields), [parameter binding](../../qhandler/README.md#bind-sql-parameters), [read-only reload](q/reload.bas) and [disposable save examples](../../qhandler/README.md#save-edits). These require the M5d1 PC service.
 
@@ -15,7 +15,7 @@ From the firmware checkout, preserve any custom build/dist/fnconfig.ini outside 
 ```sh
 mkdir -p build/fuji-demo
 cd build/fuji-demo
-example=../../../fuji/examples/atari
+example=../../../fujinet-qhandler/examples/atari
 ca65 "$example/demo.s" -o demo.o
 ld65 -C atari-asm-xex.cfg demo.o -o demo.xex
 sqlite3 -bail demo.db < "$example/demo.sql"

@@ -21,7 +21,7 @@ Reviewed [sqltest](https://github.com/elliotchance/sqltest/tree/1951ddffaef7943c
 
 ## Reproduction
 
-From the Fuji root, use Linux Python 3.12 with py65 1.2.0, localhost UDP/TCP, and no Python optimization. Set ASSETS to a private folder with ATARIBAS.ROM and ATARIXL.ROM, plus console.lbl from `sh examples/atari/build-console.sh "$ASSETS"`. Compare its XEX to examples/xex/console.xex. Place the historical handlers under ASSETS using the relative paths in [manifest.json](manifest.json). Missing assets fail the relevant tier. Use the [client build](../../qhandler/compatibility.md#reproduce-the-client-checks) and set LINK to its output directory. DOS is only needed for the disk profiles. Never supply live databases or an active emulator profile.
+From the fujinet-qhandler root, use Linux Python 3.12 with py65 1.2.0, localhost UDP/TCP, and no Python optimization. Set ASSETS to a private folder with ATARIBAS.ROM and ATARIXL.ROM, plus console.lbl from `sh examples/atari/build-console.sh "$ASSETS"`. Compare its XEX to examples/xex/console.xex. Place the historical handlers under ASSETS using the relative paths in [manifest.json](manifest.json). Missing assets fail the relevant tier. Use the [client build](../../qhandler/compatibility.md#reproduce-the-client-checks) and set LINK to its output directory. DOS is only needed for the disk profiles. Never supply live databases or an active emulator profile.
 
 Use separate Atari Debug dist trees with FN_ENABLE_DATABASE ON, OFF and an archived M6a service for ON, OFF and OLD. Use the same absolute paths for both repetitions. WORK is a new empty output root outside source control. Use each run.py invocation as a tier entry point. Each subprocess has a 360 second deadline, unique cwd and private SD/config. Keep the output for diagnosis. Failures stop the tier. Use --handler PATH to select a candidate without changing the reference. The legacy tier always selects its archived handlers.
 
@@ -55,7 +55,7 @@ For the reference checkout run `python3 tests/q-baseline/verify.py "$ASSETS" "$L
 
 ## Accepted M8a staging for M8b
 
-From the Fuji checkout with cc65 configured and private inputs as above, run
+From the fujinet-qhandler checkout with cc65 configured and private inputs as above, run
 `bash tests/q-baseline/stage.sh "$WORK/ref" "$ASSETS"` with a new output path.
 The manifest now identifies 2b2d4dc as the committed input. The staging script
 takes the console source, test, executable and associated docs from its parent
@@ -67,7 +67,7 @@ from candidates and use freshly built amber labels for current console tests.
 
 ## Additional M8c checks
 
-Keep windows.py outside the frozen core. In each of two new working directories
+Set `FUJI` to the absolute path of the fujinet-qhandler checkout. Keep windows.py outside the frozen core. In each of two new working directories
 with a sibling dist containing the pinned enabled PC build, copy the respective
 QHANDLER.XEX (staged M8a then candidate). With py65 and examples/atari on
 PYTHONPATH, run from each directory using absolute paths.
@@ -79,7 +79,7 @@ python3 "$FUJI/tests/q-baseline/windows.py" --compare "$REFERENCE" "$CANDIDATE"
 
 Run the comparison once both captures exist. The test temporarily lends IOCB 0
 to Q after installation, restores the editor, and validates unchanged books
-through rom_test. For relocation run from Fuji with each corresponding image
+through rom_test. For relocation run from fujinet-qhandler with each corresponding image
 and page count (29, 28, 27) using the same reference exchange.
 
 ```sh

@@ -42,7 +42,7 @@ Use a private NetSIO setup and a disposable copy of the sample. The service has 
 ./build.sh -p ATARI -g -- -DFN_ENABLE_DATABASE=ON
 sample=$(mktemp -d) || exit 1
 export FUJINET_CONSOLE_DB="$sample/books-demo.db"
-sqlite3 -bail "$FUJINET_CONSOLE_DB" < ../fuji/examples/atari/books.sql || exit 1
+sqlite3 -bail "$FUJINET_CONSOLE_DB" < ../fujinet-qhandler/examples/atari/books.sql || exit 1
 unset FUJINET_DEMO_DB FUJINET_QUERY_MAX_ROWS FUJINET_QUERY_MAX_COLUMNS
 unset FUJINET_QUERY_MANAGED FUJINET_QUERY_CATALOG FUJINET_QUERY_MANAGED_WRITES FUJINET_QUERY_ERRORS
 unset FUJINET_QUERY_WRITES FUJINET_CONSOLE_WRITES FUJINET_CONSOLE_ROOT FUJINET_QUERY_ARCHIVE_DB
@@ -408,7 +408,7 @@ From the firmware checkout, after the enabled build, create a new sample and lau
   set -e
   sample=$(mktemp -d)
   export FUJINET_CONSOLE_DB="$(realpath "$sample")/books-demo.db"
-  sqlite3 -bail "$FUJINET_CONSOLE_DB" < ../fuji/examples/atari/books.sql
+  sqlite3 -bail "$FUJINET_CONSOLE_DB" < ../fujinet-qhandler/examples/atari/books.sql
   sqlite3 -bail "$FUJINET_CONSOLE_DB" 'CREATE TABLE write_test(id INTEGER PRIMARY KEY,price INTEGER); INSERT INTO write_test VALUES(1,5);'
   echo "$FUJINET_CONSOLE_DB"
   unset FUJINET_CONSOLE_WRITES FUJINET_CONSOLE_ROOT FUJINET_QUERY_ARCHIVE_DB
@@ -572,9 +572,9 @@ Use XIO 69,#1,7,6,"Q:" and INPUT #1;N for the current Q snapshot count. Run STAT
 
 ## Build and reproduce
 
-The handler moved here from the example tree after v1.14. Earlier handoffs refer to [the old sources](https://github.com/mbegley/fuji/tree/ebdf1739a5bd29113dd06691c7ac18304f76b156/examples/atari/q).
+The handler moved here from the example tree after v1.14. Earlier handoffs refer to [the old sources](https://github.com/mbegley/fujinet-qhandler/tree/ebdf1739a5bd29113dd06691c7ac18304f76b156/examples/atari/q).
 
-From the Fuji root run `python3 qhandler/build.py /tmp/q-build` with ca65 and ld65 on PATH. Compare `/tmp/q-build/QHANDLER.XEX` with `qhandler/QHANDLER.XEX`. Refresh the canonical XEX after testing. To create a boot disk from your own single-density DOS 2.5 system disk, run the following from the same root with a new output name.
+From the fujinet-qhandler root run `python3 qhandler/build.py /tmp/q-build` with ca65 and ld65 on PATH. Compare `/tmp/q-build/QHANDLER.XEX` with `qhandler/QHANDLER.XEX`. Refresh the canonical XEX after testing. To create a boot disk from your own single-density DOS 2.5 system disk, run the following from the same root with a new output name.
 
 ```sh
 mkdir -p ../fujinet-firmware/build/fuji-demo
@@ -586,17 +586,17 @@ The input must start with DOS.SYS and DUP.SYS. Packaging keeps the boot sectors 
 With Python 3, ca65 and ld65 on PATH, from the firmware directory after the enabled build, use a fresh build directory. The generator creates the XEX, map labels and matching assembly and C constants. Reserved names in the constants are not a feature list.
 
 ```sh
-python3 ../fuji/qhandler/build.py build/q-check
+python3 ../fujinet-qhandler/qhandler/build.py build/q-check
 cd build/q-check
-cmp QHANDLER.XEX ../../../fuji/qhandler/QHANDLER.XEX
-ex=../../../fuji/examples/atari
+cmp QHANDLER.XEX ../../../fujinet-qhandler/qhandler/QHANDLER.XEX
+ex=../../../fujinet-qhandler/examples/atari
 ca65 "$ex/demo.s" -o demo.o
 ld65 -C "$CC65_HOME/cfg/atari-asm-xex.cfg" demo.o -o demo.xex
 sqlite3 -bail demo.db < "$ex/demo.sql"
-python3 ../../../fuji/tests/q-cio-m1/rom_test.py /path/to/ATARIBAS.ROM /path/to/ATARIXL.ROM
+python3 ../../../fujinet-qhandler/tests/q-cio-m1/rom_test.py /path/to/ATARIBAS.ROM /path/to/ATARIXL.ROM
 ```
 
-From the same isolated directory, repeat the ROM command with `--recovery` for deterministic faults. Run `python3 ../../../fuji/tests/q-cio-m1/recovery.py --process` for replay and process death on disposable files. It kills only its own test children. Use `python3 ../../../fuji/tests/q-cio-m1/recovery.py 8 2500` separately for eight mixed NetSIO runs with no injection. For a database-disabled build, use `python3 ../../../fuji/tests/q-cio-m1/recovery.py --devices 4 500` for D1 and N1 only. Save the local control-*.json and log files before repeating. The scripts use localhost and overwrite their own logs.
+From the same isolated directory, repeat the ROM command with `--recovery` for deterministic faults. Run `python3 ../../../fujinet-qhandler/tests/q-cio-m1/recovery.py --process` for replay and process death on disposable files. It kills only its own test children. Use `python3 ../../../fujinet-qhandler/tests/q-cio-m1/recovery.py 8 2500` separately for eight mixed NetSIO runs with no injection. For a database-disabled build, use `python3 ../../../fujinet-qhandler/tests/q-cio-m1/recovery.py --devices 4 500` for D1 and N1 only. Save the local control-*.json and log files before repeating. The scripts use localhost and overwrite their own logs.
 
 Run the ROM command separately with `--default-capacity`, `--low` and `--capacity` for default, 3 × 3 and 32768 × 32 tests. Repeat with `--cancel` for M6b including `--async` for M6a, `--binary` for M5d1, `--stream` for M5c, `--raw` for M5b, `--raw-save` for the disposable dirty-save regression, `--bind` for M5a, `--reload` for M4c, `--edits` for local editing and `--saves` for the BASIC listings, native saves, fault injection and independent SQLite verification. The save tests use temporary writable databases. Repeat the ROM command with `--writes` to test a newly created temporary fixture, and with `--console-only` to verify separate permissions. Use `--noalias` for a diagnostics-only service. Run --managed for the empty catalog workflow and lost CREATE/DROP receipts. Run --gate=0, --gate=1, --gate=2 and --gate=3 separately for paired console/Q checks with read, admin, managed writes and both respectively. Add --bootstrap=read, --bootstrap=missing or --bootstrap=unsafe to separate runs for root handling without aliases. The harness strips inherited FujiNet settings.
 

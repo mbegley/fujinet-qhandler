@@ -1,14 +1,27 @@
-# Fuji
+# FujiNet Q handler for Atari
+
+The [QHANDLER guide](qhandler/README.md) covers installation, configuration and usage of the resident Q: SQLite device for FujiNet-PC. [Download QHANDLER.XEX](qhandler/QHANDLER.XEX) or browse the [BASIC listings](examples/atari/q/README.md).
+
+## Local checkout
+
+Clone the private companion next to your personal firmware checkout. From the directory containing `fujinet-firmware`, run the following.
+
+```sh
+git clone git@github.com:mbegley/fujinet-qhandler.git
+cd fujinet-qhandler
+python3 qhandler/build.py ../fujinet-firmware/build/q-check
+cmp qhandler/QHANDLER.XEX ../fujinet-firmware/build/q-check/QHANDLER.XEX
+```
+
+See the [compatibility and test notes](qhandler/compatibility.md) for toolchain requirements. The examples use the sibling directory name `fujinet-qhandler`. Substitute your checkout path if it differs.
+
+## Original Fuji language design
 
 Fuji is a proposed native-compiled, C-like language for retrocomputers, initially Atari 8-bit systems, with portable hardware libraries and optional FujiNet-backed data services.
 
 **Status:** early design; no implementation or syntax stability is implied.
 
 The first substantial demonstration is an email client that delegates synchronization, storage and querying to FujiNet while the Atari handles presentation.
-
-## QHANDLER for Atari
-
-The [QHANDLER guide](qhandler/README.md) covers installation, configuration and usage of the resident Q: SQLite device for FujiNet-PC. [Download QHANDLER.XEX](qhandler/QHANDLER.XEX) or browse the [BASIC listings](examples/atari/q/README.md).
 
 ## Documentation
 

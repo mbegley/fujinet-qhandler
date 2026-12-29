@@ -1,6 +1,6 @@
 # M8d size probes
 
-Run `bash tests/q-m8d/run.sh /new/private/output` from Fuji with the cc65 and
+Run `bash tests/q-m8d/run.sh /new/private/output` from fujinet-qhandler with the cc65 and
 py65 baseline environment. Only use these images under the probes. They are
 incomplete wire experiments and must never be installed on a running service.
 In particular the isolated selector size delta deliberately leaves the old

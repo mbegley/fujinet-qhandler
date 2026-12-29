@@ -1,4 +1,6 @@
-# Fuji project guidance
+# FujiNet Q handler project guidance
+
+This private checkout is mbegley/fujinet-qhandler. The active deliverable is the Atari Q: handler and its companion tests, examples and documentation. Keep historical names and pinned evidence intact. Use the current checkout root for new commands. The original language design remains here pending separate review.
 
 Fuji is a native-compiled procedural language for retrocomputers. Atari 8-bit/6502 is first; other native targets are future work. FujiNet is an optional peripheral for persistent data and processing.
 

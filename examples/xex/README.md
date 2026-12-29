@@ -1,6 +1,6 @@
 # Atari example executables
 
-For SQL Manager disable BASIC and boot [FujiConsole.atr](../atari/console.md#boot-sql-manager-from-disk) from D1, or boot console.xex directly. Generate the disk in `../fujinet-firmware/build/fuji-demo/` from the Fuji root with a local licensed DOS 2.5 template. The image stays out of Git.
+For SQL Manager disable BASIC and boot [FujiConsole.atr](../atari/console.md#boot-sql-manager-from-disk) from D1, or boot console.xex directly. Generate the disk in `../fujinet-firmware/build/fuji-demo/` from the fujinet-qhandler root with a local licensed DOS 2.5 template. The image stays out of Git.
 
 [QHANDLER](../../qhandler/README.md) and its [product XEX](../../qhandler/QHANDLER.XEX) live in the product directory.
 
@@ -13,6 +13,6 @@ For SQL Manager disable BASIC and boot [FujiConsole.atr](../atari/console.md#boo
 After rebuilding and testing the demo in the firmware checkout's `build/fuji-demo` directory, refresh the reference copy from that directory with the following commands.
 
 ```sh
-cp demo.xex ../../../fuji/examples/xex/demo.xex
-cmp demo.xex ../../../fuji/examples/xex/demo.xex
+cp demo.xex ../../../fujinet-qhandler/examples/xex/demo.xex
+cmp demo.xex ../../../fujinet-qhandler/examples/xex/demo.xex
 ```

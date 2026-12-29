@@ -35,17 +35,23 @@ The initial idea of Rails on FujiNet is better treated as a desired programming 
 
 Atari FujiNet's existing network PROCEED signaling is a promising mechanism for both asynchronous request completion (host continues executing while the peripheral works) and notifications such as incoming mail. Reuse its design if applicable; verify against code/hardware. ISR sets a flag; normal host code retrieves status/events and data. Shared notification lines require service/request identification and polling fallback. Do not assume a database notification mechanism already exists.
 
-## Current state and environment
+## Current checkouts
+
+The active private Q: project is mbegley/fujinet-qhandler on main. Use sibling checkouts ~/atari/fujinet-qhandler and ~/atari/fujinet-firmware. See the [current plan](q-cio-implementation-plan.md) and [accepted PC validation](q-m8f-validation.md). The original language design remains private here. No migration to the public language repository has been approved.
+
+## Original environment and proof of concept
+
+The following records the early project environment. Use the current handler and firmware guides for builds.
 
 Two independent repositories:
-- This repository (mbegley/fuji), private, main: language specifications and future compiler/runtime/editor tools.
+- Private companion (now mbegley/fujinet-qhandler), main: language specifications and future compiler/runtime/editor tools.
 - mbegley/fujinet-firmware, public fork, fuji-development: peripheral implementation. Upstream is FujiNetWIFI/fujinet-firmware; master tracks upstream. Never push or open PRs against the official project without express authorization.
 
 Suggested sibling checkouts under ~/atari in Ubuntu/WSL2, with Windows Altirra and FujiNet-PC bundle/NetSIO hub. User has successfully tracked ISS in Altirra connected to stock FujiNet-PC and built PC and ESP32 firmware. WSL PC builds use CMake and require Mbed TLS 3.x; ESP builds use PlatformIO/ESP-IDF, not Arduino. Read upstream firmware AGENTS.md, CONTRIBUTING.md, docs/cpp-style.md and build-sh.md. Build commands verified in upstream guidance: ./build.sh -p ATARI -g (host debug build + tests), (cd build/dist && ./run-fujinet), ./build.sh -b (selected board firmware build). Do not upload firmware (-u) or filesystem (-f) without permission. The Windows bundle hub and WSL networking arrangement may require configuration; do not claim the modified WSL binary has been tested against Altirra yet.
 
-Current working firmware baseline commit: [a26aa0975](https://github.com/mbegley/fujinet-firmware/commit/a26aa0975bee24ad250ec15722d05672609d0d36). Source inspection confirms vendored SQLite and CMake targets fuji_sqlite and fuji_database, a thin fnDatabase wrapper, and a PC-only startup smoke test. User confirmed the test populates a persistent DB. Exact baseline measurements and gaps are in the development log. No compiler implementation, ESP SQLite port, worker, Ruby interpreter, new SIO service or host handler has been demonstrated.
+Initial firmware baseline commit: [a26aa0975](https://github.com/mbegley/fujinet-firmware/commit/a26aa0975bee24ad250ec15722d05672609d0d36). Source inspection confirms vendored SQLite and CMake targets fuji_sqlite and fuji_database, a thin fnDatabase wrapper, and a PC-only startup smoke test. User confirmed the test populates a persistent DB. Exact baseline measurements and gaps are in the development log. No compiler implementation, ESP SQLite port, worker, Ruby interpreter, new SIO service or host handler has been demonstrated.
 
-## Next work (proposed order)
+## Original work proposal
 
 1. Review the current diff and upstream conventions; reproduce PC smoke test and regression-test normal Altirra disk/network use. Make the test explicit/opt-in with configurable database location and bounded output; no unconditional writes to a user database on startup. Address errors, cleanup, tests and directory documentation as needed.
 2. Investigate ESP32 SQLite integration: pinned SQLite version; ESP-IDF/SD filesystem and compatible VFS, locking and fsync semantics; journaling/recovery; safe memory allocation and PSRAM usage. Build without flashing, compare to baseline, then get explicit permission to test on hardware. Keep experimental PC code from breaking normal firmware builds.

@@ -8,7 +8,7 @@ The standard 40-column ANTIC 2 screen uses amber text (COLOR1 $0C), minimum back
 
 Start [FujiNet-PC](#prepare-fujinet-pc) first. In Altirra disable BASIC, mount `../fujinet-firmware/build/fuji-demo/FujiConsole.atr` as D1 and cold-start with Shift+F5. On an XL, holding OPTION during cold boot disables built-in BASIC. DOS runs SQL Manager automatically. Wait for the `$` prompt. Try `select count(*) from books`. The sample returns 100. A DOS menu or “Not enough memory” can mean BASIC is still enabled. Keep the separate FujiQ disk for BASIC programs.
 
-To build this disk from the Fuji checkout, supply your own 720-sector, 128-byte-sector DOS 2.5 system ATR with DOS.SYS and DUP.SYS as its first two entries.
+To build this disk from the fujinet-qhandler checkout, supply your own 720-sector, 128-byte-sector DOS 2.5 system ATR with DOS.SYS and DUP.SYS as its first two entries.
 
 ```sh
 mkdir -p ../fujinet-firmware/build/fuji-demo
@@ -26,7 +26,7 @@ mkdir -m 700 -p build/fuji-demo
 cp -n build/dist/fnconfig.ini build/fuji-demo/live.ini
 ./build.sh -p ATARI -g -- -DFN_ENABLE_DATABASE=ON
 cd build/fuji-demo
-sqlite3 -bail books-demo.db < ../../../fuji/examples/atari/books.sql
+sqlite3 -bail books-demo.db < ../../../fujinet-qhandler/examples/atari/books.sql
 ```
 
 Use a fresh books-demo.db. The seed creates both tables and stops if either exists. To reset a disposable database, drop `books` first, then `authors`, and run the seed again. This discards edits. For v0 alongside the console, retain the existing demo.db or prepare it once using [the original instructions](README.md). The compile option is cached. Set it to OFF to remove the database device and SQLite libraries from the PC build.
@@ -43,7 +43,7 @@ export FUJINET_CONSOLE_DB="$(realpath ../fuji-demo/books-demo.db)"
 
 Omit FUJINET_DEMO_DB if using only the console. No console commands are available with only the v0 path set. Enable these services only for a trusted, single-client bus. They have no authentication. Keep both files outside web, PCLink and SD export directories.
 
-From the firmware checkout, `wslpath -w ../fuji/examples/xex/console.xex` gives the Windows filename for Altirra's Boot Image dialog. If the display says `No console on $79`, check the enabled build, launcher environment and hub, then type `reconnect`.
+From the firmware checkout, `wslpath -w ../fujinet-qhandler/examples/xex/console.xex` gives the Windows filename for Altirra's Boot Image dialog. If the display says `No console on $79`, check the enabled build, launcher environment and hub, then type `reconnect`.
 
 ## Disposable write tests
 
@@ -66,9 +66,9 @@ See [the user guide](../../docs/sql-manager.md#edit-records-and-save-changes) fo
 From build/fuji-demo with cc65 installed (tested with Debian 2.19-1), Python 3 on Linux, py65 1.2.0 and the enabled firmware distribution in ../dist, run the following. The second harness also needs the original demo.xex here.
 
 ```sh
-example=../../../fuji/examples/atari
+example=../../../fujinet-qhandler/examples/atari
 "$example/build-console.sh" .
-cmp console.xex ../../../fuji/examples/xex/console.xex
+cmp console.xex ../../../fujinet-qhandler/examples/xex/console.xex
 python3 "$example/loopback.py"
 python3 "$example/console_test.py"
 ```

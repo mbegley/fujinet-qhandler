@@ -31,7 +31,7 @@ For SQL Manager use the separate [console disk or direct client](../examples/ata
 
 ## Reproduce the client checks
 
-Use Python 3, py65 1.2.0, ca65 and ld65 from Ubuntu cc65 2.19-1. Set CC65_HOME to the cc65 share directory. From the Fuji checkout set OUT to a fresh directory, DOS to your single-density DOS 2.5 template, BASIC to Rev C and OS to XL OS Rev 2. Use [the build steps](README.md#build-and-reproduce) to put demo.db and demo.xex beside the test handler in a directory with ../dist/fujinet available. Keep ATRs, ROMs and DOS files outside source control.
+Use Python 3, py65 1.2.0, ca65 and ld65 from Ubuntu cc65 2.19-1. Set CC65_HOME to the cc65 share directory. From the fujinet-qhandler checkout set OUT to a fresh directory, DOS to your single-density DOS 2.5 template, BASIC to Rev C and OS to XL OS Rev 2. Use [the build steps](README.md#build-and-reproduce) to put demo.db and demo.xex beside the test handler in a directory with ../dist/fujinet available. Keep ATRs, ROMs and DOS files outside source control.
 
 ```sh
 python3 qhandler/build.py "$OUT"
