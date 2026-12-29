@@ -302,3 +302,7 @@ Two complete matrix passes and the additional eight-slot and relocation probes p
 ## 2026-12-28 — M8d-2
 
 [Paired candidate and test evidence](../chat_to_chat/00071-codex.md). Handler 1.18.0 and the optional PC service use profile 1 on wire 3.0. Cold install observes compatibility. First locally valid OPEN establishes ownership. Saved seven linked bytes, still 27 pages. Both regression passes, 48 KiB and 64 KiB DOS boots and XL warm re-entry passed. Awaiting review before M8d-3.
+
+## 2026-12-29 — M8d-3 architecture review
+
+M8d-2 accepted for PC/emulation. [Design](q-m8d3-architecture.md) and [handoff](../chat_to_chat/00073-codex.md). Rebuilt the accepted handler, restaged M8a, verified the retained comparisons and ran [private offline probes](../tests/q-m8d3/README.md). Shared native paths reached 6646 bytes on the original wire. Inlining three frequent checks yielded 6654 and restored cached read speed. Both fit 26 pages in assembly. The 256-byte BASIC gain is projected. The changed page envelope bought only eight additional bytes over the compact local loop. No production change. Proposed a separate START identity correction before a native trial. Await review.
