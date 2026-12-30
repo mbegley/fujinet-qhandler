@@ -2,6 +2,10 @@
 
 2026-12-29 | Agreed with Mike following M9c. This records the ten design decisions and session-conflict policy agreed in discussion, not implemented behavior. [M10a directive](../chat_to_chat/00082-chatgpt.md). Existing [Q: specification](q-cio-specification.md), [M9c validation](q-m9c-validation.md) and [deferred register](q-cio-deferred.md) remain authoritative for the current client contract. Implementation scope is approved one milestone at a time.
 
+## M10b-2 implementation for review
+
+The experimental home widget uses the shared SQL badge, effective Q state, logical count and Database, Size (bytes), Access and Tables columns. Manage opens the session-protected /sql-admin page. It holds status, managed actions, disabled Import, saved and effective configuration, application policy and recent outcomes. A refresh reads state without resubmission. The monitor reports unknown counts for virtual schemas. Managed create, rename and named drop share the settings queue and confirmation rules. See [validation and screenshots](q-m10b-2-validation.md) for the Linux recovery contract. Earlier design sections describe longer-term scope.
+
 ## Purpose
 
 The WebUI is a database server administration tool, not another SQL Manager or browser query console. Its primary functions are database lifecycle, table structure (columns, keys, indexes, constraints), permissions, overall configuration, resource/health diagnostics and eventually file import/export. The retrocomputer is a consumer and may also create/manage its own application database through its existing Q: permissions. Data browsing, grid editing, ad hoc browser SQL, browser snapshots and long-lived browser SQL sessions are deferred.

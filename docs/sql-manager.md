@@ -287,13 +287,21 @@ To delete only the scratch database you just created, type `drop database scratc
 
 ### Operator access changes on FujiNet-PC
 
-In the matching Atari PC WebUI enable experimental features and open **SQL Databases**. Set a Device Password first on a trusted private network. Without one, anyone who can reach FujiNet can change settings and permissions. The checkbox for experimental features only changes visibility.
+In the matching Atari PC WebUI enable experimental features and select **Manage** under **SQL Databases**. Set a Device Password first on a trusted private network. Without one, anyone who can reach FujiNet can change settings and permanently delete databases. The checkbox for experimental features only changes visibility.
 
 On a database-enabled Linux build, use a dedicated existing owner-only directory outside the SD and web trees. Save the absolute path and desired service settings together. Review startup overrides and the effective values. Enabling, disabling or changing directories requires a manual restart with the same config. Files stay where they are. A pending disable pauses access. The settings companion is the INI path followed by `.sql`. Keep both private and together. An absent companion restores legacy startup behavior.
 
 The per-database menu controls the maximum application access. Q managed access, Q catalog commands and SQL Manager disposable mode still have their own gates. **Read only** allows queries while blocking writes. **Disabled** prevents opening the database. **Read/write** permits writes only after an appropriate open. Existing read-only sessions stay read-only. Select the database again after an increase. Demo and archive aliases keep their existing rules. WAL, locked or unsafe files can be absent from the list. Absence never proves a file is gone.
 
 If a change conflicts with unsaved edits or a transaction, finish or abandon that work deliberately, then retry. Force discards affected edits and rolls back uncommitted work. A forced change cannot resolve an unknown commit. Confirm the original operation outcome first. After invalidation reopen the database and run a fresh query. Refresh **Recent operations** after a disconnect before submitting another change. If the outcome is uncertain, stop writes and check the actual settings and database state with the operator.
+
+### Create, rename or drop from the browser
+
+The home widget lists logical names, main file bytes, effective access and ordinary table counts. A dash means unknown. Databases containing virtual tables have no count because SQLite may misidentify their supporting tables. The list can be incomplete.
+
+On **SQL Administration**, choose **Create Database** with a name beginning with a lowercase letter and containing up to 16 lowercase letters, digits or underscores. New identities use read/write under the application gates. Import is unavailable. **Rename** keeps the file and its access rule. **Drop** requires typing the current name and permanently removes the file and rule. Make a separate backup first. Use a private Linux directory with no external writers.
+
+Close all affected sessions first, even clean ones. If you confirm forced closure, edits may be lost even if a later disk operation fails. A conflict may require another review if the work changed. After a crash, restart with the same config and storage. If blocked by damaged settings, preserve the database directory, INI, .sql, .sql.intent and any temporary files together. Do not clear them to unlock the service.
 
 ## Check what happened
 
