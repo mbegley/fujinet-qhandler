@@ -328,3 +328,9 @@ Private mbegley/fujinet-qhandler main based on ae405e7ffe625c8bfe854f0389f9a715f
 Private main 170b89c and personal firmware fuji-development dbce0ada remain at their base commits by request. The experimental Atari PC panel and GET /api/v1/sql share the existing session gate and a bounded worker snapshot. Mike approved SQL-only response headers and the repair for missing Device Password markup reproduced on M9b. No native changes, deployment or persistent settings.
 
 [Validation](q-m10a-validation.md) records build hashes, limits, Chromium and HTTP checks, concurrent polling, two regression passes and the isolated 400 HELLO retry. Default remains OFF. ESP Atari compiled with Q excluded. Review [00083](../chat_to_chat/00083-codex.md) before any commit or next milestone.
+
+## 2026-12-30 — M10b-1 configuration and application policy
+
+Personal firmware fuji-development 068a7542 with private main 97ec7d7. Uncommitted working changes add a protected Linux companion, administration-only startup, restart guard, per-file permissions and normal/force conflict handling. No deployment or native change. The first Altirra cold reset exposed double destruction through the bus shutdown hook. The owner now outlives that hook and both final matrices ran separately.
+
+[Validation](q-m10b-1-validation.md) records commands, browser and HTTP tests, real NetSIO policy transitions, two baseline passes and scope limitations. Review [00085](../chat_to_chat/00085-codex.md) before any commit or M10b-2 work.

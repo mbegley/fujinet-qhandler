@@ -285,6 +285,16 @@ Switching databases keeps existing results. To save edits, return to the databas
 
 To delete only the scratch database you just created, type `drop database scratch`. At the separate confirmation prompt, type uppercase `YES` and press RETURN. Any other answer cancels. **Deletion is permanent.** The manager protects the active database, `demo`, unrelated files and databases with live results or records. Release dependent variables with `.drop` first. A Q channel using the same managed database also blocks deletion. Close every such channel. Conversely, a selected SQL Manager database or retained result blocks Q deletion, even if you switch databases after creating the result. A catalog listing alone does not block deletion.
 
+### Operator access changes on FujiNet-PC
+
+In the matching Atari PC WebUI enable experimental features and open **SQL Databases**. Set a Device Password first on a trusted private network. Without one, anyone who can reach FujiNet can change settings and permissions. The checkbox for experimental features only changes visibility.
+
+On a database-enabled Linux build, use a dedicated existing owner-only directory outside the SD and web trees. Save the absolute path and desired service settings together. Review startup overrides and the effective values. Enabling, disabling or changing directories requires a manual restart with the same config. Files stay where they are. A pending disable pauses access. The settings companion is the INI path followed by `.sql`. Keep both private and together. An absent companion restores legacy startup behavior.
+
+The per-database menu controls the maximum application access. Q managed access, Q catalog commands and SQL Manager disposable mode still have their own gates. **Read only** allows queries while blocking writes. **Disabled** prevents opening the database. **Read/write** permits writes only after an appropriate open. Existing read-only sessions stay read-only. Select the database again after an increase. Demo and archive aliases keep their existing rules. WAL, locked or unsafe files can be absent from the list. Absence never proves a file is gone.
+
+If a change conflicts with unsaved edits or a transaction, finish or abandon that work deliberately, then retry. Force discards affected edits and rolls back uncommitted work. A forced change cannot resolve an unknown commit. Confirm the original operation outcome first. After invalidation reopen the database and run a fresh query. Refresh **Recent operations** after a disconnect before submitting another change. If the outcome is uncertain, stop writes and check the actual settings and database state with the operator.
+
 ## Check what happened
 
 Read these immediately after the relevant SQL or database management command. Another SQL command replaces the information. For navigation, edits and saves, use the displayed message and the result's `.errors` property.
