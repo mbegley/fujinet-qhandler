@@ -322,3 +322,9 @@ Private mbegley/fujinet-qhandler main 2b617bdeafeb91a8119d5724f517c353b6f1b827. 
 ## 2026-12-29 — M9c QDEV.COM
 
 Private mbegley/fujinet-qhandler main based on ae405e7ffe625c8bfe854f0389f9a715f46a16cf. Git rename of the sole handler and active path updates. Personal firmware fuji-development stayed at dbce0ada33c6a0b11adebaec6f40d9064735a8cb. [Validation](q-m9c-validation.md) verified identical executable, four disks, benchmark counts and frozen profiles. Two passes cleared ON/OFF 76/75, ROM 27, matched historical 17 and emulator 13 each. Recovered interrupted first-pass emulator cases and repeated candidate tiers after shell exit 143. All 26 selected databases passed. Local commit only. No new hardware coverage. Hold M10 for owner review.
+
+## 2026-12-30 — M10a read-only SQL administration
+
+Private main 170b89c and personal firmware fuji-development dbce0ada remain at their base commits by request. The experimental Atari PC panel and GET /api/v1/sql share the existing session gate and a bounded worker snapshot. Mike approved SQL-only response headers and the repair for missing Device Password markup reproduced on M9b. No native changes, deployment or persistent settings.
+
+[Validation](q-m10a-validation.md) records build hashes, limits, Chromium and HTTP checks, concurrent polling, two regression passes and the isolated 400 HELLO retry. Default remains OFF. ESP Atari compiled with Q excluded. Review [00083](../chat_to_chat/00083-codex.md) before any commit or next milestone.
