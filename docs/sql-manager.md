@@ -303,6 +303,8 @@ On **SQL Administration**, choose **Create Database** with a name beginning with
 
 Close all affected sessions first, even clean ones. If you confirm forced closure, edits may be lost even if a later disk operation fails. A conflict may require another review if the work changed. After a crash, restart with the same config and storage. If blocked by damaged settings, preserve the database directory, INI, .sql, .sql.intent and any temporary files together. Do not clear them to unlock the service.
 
+When an Atari Q: program is active, schedule browser changes between operations where possible. Even a change to another database can briefly interrupt communication. A failed write may already have committed. In the Q: program check META 4,7 before closing. If the outcome is 4 (unknown), verify the stored value independently before deciding what to do. Avoid automatic retries of the SQL statement.
+
 ## Check what happened
 
 Read these immediately after the relevant SQL or database management command. Another SQL command replaces the information. For navigation, edits and saves, use the displayed message and the result's `.errors` property.
