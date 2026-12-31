@@ -94,3 +94,7 @@ A general scheduler for registered methods or background IMAP jobs remains defer
 ## M10c follow-up — unrelated database availability
 
 Revisit bounded admission for unrelated native sessions during M10d design and again before unattended work or network access. A long rebuild could exhaust both handler attempts even when another database is the target. Preserve worker ownership, serialization, receipt reconciliation and unchanged resident size. Keep the [M10b-2a sustained contention failures](q-m10b-2a-validation.md) and [direct schema tests](q-m10c-validation.md) as evidence. No automatic replay of an uncertain write.
+
+## M10d-1 isolation evidence
+
+The [worker proof](q-m10d-1-validation.md) demonstrates unrelated progress while copying. Keep admission review open for real storage latency, cancellation, resets and complex dependencies. The unchanged production fence still affects unrelated traffic. Revisit before exposing rebuilds, unattended jobs or remote services. M10d-2, M10e stabilization and M11 import/export require separate authorization.

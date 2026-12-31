@@ -97,3 +97,7 @@ D10 and conflict safeguards are cross-cutting prerequisites as soon as an applic
 ## M10c implementation on Atari PC
 
 See the [implemented API, supported fields and examples](q-m10c-validation.md). Administration links managed names to a database definition page with an optional selected table. Inspection and preview use bounded worker requests. Apply requires a matching live preview, named destructive consent and a separate conflict confirmation when applicable. Existing application access grants remain independent. Only single direct SQLite changes are available. Existing constraint and type conversions await M10d. Database rows, import/export, backups and remote query access remain outside this page.
+
+## M10d-1 internal experiment
+
+[Worker proof and proposed conversion rules](q-m10d-1-validation.md). Production remains at the direct-operation contract above. No browser start, progress or cancellation route exists for rebuilds. Any later UI must distinguish queued, copying, verifying, replacing, committing, confirmed completion, cancellation after rollback and uncertainty. Show counts when available. Require independent verification for unknown or evicted outcomes. The proposed conversion matrix awaits review.

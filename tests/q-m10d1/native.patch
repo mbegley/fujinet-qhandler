@@ -1,0 +1,74 @@
+--- a/native.py
++++ b/native.py
+@@ -74,7 +74,9 @@
+             assert self.retry == frame
+             self.retry = None
+         time.sleep(.002)
++        begin=time.monotonic_ns()
+         reply = net.sio(dev,c,aux,size,body,'reject' if body else None)
++        print('us',cmd,(time.monotonic_ns()-begin)//1000)
+         rejected = reply is False
+         assert reply is not None
+         print(time.monotonic_ns(),cmd,aux,(body or reply or b'').hex(), 'refused' if rejected else 'accepted', self.action if active else '-',flush=True)
+@@ -123,24 +125,21 @@
+             print('independent',v)
+             return v
+         if 'stress' in sys.argv or 'transactions' in sys.argv:
+-            def cycle():
+-                for _ in range(10):
+-                    for action in ('create','rename','drop'):
+-                        start=time.monotonic_ns()
+-                        result=job(action)
+-                        print('web',action,start,time.monotonic_ns(),result['state'],flush=True)
+-            if 'stress' in sys.argv:
+-                self.background=pool.submit(cycle)
++            packet=start(port,side)
++            assert command(proc,packet)==['202']
++            print('active',wait(proc,packet,'3'))
+             call(3,b'Q:work'+end)
+-            if 'transactions' in sys.argv:
+-                self.background=pool.submit(cycle)
+             for i in range(25):
+                 sql('BEGIN')
+                 sql('UPDATE t SET v=v+1')
+                 sql('COMMIT')
+                 sql('SELECT v FROM t')
+                 assert call(5,length=32)==str(i+6).encode()+end
+-            self.background.result()
++            result=wait(proc,packet)
++            print('done',result)
++            assert result[-1]=='complete'
++            assert contents(side)[1]==original[1]
++            assert contents(side)[2]==original[2]+3
+             call(12)
+             assert value()==30
+             assert not self.retry
+@@ -221,6 +220,10 @@
+     root = folder/'catalog'
+     root.mkdir(mode=0o700)
+     (folder/'SD').mkdir()
++    from sql_rebuild import command,start,wait,create,contents
++    side=root/'fuji-side.db'
++    create(side,4096,index='')
++    original=contents(side)
+     target = root/'fuji-work.db'
+     with sqlite3.connect(target) as db:
+         db.executescript('PRAGMA application_id=0x46554a49; CREATE TABLE t(id INTEGER PRIMARY KEY,v INTEGER); INSERT INTO t VALUES(1,5)')
+@@ -231,7 +234,7 @@
+     cfg=folder/'test.ini'
+     cfg.write_text('[General]\nstatus_wait_enabled=0\n[BOIP]\nenabled=1\nhost=127.0.0.1\nport=%d\n'%net.sock.getsockname()[1])
+     env={k:v for k,v in os.environ.items() if not k.startswith('FUJINET_')}
+-    env.update(FUJINET_QUERY_MANAGED='1',FUJINET_QUERY_MANAGED_WRITES='1',FUJINET_CONSOLE_ROOT=str(root))
++    env.update(SQL_REBUILD_TEST_PACE='1',FUJINET_QUERY_MANAGED='1',FUJINET_QUERY_MANAGED_WRITES='1',FUJINET_CONSOLE_ROOT=str(root))
+     books=folder/'books.db'
+     with sqlite3.connect(books) as db:
+         db.execute('create table test(id)')
+@@ -240,7 +243,7 @@
+     if gated:
+         env.update(LD_PRELOAD=str(Path('gate.so').resolve()),SYNC_GATE='arm')
+     with open('device.log','w') as log:
+-        proc = subprocess.Popen([dist/'fujinet','-c',cfg,'-s',folder/'SD','-u',f'http://127.0.0.1:{port}'],env=env,cwd=folder,stdout=log,stderr=log)
++        proc = subprocess.Popen([dist/'fujinet','-c',cfg,'-s',folder/'SD','-u',f'http://127.0.0.1:{port}'],env=env,cwd=folder,stdout=log,stderr=subprocess.PIPE,stdin=subprocess.PIPE,bufsize=0)
+         try:
+             assert net.receive()[0]==0xc1
+             net.send(0xc7,100)

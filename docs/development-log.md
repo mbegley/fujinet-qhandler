@@ -346,3 +346,7 @@ Verified unchanged mbegley/fujinet-firmware fuji-development 494e396e0360067cdec
 ## 2026-12-31 — M10c direct schema administration
 
 Implemented protected managed database and table detail, bounded metadata, structured preview and direct SQLite changes on Atari PC. Reproduced stale console writes against a recreated table and protected Q and console saves. Tested rollback, interrupted sync, lost replies and installed native contention. Sustained unrelated administration can still interrupt OPEN or BEGIN. See [validation and screenshots](q-m10c-validation.md) and [handoff](../chat_to_chat/00091-codex.md). Local changes only. Hold M10d pending review.
+
+## 2026-12-31 — M10d-1 bounded table rebuild proof
+
+Built an isolated worker proof on firmware 02c7a0db5 and private 8ab5651. Tested exact schema recognition, rowid and storage preservation, copy limits, conflicts, cancellation, rollback faults, process loss and concurrent native traffic. The indexed budget was reduced to 512 rows after a larger index hit the cooperative time limit. The production interface remains unchanged. See [validation](q-m10d-1-validation.md) and [handoff](../chat_to_chat/00093-codex.md). No release or production enablement.
