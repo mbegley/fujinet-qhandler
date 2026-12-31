@@ -98,3 +98,9 @@ Revisit bounded admission for unrelated native sessions during M10d design and a
 ## M10d-1 isolation evidence
 
 The [worker proof](q-m10d-1-validation.md) demonstrates unrelated progress while copying. Keep admission review open for real storage latency, cancellation, resets and complex dependencies. The unchanged production fence still affects unrelated traffic. Revisit before exposing rebuilds, unattended jobs or remote services. M10d-2, M10e stabilization and M11 import/export require separate authorization.
+
+### After M10d-2
+
+- Explicit coordinated multi-table transactional migrations, including key conversion, dependency ordering and complete relationship verification. No inferred cascade.
+- Separately reviewed import transformation rules for incoming records only. Existing records retain strict lossless validation.
+- Broader supported definitions, dependency-preserving edits, resource-based sizing and storage qualification. Retain the conservative limits until measured under failure and concurrent load.

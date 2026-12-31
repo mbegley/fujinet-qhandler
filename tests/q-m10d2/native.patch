@@ -1,0 +1,37 @@
+--- a/native.py
++++ b/native.py
+@@ -125,9 +125,8 @@
+             print('independent',v)
+             return v
+         if 'stress' in sys.argv or 'transactions' in sys.argv:
+-            packet=start(port,side)
+-            assert command(proc,packet)==['202']
+-            print('active',wait(proc,packet,'3'))
++            from cycle import cycle
++            self.background=pool.submit(cycle,port,16)
+             call(3,b'Q:work'+end)
+             for i in range(25):
+                 sql('BEGIN')
+@@ -135,11 +134,9 @@
+                 sql('COMMIT')
+                 sql('SELECT v FROM t')
+                 assert call(5,length=32)==str(i+6).encode()+end
+-            result=wait(proc,packet)
+-            print('done',result)
+-            assert result[-1]=='complete'
++            self.background.result()
+             assert contents(side)[1]==original[1]
+-            assert contents(side)[2]==original[2]+3
++            assert contents(side)[2]==original[2]+48
+             call(12)
+             assert value()==30
+             assert not self.retry
+@@ -234,7 +231,7 @@
+     cfg=folder/'test.ini'
+     cfg.write_text('[General]\nstatus_wait_enabled=0\n[BOIP]\nenabled=1\nhost=127.0.0.1\nport=%d\n'%net.sock.getsockname()[1])
+     env={k:v for k,v in os.environ.items() if not k.startswith('FUJINET_')}
+-    env.update(SQL_REBUILD_TEST_PACE='1',FUJINET_QUERY_MANAGED='1',FUJINET_QUERY_MANAGED_WRITES='1',FUJINET_CONSOLE_ROOT=str(root))
++    env.update(FUJINET_QUERY_MANAGED='1',FUJINET_QUERY_MANAGED_WRITES='1',FUJINET_CONSOLE_ROOT=str(root))
+     books=folder/'books.db'
+     with sqlite3.connect(books) as db:
+         db.execute('create table test(id)')

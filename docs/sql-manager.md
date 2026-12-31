@@ -359,3 +359,11 @@ Named queries must return rows or a result with column labels and zero rows. The
 Finish edits, close transactions and let pending writes finish before using the WebUI. In SQL Databases choose **Manage**, select a managed name and open a table or create one. Review **Preview SQL** before applying. Dropping a table removes its rows. Dropping a column loses those values. Type the exact requested name. **Force and discard** can lose other users’ pending work even if the change later fails.
 
 A clean result still shows the old data after a schema change. Run the query again before editing. Reopen the database if a forced operation closed the channel. A stale save can fail even when the replacement table looks identical. A busy administrator can also interrupt access to a different database. After a failed Q write check `META 4,7` and verify the stored effect before resubmitting. An unknown outcome can mean the change already happened.
+
+### Changing a managed table from the PC WebUI
+
+Open SQL Administration. If storage is disabled choose **Configure Database Storage**. Use an existing dedicated owner-only directory outside SD and web files. Enable the service, save, then restart the firmware when requested. Q permissions control application access. Startup aliases such as books and demo remain configured at startup.
+
+Choose a managed database and a supported table, then **Edit definition**. Combine changes and select **Validate changes**. Review the generated definition and invalid records, then type the table name to apply. A default never fills old NULLs. For example, TEXT '07' fails canonical integer conversion. Inspect the individual record with ordinary SQL first. If the intended value really is seven, use a targeted correction such as `UPDATE items SET quantity='7' WHERE id=42 AND quantity='07'` and validate again. Preserve significant leading zeros as text. Force discards affected edits and transactions and cannot fix invalid values. Resolve outstanding receipts first. Query again before editing stale results.
+
+[Storage setup](images/m10d2/setup.png) · [Permissions](images/m10d2/permissions-mobile.png) · [Restart](images/m10d2/restart.png) · [Validation](images/m10d2/validated.png) · [Diagnostics](images/m10d2/diagnostics-mobile.png) · [After apply](images/m10d2/modified.png)

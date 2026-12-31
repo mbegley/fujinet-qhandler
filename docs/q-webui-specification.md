@@ -101,3 +101,9 @@ See the [implemented API, supported fields and examples](q-m10c-validation.md). 
 ## M10d-1 internal experiment
 
 [Worker proof and proposed conversion rules](q-m10d-1-validation.md). Production remains at the direct-operation contract above. No browser start, progress or cancellation route exists for rebuilds. Any later UI must distinguish queued, copying, verifying, replacing, committing, confirmed completion, cancellation after rollback and uncertainty. Show counts when available. Require independent verification for unknown or evicted outcomes. The proposed conversion matrix awaits review.
+
+### M10d-2 decisions for advanced definitions
+
+Keep D1 authentication and warning, SQL-only same-origin access and no-store. The managed catalog is independent of grants to Atari clients. When unconfigured offer **Configure Database Storage** and focus the existing directory field. Preserve failed drafts and explain the distinction between saved and effective settings.
+
+Use actual SQLite storage classes, exact reversible conversions and readback. Never authorize a lossy override. Diagnose up to twenty records with bounded previews, counts and scan completeness. Validate native constraints on existing records. Defaults govern future inserts. Keep rowids, refuse unproved dependencies and never cascade migrations. Batch supported edits to one table, validate read-only, review generated SQL, confirm the exact name and revalidate under the write lock. Force only resolves affected client state. Preserve receipts. Publish progress on the single worker and synchronize cooperative cancellation with commit. See [implementation and limits](q-m10d-2-validation.md).

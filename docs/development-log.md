@@ -350,3 +350,7 @@ Implemented protected managed database and table detail, bounded metadata, struc
 ## 2026-12-31 — M10d-1 bounded table rebuild proof
 
 Built an isolated worker proof on firmware 02c7a0db5 and private 8ab5651. Tested exact schema recognition, rowid and storage preservation, copy limits, conflicts, cancellation, rollback faults, process loss and concurrent native traffic. The indexed budget was reduced to 512 rows after a larger index hit the cooperative time limit. The production interface remains unchanged. See [validation](q-m10d-1-validation.md) and [handoff](../chat_to_chat/00093-codex.md). No release or production enablement.
+
+## 2026-12-31 — M10d-2 bounded production definition changes
+
+Local changes on mbegley/fujinet-firmware fuji-development c2564b85ec66f904d5b47933b6ede0edae3fb8ca and fujinet-qhandler main bb203ee. Added structured one-table validation and atomic replacement, reversible conversions, target isolation, progress/cancel and configuration recovery guidance. Retained separate proof executable, default OFF and unchanged QDEV.COM. Host 76 ON/75 OFF twice, recovery 126/43 fenced, 130 conversion cases, browser and production native tests. Initial strict Altirra 25/26 with B extra U, isolated repeat 66/66. See [validation](q-m10d-2-validation.md) for commands, final comparison, failure injection, sizes and outstanding gaps. Await review before M10e. No live restart, commit or push.
