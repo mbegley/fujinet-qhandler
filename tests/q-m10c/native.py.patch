@@ -1,0 +1,31 @@
+--- a/native.py
++++ b/native.py
+@@ -22,17 +22,8 @@
+ end = bytes([155])
+ 
+ def job(action):
+-    if action == 'settings':
+-        return change(port,dict(admin(port)['saved'],rows=123))
+-    if action == 'policy':
+-        info = admin(port)
+-        p = next(x for x in info['policies'] if x['name']=='side')
+-        return change(port,dict(p,revision=info['saved']['revision'],access='read'))
+-    if action == 'create':
+-        return operation(port,'create',destination='side')
+-    if action == 'rename':
+-        return operation(port,'rename','side','other')
+-    return operation(port,'drop','other')
++    from sql_schema import plan,run,table,column,secrets
++    return run(port,plan(port,table('s'+secrets.token_hex(4),[column('id')]),'side'),'complete')
+ 
+ class Driver(rom.NativeHandler):
+     armed = None
+@@ -220,6 +211,8 @@
+     shutil.copytree(dist/"data",folder/"data",ignore=shutil.ignore_patterns("fnpassword"))
+     root = folder/'catalog'
+     root.mkdir(mode=0o700)
++    from sql_status import create
++    create(root/'fuji-side.db')
+     (folder/'SD').mkdir()
+     target = root/'fuji-work.db'
+     with sqlite3.connect(target) as db:

@@ -93,3 +93,7 @@ A native-feeling SQL Databases entry in the existing WebUI, with list/catalog, s
 | M11b | Additional formats (DBF/Clipper, other candidates separately scoped) |
 
 D10 and conflict safeguards are cross-cutting prerequisites as soon as an applicable mutation is introduced; don't defer basic safety until M10d. M10b/c/d are proposed slices, not permission for implementation until specific handoffs approved. M9d multi-handler coexistence/general AUTORUN loader deferred; investigate existing Atari solutions and SpartaDOS compatibility later; retain current DOS2.5 single-handler boot. M7b real hardware and embedded backend, M8e size audit, broader SQL corpus, browser data browser/editor/SQL console, snapshot backups, cron/job runner, network SQL, automatic maintenance and language migration remain deferred. The public fuji-language repository is separate: no private documents or licensed data transfer without review/approval.
+
+## M10c implementation on Atari PC
+
+See the [implemented API, supported fields and examples](q-m10c-validation.md). Administration links managed names to a database definition page with an optional selected table. Inspection and preview use bounded worker requests. Apply requires a matching live preview, named destructive consent and a separate conflict confirmation when applicable. Existing application access grants remain independent. Only single direct SQLite changes are available. Existing constraint and type conversions await M10d. Database rows, import/export, backups and remote query access remain outside this page.

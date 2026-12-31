@@ -342,3 +342,7 @@ Uncommitted work on mbegley/fujinet-firmware fuji-development baaab07082042c88a5
 ## 2026-12-30 — M10b-2a native contention
 
 Verified unchanged mbegley/fujinet-firmware fuji-development 494e396e0360067cdecd1aeda1de76490dd20de8 against mbegley/fujinet-qhandler main 5404232c3bb88d77c88d6fffd9a325626a529ae0. Added a private ROM CIO fixture and test-only sync barrier. [Evidence](q-m10b-2a-validation.md) records commands, scope, original exceptions and retries. Both strict emulator passes matched, 26/26. The controlled Altirra retry followed ERROR. The two historical duplicates followed COMPLETE. Native attempts are bounded. Real stress in the faster SIOV trap exhausted both attempts on START and BEGIN. Unknown writes require independent reconciliation. No firmware or handler change, hardware claim or deployment. [00089](../chat_to_chat/00089-codex.md) requests review before M10c.
+
+## 2026-12-31 — M10c direct schema administration
+
+Implemented protected managed database and table detail, bounded metadata, structured preview and direct SQLite changes on Atari PC. Reproduced stale console writes against a recreated table and protected Q and console saves. Tested rollback, interrupted sync, lost replies and installed native contention. Sustained unrelated administration can still interrupt OPEN or BEGIN. See [validation and screenshots](q-m10c-validation.md) and [handoff](../chat_to_chat/00091-codex.md). Local changes only. Hold M10d pending review.

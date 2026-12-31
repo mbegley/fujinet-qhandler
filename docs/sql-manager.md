@@ -353,3 +353,9 @@ A displayed `NULL` means a missing value. Empty text displays as `""`. The conso
 Named queries must return rows or a result with column labels and zero rows. The console restricts SQLite features including ATTACH, extension loading, writable PRAGMAs, virtual tables, triggers and writes with RETURNING. Use `describe` or the supported inspection pragmas `table_info`, `index_list` and read-only `user_version`.
 
 [Setup and build instructions](../examples/atari/console.md) · [Reference executables](../examples/xex/README.md) · [Technical protocol](fujinet-protocol.md)
+
+## When an administrator changes a table
+
+Finish edits, close transactions and let pending writes finish before using the WebUI. In SQL Databases choose **Manage**, select a managed name and open a table or create one. Review **Preview SQL** before applying. Dropping a table removes its rows. Dropping a column loses those values. Type the exact requested name. **Force and discard** can lose other users’ pending work even if the change later fails.
+
+A clean result still shows the old data after a schema change. Run the query again before editing. Reopen the database if a forced operation closed the channel. A stale save can fail even when the replacement table looks identical. A busy administrator can also interrupt access to a different database. After a failed Q write check `META 4,7` and verify the stored effect before resubmitting. An unknown outcome can mean the change already happened.

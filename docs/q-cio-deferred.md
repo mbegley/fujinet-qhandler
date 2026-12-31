@@ -90,3 +90,7 @@ For ESP32, first qualify SD VFS locking and sync, safe private paths, file-handl
 When reopening an item, identify ID, use case, architectural impact, memory/storage cost, protocol/capability changes, acceptance tests, security/conflict implications and user approval. Update spec and stage plan deliberately. Don't delete a deferred item simply because an implementation starts; record disposition and evidence in development log. Physical measurements, ABI allocation, real BASIC tests, readonly/resource enforcement and existing service regressions are required work, not deferred conveniences.
 
 A general scheduler for registered methods or background IMAP jobs remains deferred. No scheduler protocol or executable job surface is reserved.
+
+## M10c follow-up — unrelated database availability
+
+Revisit bounded admission for unrelated native sessions during M10d design and again before unattended work or network access. A long rebuild could exhaust both handler attempts even when another database is the target. Preserve worker ownership, serialization, receipt reconciliation and unchanged resident size. Keep the [M10b-2a sustained contention failures](q-m10b-2a-validation.md) and [direct schema tests](q-m10c-validation.md) as evidence. No automatic replay of an uncertain write.
