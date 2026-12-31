@@ -354,3 +354,7 @@ Built an isolated worker proof on firmware 02c7a0db5 and private 8ab5651. Tested
 ## 2026-12-31 — M10d-2 bounded production definition changes
 
 Local changes on mbegley/fujinet-firmware fuji-development c2564b85ec66f904d5b47933b6ede0edae3fb8ca and fujinet-qhandler main bb203ee. Added structured one-table validation and atomic replacement, reversible conversions, target isolation, progress/cancel and configuration recovery guidance. Retained separate proof executable, default OFF and unchanged QDEV.COM. Host 76 ON/75 OFF twice, recovery 126/43 fenced, 130 conversion cases, browser and production native tests. Initial strict Altirra 25/26 with B extra U, isolated repeat 66/66. See [validation](q-m10d-2-validation.md) for commands, final comparison, failure injection, sizes and outstanding gaps. Await review before M10e. No live restart, commit or push.
+
+## 2026-12-31 — M10e PC stabilization review
+
+Local edits on personal firmware fuji-development 63088ea3d4bf25ca7b94754d0203565e3e05d698 and companion main 61b5492. Added explicit preview revalidation, retained job links and specific rebuild limit feedback. [Measurements and regression](q-m10e-validation.md) include 26/26 strict Altirra, loaded NAK retry and two failed sustained ROM trials out of three. [Quick start](q-m10e-quickstart.md) and fixtures added. Kept production budgets, wire and QDEV unchanged. No commit, push or deployment. Hold M11 for review.

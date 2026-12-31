@@ -1,0 +1,59 @@
+base 0 none preview preview - 6.72 11440 8192 0 copy=31 tempPages=2 end=preview reason= rc=0 vm=0 peak=224 cache=0 commit=0 heap=178080
+base 0 none apply complete - 10.55 11496 12288 8720 copy=44 swap=186 index=1 verify=98 end=complete reason= rc=0 vm=100 peak=422 cache=27256 commit=3775 heap=219192
+verified base 0 none
+base 40 long preview preview - 7.62 11364 192512 0 copy=407 tempPages=47 end=preview reason= rc=0 vm=1200 peak=274 cache=0 commit=0 heap=377224
+base 40 long apply complete - 36.46 11464 380928 13840 copy=17188 swap=263 index=3 verify=151 end=complete reason= rc=0 vm=1500 peak=16533 cache=140408 commit=9186 heap=259016
+verified base 40 long
+base 4096 none preview preview - 24.82 11452 65536 0 copy=18337 tempPages=16 end=preview reason= rc=0 vm=130900 peak=356 cache=0 commit=0 heap=229592
+base 4096 none apply complete - 35.05 11520 126976 12824 copy=12056 swap=302 index=2 verify=514 end=complete reason= rc=0 vm=153100 peak=853 cache=140408 commit=13046 heap=259016
+verified base 4096 none
+base 512 index preview preview - 10.45 11356 28672 0 copy=1844 tempPages=7 end=preview reason= rc=0 vm=19800 peak=247 cache=0 commit=0 heap=203040
+base 512 index apply complete - 17.31 11472 40960 21032 copy=1510 swap=229 index=174 verify=333 end=complete reason= rc=0 vm=28800 peak=749 cache=57720 commit=6788 heap=219704
+verified base 512 index
+base 513 index preview limit indexedRows 7.46 11484 28672 0 copy=1668 tempPages=7 end=limit reason=indexedRows rc=18 vm=19800 peak=252 cache=0 commit=0 heap=203040
+verified base 513 index
+base 513 unique preview limit indexedRows 7.13 11460 16384 0 copy=1686 tempPages=7 end=limit reason=indexedRows rc=18 vm=19800 peak=234 cache=0 commit=0 heap=202864
+verified base 513 unique
+base 10 other preview unavailable - 6.94 11256 319488 0 
+verified base 10 other
+wide 10 other preview preview - 6.73 11452 319488 0 copy=68 tempPages=2 end=preview reason= rc=0 vm=200 peak=258 cache=0 commit=0 heap=178272
+wide 10 other apply complete - 23.2 11520 323584 8720 copy=71 swap=218 index=2 verify=206 end=complete reason= rc=0 vm=400 peak=631 cache=140408 commit=15429 heap=220968
+verified wide 10 other
+wide 10000 none preview preview - 37.96 11564 147456 0 copy=29826 tempPages=36 end=preview reason= rc=0 vm=320000 peak=248 cache=0 commit=0 heap=356264
+wide 10000 none apply complete - 46.86 11508 290816 13840 copy=34210 swap=381 index=2 verify=1006 end=complete reason= rc=0 vm=374100 peak=4433 cache=140408 commit=2990 heap=259016
+verified wide 10000 none
+wide 10000 index preview preview - 48.25 11816 372736 0 copy=40544 tempPages=91 end=preview reason= rc=0 vm=390000 peak=239 cache=0 commit=0 heap=615024
+wide 10000 index apply complete - 67.93 11892 516096 133680 copy=42927 swap=451 index=6989 verify=5283 end=complete reason= rc=0 vm=564100 peak=14625 cache=140408 commit=4290 heap=535536
+verified wide 10000 index
+stream 10000 index preview preview - 43.22 11852 372736 0 copy=38196 tempPages=91 end=preview reason= rc=0 vm=390000 peak=247 cache=0 commit=0 heap=615024
+stream 10000 index apply complete - 78.54 11480 516096 240256 copy=55208 swap=765 index=4 verify=3936 end=complete reason= rc=0 vm=524100 peak=12192 cache=140408 commit=11195 heap=259208
+verified stream 10000 index
+wide 10000 unique preview preview - 40.07 11764 147456 0 copy=34429 tempPages=70 end=preview reason= rc=0 vm=390000 peak=247 cache=0 commit=0 heap=523520
+wide 10000 unique apply complete - 64.58 11504 430080 13840 copy=47715 swap=361 index=3 verify=4042 end=complete reason= rc=0 vm=524100 peak=12476 cache=140408 commit=4880 heap=259584
+verified wide 10000 unique
+wide 50000 none preview preview - 162.69 12244 692224 0 copy=157258 tempPages=169 end=preview reason= rc=0 vm=1600000 peak=473 cache=0 commit=0 heap=937208
+wide 50000 none apply complete - 265.02 11980 1380352 5632 copy=150698 swap=705 index=3 verify=4468 end=complete reason= rc=0 vm=1870200 peak=5350 cache=140408 commit=14874 heap=259016
+verified wide 50000 none
+wide 50000 index preview preview - 228.9 13712 1884160 0 copy=223002 tempPages=460 end=preview reason= rc=0 vm=1950000 peak=1082 cache=0 commit=0 heap=2229264
+wide 50000 index apply complete - 232.05 14112 2572288 618048 copy=154086 swap=1341 index=43906 verify=19324 end=complete reason= rc=0 vm=2820400 peak=64760 cache=140408 commit=5610 heap=1815536
+verified wide 50000 index
+stream 50000 index preview preview - 200.65 13676 1884160 0 copy=196045 tempPages=460 end=preview reason= rc=0 vm=1950000 peak=457 cache=0 commit=0 heap=2229264
+stream 50000 index apply complete - 302.49 13288 2572288 1220200 copy=252497 swap=1258 index=4 verify=22285 end=complete reason= rc=0 vm=2620500 peak=23822 cache=140408 commit=18949 heap=259208
+verified stream 50000 index
+wide 50000 unique preview preview - 188.0 13016 692224 0 copy=177955 tempPages=336 end=preview reason= rc=0 vm=1950000 peak=976 cache=0 commit=0 heap=1686856
+wide 50000 unique apply complete - 240.17 12668 2064384 5632 copy=181733 swap=729 index=3 verify=18891 end=complete reason= rc=0 vm=2620400 peak=19779 cache=140408 commit=18909 heap=259584
+verified wide 50000 unique
+vm 4096 none preview preview - 19.59 11484 65536 0 copy=11768 tempPages=16 end=preview reason= rc=0 vm=130900 peak=214 cache=0 commit=0 heap=229592
+vm 4096 none apply limit instructions 7.71 11440 65536 0 copy=961 end=limit reason=instructions rc=9 vm=10000 peak=215 cache=0 commit=0 heap=155864
+verified vm 4096 none
+heap 4096 none preview preview - 18.34 11628 65536 0 copy=11709 tempPages=16 end=preview reason= rc=0 vm=130900 peak=264 cache=0 commit=0 heap=229592
+heap 4096 none apply failed - 7.39 11576 65536 0 copy=23 end=failed reason= rc=1 vm=0 peak=214 cache=0 commit=0 heap=155864
+verified heap 4096 none
+temp 4096 none preview limit space 6.91 11400 65536 0 copy=906 tempPages=0 end=limit reason=space rc=13 vm=9800 peak=267 cache=0 commit=0 heap=178080
+verified temp 4096 none
+file 4096 none preview preview - 17.72 11532 65536 0 copy=11884 tempPages=16 end=preview reason= rc=0 vm=130900 peak=219 cache=0 commit=0 heap=229592
+file 4096 none apply uncertain - 25.76 11596 65536 12824 copy=11934 swap=325 index=3 verify=563 end=uncertain reason= rc=10 vm=153100 peak=916 cache=140408 commit=4673 heap=259016
+verified file 4096 none
+time 4096 none preview preview - 21.26 11480 65536 0 copy=13164 tempPages=16 end=preview reason= rc=0 vm=130900 peak=896 cache=0 commit=0 heap=229592
+time 4096 none apply limit deadline 10041.21 11580 65536 4616 copy=10034969 end=limit reason=deadline rc=9 vm=113500 peak=453 cache=0 commit=0 heap=181928
+verified time 4096 none

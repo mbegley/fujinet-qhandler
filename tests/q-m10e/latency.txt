@@ -1,0 +1,13 @@
+native/idle.log 412 1691.0/2465/3809 0 ["post-stop [(30,)] ('ok',)"]
+native/idle2.log 394 1710.5/2424/3030 0 ["post-stop [(30,)] ('ok',)"]
+native/idle3.log 385 1755/2653/3377 0 ["post-stop [(30,)] ('ok',)"]
+native/native.log 108 1146.5/2324/3577 6 ["post-stop [(11,)] ('ok',)"]
+native/native2.log 394 1740.5/2660/3873 10 ["post-stop [(30,)] ('ok',)"]
+native/native3.log 103 1628/3027/3425 4 ["post-stop [(11,)] ('ok',)"]
+native/prior1.log 418 1582.5/2551/3540 11 ["post-stop [(30,)] ('ok',)"]
+native/prior2.log 115 1595/2767/3203 6 ["post-stop [(12,)] ('ok',)"]
+native/prior3.log 382 1658.5/2501/4321 7 ["post-stop [(30,)] ('ok',)"]
+native/timed.log 395 1620/2460/4039 10 ["post-stop [(30,)] ('ok',)"]
+inspect 16 50.8/1298.7/1298.7 869.8/1812.9/1812.9 none
+preview 16 75.6/983.8/983.8 13082.7/31711.2/31711.2 813.3/2861.3/2861.3
+apply 16 77.0/9355.2/9355.2 21197.9/38278.9/38278.9 1356.6/4176.8/4176.8

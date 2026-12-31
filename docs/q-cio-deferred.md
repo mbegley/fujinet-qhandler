@@ -104,3 +104,7 @@ The [worker proof](q-m10d-1-validation.md) demonstrates unrelated progress while
 - Explicit coordinated multi-table transactional migrations, including key conversion, dependency ordering and complete relationship verification. No inferred cascade.
 - Separately reviewed import transformation rules for incoming records only. Existing records retain strict lossless validation.
 - Broader supported definitions, dependency-preserving edits, resource-based sizing and storage qualification. Retain the conservative limits until measured under failure and concurrent load.
+
+### M10e evidence requiring review
+
+Isolate administration admission for unrelated clients only after a separate design proves safe snapshot ownership and receipt delivery. Sustained web jobs still exhaust native retries. Keep the production limits. The fixture-only streaming index experiment shifts cost to insertion and verification and increases journal pressure. Investigate bounded verification, quota, real storage faults and latency before revisiting the limits. Preserve the unchanged frame oracle.

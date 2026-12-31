@@ -115,3 +115,7 @@ After the Q feature milestones, follow [00029 section 8](../chat_to_chat/00029-c
 Review [elliotchance/sqltest](https://github.com/elliotchance/sqltest) as a possible source of generated SQL cases after the feature milestones. Check license and fixture provenance before reuse, pin any revision used and exclude restricted standards text. Record why each group was included or excluded. Separate unsupported standard features, SQLite behavior, intentional Q rejections and defects. Compare deterministic inputs against direct SQLite with matching version and configuration on disposable fixtures. Capture ordering, NULLs, types and expected errors.
 
 Keep dedicated Q coverage for CIO/XIO, status, metadata, cursors, streams, transport, replay, permissions, transactions, storage and hardware lifecycle. Freeze inputs and expected behavior before optimization. Prefer meaningful reductions in resident bytes when extra CPU cost is modest. Preserve bus traffic and behavior and rerun the identical baseline. No suite imported during M4c.
+
+### M10e review checkpoint
+
+[Stabilization](q-m10e-validation.md) implemented for review. Keep M10d-2 limits. Sustained native contention remains open. Hold M11a and M11b pending separate approval.
