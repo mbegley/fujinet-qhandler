@@ -358,3 +358,7 @@ Local changes on mbegley/fujinet-firmware fuji-development c2564b85ec66f904d5b47
 ## 2026-12-31 — M10e PC stabilization review
 
 Local edits on personal firmware fuji-development 63088ea3d4bf25ca7b94754d0203565e3e05d698 and companion main 61b5492. Added explicit preview revalidation, retained job links and specific rebuild limit feedback. [Measurements and regression](q-m10e-validation.md) include 26/26 strict Altirra, loaded NAK retry and two failed sustained ROM trials out of three. [Quick start](q-m10e-quickstart.md) and fixtures added. Kept production budgets, wire and QDEV unchanged. No commit, push or deployment. Hold M11 for review.
+
+## 2027-01-01 — M11a-1 CSV library
+
+Local firmware fuji-development 510637bbc and companion main d945571. [Design and tests](q-m11a-1.md). Streaming parser, sample suggestions and typed transforms, no browser or SQL integration. ON 77/77, default OFF 75/75 and sanitizer-backed differential checks passed. Browser transport and private staging remain next. No commit or push.
