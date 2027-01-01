@@ -108,3 +108,7 @@ The [worker proof](q-m10d-1-validation.md) demonstrates unrelated progress while
 ### M10e evidence requiring review
 
 Isolate administration admission for unrelated clients only after a separate design proves safe snapshot ownership and receipt delivery. Sustained web jobs still exhaust native retries. Keep the production limits. The fixture-only streaming index experiment shifts cost to insertion and verification and increases journal pressure. Investigate bounded verification, quota, real storage faults and latency before revisiting the limits. Preserve the unchanged frame oracle.
+
+## After M11a-2
+
+[Open import decisions](q-m11a-2.md#review-before-m11a-3) include destination identity, typed readback, replacement and stale saves, Force and receipt reconciliation, and proven admission under load. Keep the M10e sustained contention failures open. Defer export, non-Linux staging, SD, DBF and physical device work.

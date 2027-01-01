@@ -369,3 +369,11 @@ Choose a managed database and a supported table, then **Edit definition**. Combi
 [Storage setup](images/m10d2/setup.png) · [Permissions](images/m10d2/permissions-mobile.png) · [Restart](images/m10d2/restart.png) · [Validation](images/m10d2/validated.png) · [Diagnostics](images/m10d2/diagnostics-mobile.png) · [After apply](images/m10d2/modified.png)
 
 For a fresh install see [PC quick start](q-m10e-quickstart.md). WebUI definition changes have a 4096-row limit, falling to 512 with an explicit index or proposed UNIQUE group. These limits do not cap ordinary SQL index size. The entire source database must fit in 256 KiB. Use Revalidate if the 30-second preview window ends. Confirm the exact table name again. From SQL Administration open Recent operations and View validation to recover a retained report. Only eight results survive in memory. After a forced target rollback, select the database that produced your unrelated result before saving it.
+
+## Preview a CSV in SQL Administration
+
+On Linux Atari PC with SQL enabled, open **Manage** from SQL Databases or visit `/sql-admin`. Set a Device Password on trusted private networks. If necessary, select **Configure Database Storage**, enable the service, save an existing private directory owned by the firmware account with mode 0700, then restart with the same configuration. The file system needs anonymous temporary files and free space for your file plus 16 MiB.
+
+Choose a nonempty CSV up to 16 MiB, then **Upload for preview**. Wait for the finalized message. Choose the encoding, separator, heading and NULL options, then **Preview**. Check the original headings alongside suggested names and types. An ambiguous separator needs manual review. Use **Repreview** to try other settings on the same file. Quoted text stays text for NULL matching. A scan checks CSV structure throughout, displays up to ten rows and suggests types from up to 100. No rows are imported.
+
+Select **Cancel / release** when done. Only one transfer can be active. Reloading requires a new selection. If an interruption leaves the slot busy, wait five idle minutes for release. Files also expire after 30 minutes total. Restart discards them. See [limits and recovery](q-m11a-2.md).

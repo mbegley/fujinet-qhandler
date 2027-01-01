@@ -119,3 +119,7 @@ Keep dedicated Q coverage for CIO/XIO, status, metadata, cursors, streams, trans
 ### M10e review checkpoint
 
 [Stabilization](q-m10e-validation.md) implemented for review. Keep M10d-2 limits. Sustained native contention remains open. Hold M11a and M11b pending separate approval.
+
+## M11a-2
+
+[Linux PC CSV upload and preview](q-m11a-2.md) implemented for review. QDEV.COM 1.18.1 and the native protocol remain unchanged. M11a-3 awaits explicit design review.

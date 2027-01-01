@@ -111,3 +111,7 @@ Use actual SQLite storage classes, exact reversible conversions and readback. Ne
 ### M10e clarification
 
 The existing 512-row indexed rebuild boundary remains specific to WebUI replacement. Limit outcomes distinguish row count, logical row size, SQLite length, available space or page ceiling, instruction count, slice and deadline. Retain 30-second server tickets and separate Force consent. The browser offers explicit revalidation and links to active and retained jobs without including values in summaries. See [stabilization](q-m10e-validation.md).
+
+### M11a-2 preview
+
+[Approved design and validation](q-m11a-2.md). Linux PC D1 administration stages one anonymous source at a time, independent of Q access grants. Use bounded sequential chunks, exact replay comparison and a verified read-only source for each CSV scan. Preserve original header ordinals, quoted status and unconverted values. Preview cannot write a database. Destination mapping and transactional import remain under review.

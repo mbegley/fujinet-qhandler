@@ -362,3 +362,7 @@ Local edits on personal firmware fuji-development 63088ea3d4bf25ca7b94754d020356
 ## 2027-01-01 — M11a-1 CSV library
 
 Local firmware fuji-development 510637bbc and companion main d945571. [Design and tests](q-m11a-1.md). Streaming parser, sample suggestions and typed transforms, no browser or SQL integration. ON 77/77, default OFF 75/75 and sanitizer-backed differential checks passed. Browser transport and private staging remain next. No commit or push.
+
+## 2027-01-01 — M11a-2 private CSV preview
+
+[Report and screenshots](q-m11a-2.md). Added a Linux PC private transfer slot, digest-verified CSV scan, preview and release. Chromium 16 MiB upload and preview 36.569 s. 77/77 ON and 75/75 OFF, 26 completed strict Altirra cases plus a loaded 48K run. Preserved interrupted pass evidence and earlier M10e failures. No database import, protocol changes, live restart or publication. Awaiting review.
