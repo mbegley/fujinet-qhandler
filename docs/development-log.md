@@ -366,3 +366,7 @@ Local firmware fuji-development 510637bbc and companion main d945571. [Design an
 ## 2027-01-01 — M11a-2 private CSV preview
 
 [Report and screenshots](q-m11a-2.md). Added a Linux PC private transfer slot, digest-verified CSV scan, preview and release. Chromium 16 MiB upload and preview 36.569 s. 77/77 ON and 75/75 OFF, 26 completed strict Altirra cases plus a loaded 48K run. Preserved interrupted pass evidence and earlier M10e failures. No database import, protocol changes, live restart or publication. Awaiting review.
+
+## 2027-01-01 — Larger managed schema inspection
+
+Raised the shared schema description bounds from 32 table-list entries and 256 columns to 64 and 1024. Retained the 64 KiB response, object, file and work limits. Reproduced the original limit on a disposable copy with 48 tables and 494 columns. Verified all names are linked in Chromium and opened a 58-column table. Added boundary and overflow cases to tests/sql_schema.py. No database migration or change to Atari result widths.

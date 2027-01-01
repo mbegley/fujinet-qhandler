@@ -377,3 +377,7 @@ On Linux Atari PC with SQL enabled, open **Manage** from SQL Databases or visit 
 Choose a nonempty CSV up to 16 MiB, then **Upload for preview**. Wait for the finalized message. Choose the encoding, separator, heading and NULL options, then **Preview**. Check the original headings alongside suggested names and types. An ambiguous separator needs manual review. Use **Repreview** to try other settings on the same file. Quoted text stays text for NULL matching. A scan checks CSV structure throughout, displays up to ten rows and suggests types from up to 100. No rows are imported.
 
 Select **Cancel / release** when done. Only one transfer can be active. Reloading requires a new selection. If an interruption leaves the slot busy, wait five idle minutes for release. Files also expire after 30 minutes total. Restart discards them. See [limits and recovery](q-m11a-2.md).
+
+### Large database definitions in the WebUI
+
+The schema page can describe up to 64 tables or views and 1024 columns across the database. The complete description must fit 64 KiB and the database must fit 8 MiB for inspection. Other object and work limits still apply. The Atari result column limit is separate. Select specific columns when a table is wider than a client result.
