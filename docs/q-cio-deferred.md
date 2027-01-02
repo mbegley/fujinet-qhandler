@@ -112,3 +112,7 @@ Isolate administration admission for unrelated clients only after a separate des
 ## After M11a-2
 
 [Open import decisions](q-m11a-2.md#review-before-m11a-3) include destination identity, typed readback, replacement and stale saves, Force and receipt reconciliation, and proven admission under load. Keep the M10e sustained contention failures open. Defer export, non-Linux staging, SD, DBF and physical device work.
+
+## M11a-3 stage one — 2027-01-02
+
+[Checkpoint results and open decisions](q-m11a-3-stage1.md). Preview accepts a configurable 1–512 MiB limit, default 256 MiB. Browser writes await physical database reservations across aliases, active-only source ownership, validation and transaction qualification. Native ABI unchanged.

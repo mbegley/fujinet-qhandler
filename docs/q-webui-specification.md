@@ -115,3 +115,7 @@ The existing 512-row indexed rebuild boundary remains specific to WebUI replacem
 ### M11a-2 preview
 
 [Approved design and validation](q-m11a-2.md). Linux PC D1 administration stages one anonymous source at a time, independent of Q access grants. Use bounded sequential chunks, exact replay comparison and a verified read-only source for each CSV scan. Preserve original header ordinals, quoted status and unconverted values. Preview cannot write a database. Destination mapping and transactional import remain under review.
+
+## M11a-3 stage one — 2027-01-02
+
+[Checkpoint results and open decisions](q-m11a-3-stage1.md). Preview accepts a configurable 1–512 MiB limit, default 256 MiB. Browser writes await physical database reservations across aliases, active-only source ownership, validation and transaction qualification. Native ABI unchanged.

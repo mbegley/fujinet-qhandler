@@ -370,3 +370,7 @@ Local firmware fuji-development 510637bbc and companion main d945571. [Design an
 ## 2027-01-01 — Larger managed schema inspection
 
 Raised the shared schema description bounds from 32 table-list entries and 256 columns to 64 and 1024. Retained the 64 KiB response, object, file and work limits. Reproduced the original limit on a disposable copy with 48 tables and 494 columns. Verified all names are linked in Chromium and opened a 58-column table. Added boundary and overflow cases to tests/sql_schema.py. No database migration or change to Atari result widths.
+
+## M11a-3 stage one — 2027-01-02
+
+[Checkpoint results and open decisions](q-m11a-3-stage1.md). Preview accepts a configurable 1–512 MiB limit, default 256 MiB. Browser writes await physical database reservations across aliases, active-only source ownership, validation and transaction qualification. Native ABI unchanged.

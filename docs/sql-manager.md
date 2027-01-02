@@ -374,9 +374,9 @@ For a fresh install see [PC quick start](q-m10e-quickstart.md). WebUI definition
 
 On Linux Atari PC with SQL enabled, open **Manage** from SQL Databases or visit `/sql-admin`. Set a Device Password on trusted private networks. If necessary, select **Configure Database Storage**, enable the service, save an existing private directory owned by the firmware account with mode 0700, then restart with the same configuration. The file system needs anonymous temporary files and free space for your file plus 16 MiB.
 
-Choose a nonempty CSV up to 16 MiB, then **Upload for preview**. Wait for the finalized message. Choose the encoding, separator, heading and NULL options, then **Preview**. Check the original headings alongside suggested names and types. An ambiguous separator needs manual review. Use **Repreview** to try other settings on the same file. Quoted text stays text for NULL matching. A scan checks CSV structure throughout, displays up to ten rows and suggests types from up to 100. No rows are imported.
+Choose a nonempty CSV up to the configured CSV upload limit (1–512 MiB, default 256 MiB), then **Upload for preview**. Wait for the finalized message. Choose the encoding, separator, heading and NULL options, then **Preview**. Check the original headings alongside suggested names and types. An ambiguous separator needs manual review. Use **Repreview** to try other settings on the same file. Quoted text stays text for NULL matching. A scan checks CSV structure throughout, displays up to ten rows and suggests types from up to 100. No rows are imported.
 
-Select **Cancel / release** when done. Only one transfer can be active. Reloading requires a new selection. If an interruption leaves the slot busy, wait five idle minutes for release. Files also expire after 30 minutes total. Restart discards them. See [limits and recovery](q-m11a-2.md).
+Select **Cancel / release** when done. Only one transfer can be active. Reloading requires a new selection. If an interruption leaves the slot busy, wait five idle minutes for release. Files also expire after two hours total. Restore the default upload limit before downgrading firmware. See [current transfer limits](q-m11a-3-stage1.md). Restart discards them. See [limits and recovery](q-m11a-2.md).
 
 ### Large database definitions in the WebUI
 

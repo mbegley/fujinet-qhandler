@@ -123,3 +123,7 @@ Keep dedicated Q coverage for CIO/XIO, status, metadata, cursors, streams, trans
 ## M11a-2
 
 [Linux PC CSV upload and preview](q-m11a-2.md) implemented for review. QDEV.COM 1.18.1 and the native protocol remain unchanged. M11a-3 awaits explicit design review.
+
+## M11a-3 stage one — 2027-01-02
+
+[Checkpoint results and open decisions](q-m11a-3-stage1.md). Preview accepts a configurable 1–512 MiB limit, default 256 MiB. Browser writes await physical database reservations across aliases, active-only source ownership, validation and transaction qualification. Native ABI unchanged.
